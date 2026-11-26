@@ -85,6 +85,22 @@ public sealed class LiveAgentTests : IDisposable
         Assert.Contains("Hallo, Grom", answer);
     }
 
+    [Fact]
+    public async Task Agent_FindsIdInExcelLink_WithExcelSkill()
+    {
+        const string link = "https://contoso.sharepoint.com/:x:/r/sites/V/_layouts/15/Doc.aspx?sourcedoc=%7B1B2C3D4E-0000-4000-8000-123456789ABC%7D&file=Kunden.xlsx";
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        var skills = Core.Skills.SkillRegistry.CreateDefault().Add(ctx => new Skills.Office.ExcelSkill(ctx.Browser));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"), skills: skills);
+
+        var (answer, tools) = await AskAsync(agent, kb, new ExcelBrowser(), Guid.NewGuid().ToString(), resume: false,
+            $"Schau mal nach, ob die Nummer K_30002 in dieser Datei ist {link} und was da an Informationen hinterlegt ist.");
+
+        Assert.Contains("excel_find", tools);
+        Assert.Contains("Kolibri Logistik", answer);
+        Assert.Contains("Hamburg", answer);
+    }
+
     private static async Task<(string Answer, List<string> Tools)> AskAsync(
         IAgentPort agent, IKnowledgeBase kb, IBrowserPort browser, string threadId, bool resume, string prompt)
     {
@@ -112,6 +128,41 @@ public sealed class LiveAgentTests : IDisposable
 
         Assert.True(errors.Count == 0, "Agent errors: " + string.Join(" | ", errors));
         return (answer.ToString(), tools);
+    }
+
+    private sealed class ExcelBrowser : IBrowserPort
+    {
+        private string _url = "about:blank";
+
+        public Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default)
+        {
+            _url = url;
+            return SnapshotAsync(ct);
+        }
+
+        public Task<PageSnapshot> SnapshotAsync(CancellationToken ct = default) => Task.FromResult(new PageSnapshot(_url, "Kunden.xlsx", [], ""));
+
+        public Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default)
+        {
+            using var wb = new ClosedXML.Excel.XLWorkbook();
+            var s = wb.AddWorksheet("Kunden");
+            string[][] rows = [["Nummer", "Firma", "Ort", "Status"], ["K_30001", "Muster GmbH", "Berlin", "aktiv"], ["K_30002", "Kolibri Logistik", "Hamburg", "gekündigt"]];
+            for (var r = 0; r < rows.Length; r++)
+            {
+                for (var c = 0; c < rows[r].Length; c++)
+                {
+                    s.Cell(r + 1, c + 1).Value = rows[r][c];
+                }
+            }
+
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return Task.FromResult(new DownloadedFile(url, "Kunden.xlsx", null, ms.ToArray()));
+        }
+
+        public Task<string> ClickAsync(string elementRef, CancellationToken ct = default) => throw new InvalidOperationException("Use excel tools.");
+        public Task<string> TypeAsync(string elementRef, string text, bool submit, CancellationToken ct = default) => throw new InvalidOperationException("Use excel tools.");
+        public Task<string> ReadTextAsync(CancellationToken ct = default) => Task.FromResult("Excel für das Web (Inhalt nicht lesbar)");
     }
 
     private sealed class NoBrowser : IBrowserPort

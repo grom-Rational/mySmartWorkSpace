@@ -33,7 +33,9 @@ public partial class App : Application
             var layout = DataLayout.Default();
             var window = new MainWindow();
             _browser = new WebView2Browser(window.BrowserHost);
-            _agent = new CopilotAgent(layout.CopilotDirectory);
+            var skills = Grom.Core.Skills.SkillRegistry.CreateDefault()
+                .Add(ctx => new Grom.Skills.Office.ExcelSkill(ctx.Browser));
+            _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
             _viewModel = new MainViewModel(
                 new FileProjectRepository(layout),
                 new FileChatRepository(layout),

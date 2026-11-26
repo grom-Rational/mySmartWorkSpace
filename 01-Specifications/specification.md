@@ -129,6 +129,21 @@ Das Speichern eines Ablaufs in der Knowledgebase erfolgt **explizit durch den Nu
 
 Der Browser ist WebView2 mit `AllowSingleSignOnUsingOSPrimaryAccount = true`. Anmeldungen bei Entra ID / Microsoft-Diensten laufen damit automatisch mit dem Windows-Konto (im Spike verifiziert).
 
+### Skills (erweiterbare Fähigkeiten)
+
+Alle Agent-Werkzeuge sind in Skills gekapselt (`Grom.Core.Skills`):
+
+- `ISkill`: Name, Beschreibung, Nutzungshinweise für das LLM, Liste von `AgentTool`s (Name, Beschreibung, Delegate mit `[Description]`-Parametern).
+- `SkillRegistry`: wird beim Start zusammengesetzt, erzeugt die Skills pro Gespräch (`SkillContext` = Wissensbasis + Browser), prüft eindeutige Tool-Namen und erzeugt den Skill-Abschnitt des System-Prompts.
+- Eingebaut: `knowledge`, `browser`. Code-Skills in eigenen Projekten, z. B. `Grom.Skills.Office`.
+- Geplant: Skript-Skills (Ordner mit `SKILL.md` + JS-Skripten, die im geteilten Browser laufen) für seitenspezifische Bedienung ohne neuen Build.
+
+#### Excel-Skill (lesend)
+
+- Tools `excel_find(url, text)` (alle Blätter durchsuchen, ganze Trefferzeile mit erkannten Spaltenüberschriften) und `excel_read(url, sheet, range)` (Übersicht bzw. Bereich als Tabelle).
+- Ablauf: Link im geteilten Browser öffnen (Nutzer sieht die Datei) → Seiten-URL nach Redirects in Download-URL umrechnen (`/_layouts/15/download.aspx?UniqueId=…` bzw. Dateipfad `?download=1`) → Download im Hintergrund mit den Cookies des Browsers → Auswertung lokal mit ClosedXML (angezeigte Werte, Zahlenformate, verbundene Zellen).
+- Nur Treffer/Auszüge gehen an das LLM; Download 2 Minuten zwischengespeichert. Grom liest den gespeicherten Stand der Datei.
+
 ## 7. Qualitätssicherung
 
 - `Grom.Core.Tests`: Persistenz, Knowledgebase (Suche, Parser, Index), Tool-Logik, Prompt-Aufbau, URL-Normalisierung.

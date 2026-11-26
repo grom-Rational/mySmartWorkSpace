@@ -3,10 +3,12 @@
     <Project Path="src/Grom.Core/Grom.Core.csproj" />
     <Project Path="src/Grom.Copilot/Grom.Copilot.csproj" />
     <Project Path="src/Grom.App/Grom.App.csproj" />
+    <Project Path="src/Grom.Skills.Office/Grom.Skills.Office.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Grom.Core.Tests/Grom.Core.Tests.csproj" />
     <Project Path="tests/Grom.App.Tests/Grom.App.Tests.csproj" />
     <Project Path="tests/Grom.E2E.Tests/Grom.E2E.Tests.csproj" />
+    <Project Path="tests/Grom.Skills.Tests/Grom.Skills.Tests.csproj" />
   </Folder>
 </Solution>

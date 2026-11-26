@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Grom.Core\Grom.Core.csproj" />
     <ProjectReference Include="..\Grom.Copilot\Grom.Copilot.csproj" />
+    <ProjectReference Include="..\Grom.Skills.Office\Grom.Skills.Office.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Grom.App.Tests" />
