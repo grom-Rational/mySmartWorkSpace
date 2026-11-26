@@ -21,7 +21,17 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
         var result = new List<ChatThread>();
         foreach (var dir in Directory.EnumerateDirectories(chats))
         {
-            var thread = await FileIo.ReadJsonAsync<ChatThread>(Path.Combine(dir, "thread.json"), ct).ConfigureAwait(false);
+            ChatThread? thread;
+            try
+            {
+                thread = await FileIo.ReadJsonAsync<ChatThread>(Path.Combine(dir, "thread.json"), ct).ConfigureAwait(false);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // A corrupt thread file must not take down the whole project.
+                continue;
+            }
+
             if (thread is not null)
             {
                 result.Add(thread);

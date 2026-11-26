@@ -15,6 +15,11 @@ public static class SystemPromptBuilder
             Current project: "{project.Name}".
             Answer in the language the user writes in.
 
+            ## Formatting
+            The chat renders GitHub-flavored Markdown: headings, **bold**, *italic*, lists, task lists, `code`,
+            fenced code blocks, block quotes and pipe tables. Use tables for structured/comparative data and
+            lists for steps. Keep short answers plain. Links open in the shared browser.
+
             ## Shared browser
             A real browser panel is visible next to the chat. The user sees everything you do and can click/type in it too.
             - Use browser_snapshot to see the current page, then browser_click / browser_type with the element ref.

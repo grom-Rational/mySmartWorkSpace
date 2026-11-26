@@ -13,6 +13,20 @@ public sealed class FileRepositoryTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
+    public async Task Threads_CorruptThreadFile_IsSkipped()
+    {
+        var repo = new FileChatRepository(_layout);
+        var good = await repo.CreateThreadAsync("p", "Gut");
+        var badDir = Path.Combine(_layout.Chats("p"), "kaputt");
+        Directory.CreateDirectory(badDir);
+        await File.WriteAllBytesAsync(Path.Combine(badDir, "thread.json"), [.. "{\"title\":\""u8, 0xFC, .. "\"}"u8]);
+
+        var threads = await repo.ListThreadsAsync("p");
+
+        Assert.Equal([good.Id], threads.Select(t => t.Id));
+    }
+
+    [Fact]
     public async Task Projects_CreateAndList_PersistAcrossInstances()
     {
         await new FileProjectRepository(_layout).CreateAsync("Zeiterfassung");

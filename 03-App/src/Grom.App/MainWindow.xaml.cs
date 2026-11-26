@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using Grom.App.Browser;
 using Grom.App.ViewModels;
 
@@ -14,6 +15,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Loaded += (_, _) => ((Storyboard)FindResource("Pulse")).Begin(this, true);
     }
 
     public Decorator BrowserHost => BrowserHostBorder;
@@ -22,6 +24,15 @@ public partial class MainWindow : Window
     {
         DataContext = viewModel;
         _browser = browser;
+
+        // Links in answers open in the shared browser, so Grom and the user look at the same page.
+        Markdown.MarkdownRenderer.LinkHandler = uri =>
+        {
+            if (uri.Scheme is "http" or "https")
+            {
+                browser.NavigateFromAddressBar(uri.ToString());
+            }
+        };
         browser.UrlChanged += (_, url) => AddressBar.Text = url;
         viewModel.Messages.CollectionChanged += (_, e) =>
         {
@@ -47,6 +58,17 @@ public partial class MainWindow : Window
             }
         }
     }
+
+    private void NewProjectBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainViewModel vm && vm.CreateProjectCommand.CanExecute(null))
+        {
+            vm.CreateProjectCommand.Execute(null);
+        }
+    }
+
+    private void AddressBar_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(AddressBar.SelectAll);
 
     private void AddressBar_KeyDown(object sender, KeyEventArgs e)
     {
