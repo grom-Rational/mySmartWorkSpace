@@ -12,3 +12,6 @@ TestResults/
 **/browser-profile/
 **/spike.log
 **/run.log
+
+artifacts/
+.nuget/

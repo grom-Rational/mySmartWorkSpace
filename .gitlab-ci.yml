@@ -1,0 +1,47 @@
+# Grom CI: tests on every push, then a downloadable package Grom-<version>-win-x64.zip.
+# The zip (~220 MB, mostly the bundled Copilot runtime) exceeds GitLab's default 100 MB job-artifact limit,
+# so it is uploaded to the project's Generic Package Registry: Deploy > Package registry > "grom".
+#
+# Runner requirements: Windows runner with tag "windows" (shell executor, PowerShell),
+# .NET 10 SDK, WebView2 Runtime (for the browser E2E tests). Live tests (real Copilot login) are not run in CI.
+
+stages:
+  - test
+  - package
+
+default:
+  tags: [windows]
+
+variables:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NUGET_PACKAGES: "$CI_PROJECT_DIR/.nuget"
+
+cache:
+  key:
+    files: [03-App/src/Grom.App/Grom.App.csproj, 03-App/Directory.Build.props]
+  paths: [.nuget/]
+
+test:
+  stage: test
+  script:
+    - cd 03-App
+    - dotnet test Grom.slnx --filter "Category!=Live" --results-directory "$CI_PROJECT_DIR/TestResults" --logger trx
+    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  artifacts:
+    when: always
+    paths: [TestResults/]
+    expire_in: 2 weeks
+
+package:
+  stage: package
+  needs: [test]
+  script:
+    - $version = "0.1.$CI_PIPELINE_IID"
+    - ./03-App/build/package.ps1 -Version $version -OutDir "$CI_PROJECT_DIR/artifacts"
+    - $zip = "Grom-$version-win-x64.zip"
+    - $url = "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/grom/$version/$zip"
+    - curl.exe --fail --show-error --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "artifacts/$zip" $url
+    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - Write-Host "Download: $url"
+    - Write-Host "Alle Pakete: $CI_PROJECT_URL/-/packages"
