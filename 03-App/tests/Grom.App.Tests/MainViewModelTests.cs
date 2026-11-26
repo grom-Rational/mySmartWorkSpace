@@ -75,6 +75,51 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Rename_UpdatesListHeaderAndStorage_AndKeepsMessages()
+    {
+        _agent.Enqueue(new AgentMessage("1"), new AgentTurnCompleted());
+        _vm.Input = "a";
+        await _vm.SendAsync();
+        var id = _vm.SelectedThread!.Id;
+
+        _vm.BeginRenameCommand.Execute(null);
+        Assert.True(_vm.IsRenaming);
+        Assert.Equal("a", _vm.RenameText);
+        _vm.RenameText = "  Kunde   K26 \n Analyse ";
+        await _vm.CommitRenameAsync();
+
+        Assert.False(_vm.IsRenaming);
+        Assert.Equal("Kunde K26 Analyse", Assert.Single(_vm.Threads).Title);
+        Assert.Equal(id, _vm.SelectedThread!.Id);
+        Assert.Equal("Kunde K26 Analyse", _vm.SelectedThread.Title);
+        Assert.Equal(2, _vm.Messages.Count);
+        var stored = Assert.Single(await new FileChatRepository(_layout).ListThreadsAsync("allgemein"));
+        Assert.Equal("Kunde K26 Analyse", stored.Title);
+    }
+
+    [Fact]
+    public async Task Rename_EmptyOrCancelled_KeepsTitle()
+    {
+        _agent.Enqueue(new AgentMessage("1"), new AgentTurnCompleted());
+        _vm.Input = "a";
+        await _vm.SendAsync();
+
+        _vm.BeginRenameCommand.Execute(null);
+        _vm.RenameText = "   ";
+        await _vm.CommitRenameAsync();
+        _vm.BeginRenameCommand.Execute(null);
+        _vm.RenameText = "x";
+        _vm.CancelRenameCommand.Execute(null);
+        await _vm.CommitRenameAsync(); // e.g. LostFocus after Escape
+
+        Assert.Equal("a", _vm.SelectedThread!.Title);
+        Assert.Equal("a", Assert.Single(await new FileChatRepository(_layout).ListThreadsAsync("allgemein")).Title);
+    }
+
+    [Fact]
+    public void Rename_NotPossibleForUnsavedNewChat() => Assert.False(_vm.BeginRenameCommand.CanExecute(null));
+
+    [Fact]
     public async Task ReopeningExistingThread_ResumesSession()
     {
         _agent.Enqueue(new AgentMessage("1"), new AgentTurnCompleted());

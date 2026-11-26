@@ -189,11 +189,20 @@
             </StackPanel>
 
             <!-- Threads -->
-            <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding SelectedThread}" Margin="16,0,16,8"
-                     Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}">
+            <ListBox x:Name="ThreadList" ItemsSource="{Binding Threads}" SelectedItem="{Binding SelectedThread}" Margin="16,0,16,8"
+                     Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
+                     MouseDoubleClick="ThreadList_MouseDoubleClick">
+                <ListBox.InputBindings>
+                    <KeyBinding Key="F2" Command="{Binding BeginRenameCommand}" />
+                </ListBox.InputBindings>
+                <ListBox.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Umbenennen" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+                    </ContextMenu>
+                </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
@@ -211,8 +220,37 @@
 
             <!-- Header -->
             <DockPanel Grid.Row="0" Margin="28,16,28,8">
+                <TextBox x:Name="RenameBox" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold"
+                         Padding="4,2" MaxLength="120" VerticalAlignment="Center"
+                         IsVisibleChanged="RenameBox_IsVisibleChanged" LostKeyboardFocus="RenameBox_LostKeyboardFocus">
+                    <TextBox.Style>
+                        <Style TargetType="TextBox">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                        <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
                 <TextBlock Text="{Binding SelectedThread.Title, FallbackValue='Neuer Chat', TargetNullValue='Neuer Chat'}" FontSize="15" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Cursor="IBeam" ToolTip="Klicken zum Umbenennen"
+                           MouseLeftButtonUp="HeaderTitle_MouseLeftButtonUp">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </DockPanel>
 
             <!-- Messages -->

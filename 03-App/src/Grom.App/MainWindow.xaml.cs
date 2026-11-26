@@ -59,6 +59,44 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ThreadList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(ThreadList, d) is ListBoxItem
+            && DataContext is MainViewModel vm && vm.BeginRenameCommand.CanExecute(null))
+        {
+            vm.BeginRenameCommand.Execute(null);
+        }
+    }
+
+    private void HeaderTitle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && vm.BeginRenameCommand.CanExecute(null))
+        {
+            vm.BeginRenameCommand.Execute(null);
+        }
+    }
+
+    private void RenameBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                RenameBox.Focus();
+                RenameBox.SelectAll();
+            }, System.Windows.Threading.DispatcherPriority.Input);
+        }
+    }
+
+    // Clicking elsewhere saves, like in Explorer.
+    private void RenameBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (DataContext is MainViewModel { IsRenaming: true } vm)
+        {
+            vm.CommitRenameCommand.Execute(null);
+        }
+    }
+
     private void NewProjectBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && DataContext is MainViewModel vm && vm.CreateProjectCommand.CanExecute(null))

@@ -31,6 +31,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private string _instructions = string.Empty;
     private string _status = "Bereit";
     private bool _isBusy;
+    private bool _isRenaming;
+    private string _renameText = string.Empty;
 
     public MainViewModel(
         IProjectRepository projects,
@@ -54,6 +56,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         CreateProjectCommand = new AsyncRelayCommand(CreateProjectAsync, () => !string.IsNullOrWhiteSpace(NewProjectName) && !IsBusy);
         NewThreadCommand = new AsyncRelayCommand(() => SelectThreadAsync(null), () => SelectedProject is not null && !IsBusy);
         SaveInstructionsCommand = new AsyncRelayCommand(SaveInstructionsAsync, () => SelectedProject is not null);
+        BeginRenameCommand = new RelayCommand(BeginRename, () => SelectedThread is not null);
+        CommitRenameCommand = new AsyncRelayCommand(() => RunSafeAsync(CommitRenameAsync));
+        CancelRenameCommand = new RelayCommand(() => IsRenaming = false);
     }
 
     public ObservableCollection<Project> Projects { get; } = [];
@@ -73,6 +78,79 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public AsyncRelayCommand NewThreadCommand { get; }
 
     public AsyncRelayCommand SaveInstructionsCommand { get; }
+
+    /// <summary>Starts editing the title of the selected chat (double-click/F2/context menu in the list, click on the header).</summary>
+    public RelayCommand BeginRenameCommand { get; }
+
+    public AsyncRelayCommand CommitRenameCommand { get; }
+
+    public RelayCommand CancelRenameCommand { get; }
+
+    public bool IsRenaming
+    {
+        get => _isRenaming;
+        private set => SetProperty(ref _isRenaming, value);
+    }
+
+    public string RenameText
+    {
+        get => _renameText;
+        set => SetProperty(ref _renameText, value);
+    }
+
+    private void BeginRename()
+    {
+        if (SelectedThread is null)
+        {
+            return;
+        }
+
+        RenameText = SelectedThread.Title;
+        IsRenaming = true;
+    }
+
+    /// <summary>Saves the edited title; an empty or unchanged title just ends editing.</summary>
+    public async Task CommitRenameAsync()
+    {
+        if (!IsRenaming)
+        {
+            return;
+        }
+
+        IsRenaming = false;
+        await RenameThreadAsync(SelectedThread, RenameText);
+    }
+
+    public async Task RenameThreadAsync(ChatThread? thread, string title, CancellationToken ct = default)
+    {
+        var project = SelectedProject;
+        var clean = string.Join(' ', (title ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (thread is null || project is null || clean.Length == 0 || clean == thread.Title)
+        {
+            return;
+        }
+
+        await _chats.RenameThreadAsync(project.Id, thread.Id, clean, ct);
+        var renamed = thread with { Title = clean };
+        var wasSelected = _selectedThread?.Id == thread.Id;
+        if (wasSelected)
+        {
+            _selectedThread = renamed; // set before replacing, so the list's selection echo is a no-op
+        }
+
+        var index = Threads.ToList().FindIndex(t => t.Id == thread.Id);
+        if (index >= 0)
+        {
+            Threads[index] = renamed;
+        }
+
+        if (wasSelected)
+        {
+            OnPropertyChanged(nameof(SelectedThread));
+        }
+
+        Status = $"Chat umbenannt in „{clean}“";
+    }
 
     /// <summary>Bound to the project selector; switching loads threads, knowledge and the browser profile.</summary>
     public Project? SelectedProject
@@ -201,7 +279,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public async Task SelectThreadAsync(ChatThread? thread, CancellationToken ct = default)
     {
         await CloseConversationAsync();
+        IsRenaming = false;
         SetProperty(ref _selectedThread, thread, nameof(SelectedThread));
+        BeginRenameCommand.NotifyCanExecuteChanged();
         Messages.Clear();
         if (thread is null || SelectedProject is null)
         {
@@ -239,6 +319,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 thread = await _chats.CreateThreadAsync(project.Id, MakeTitle(prompt), ct);
                 Threads.Insert(0, thread);
                 SetProperty(ref _selectedThread, thread, nameof(SelectedThread));
+                BeginRenameCommand.NotifyCanExecuteChanged();
             }
 
             await AddMessageAsync(project, thread, ChatRole.User, prompt);
