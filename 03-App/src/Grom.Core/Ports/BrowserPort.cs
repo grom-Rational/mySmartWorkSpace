@@ -5,6 +5,9 @@ public sealed record PageElement(string Ref, string Role, string Name, string? V
 
 public sealed record PageSnapshot(string Url, string Title, IReadOnlyList<PageElement> Elements, string TextExcerpt);
 
+/// <summary>A file fetched with the browser's session (cookies / SSO).</summary>
+public sealed record DownloadedFile(string Url, string FileName, string? ContentType, byte[] Content);
+
 /// <summary>The browser shared by user and agent. All methods are safe to call from any thread.</summary>
 public interface IBrowserPort
 {
@@ -13,4 +16,8 @@ public interface IBrowserPort
     Task<string> ClickAsync(string elementRef, CancellationToken ct = default);
     Task<string> TypeAsync(string elementRef, string text, bool submit, CancellationToken ct = default);
     Task<string> ReadTextAsync(CancellationToken ct = default);
+
+    /// <summary>Downloads a URL in the background using the browser's login session, without navigating.</summary>
+    Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default) =>
+        throw new NotSupportedException("This browser cannot download files.");
 }

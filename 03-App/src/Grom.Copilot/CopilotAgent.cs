@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Grom.Core.Agent;
 using Grom.Core.Ports;
+using Grom.Core.Skills;
 using Microsoft.Copilot;
 
 namespace Grom.Copilot;
@@ -15,27 +16,30 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
 {
     private readonly string _baseDirectory;
     private readonly string? _model;
+    private readonly SkillRegistry _skills;
     private readonly SemaphoreSlim _startGate = new(1, 1);
     private CopilotClient? _client;
 
-    public CopilotAgent(string baseDirectory, string? model = null)
+    public CopilotAgent(string baseDirectory, string? model = null, SkillRegistry? skills = null)
     {
         _baseDirectory = Path.GetFullPath(baseDirectory);
         _model = string.IsNullOrWhiteSpace(model) ? Environment.GetEnvironmentVariable("GROM_MODEL") : model;
+        _skills = skills ?? SkillRegistry.CreateDefault();
     }
 
     public async Task<IAgentConversation> OpenAsync(AgentConversationRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var client = await GetClientAsync(ct).ConfigureAwait(false);
-        var tools = CopilotTools.Create(new AgentToolbox(request.Knowledge, request.Browser));
+        var skills = _skills.Create(new SkillContext(request.Knowledge, request.Browser));
+        var tools = CopilotTools.Create(skills);
         var toolSet = new ToolSet();
-        foreach (var name in AgentToolbox.ToolNames)
+        foreach (var tool in tools)
         {
-            toolSet.AddCustom(name);
+            toolSet.AddCustom(tool.Name);
         }
 
-        var systemMessage = new SystemMessageConfig { Mode = SystemMessageMode.Append, Content = request.SystemPrompt };
+        var systemMessage = new SystemMessageConfig { Mode = SystemMessageMode.Append, Content = request.SystemPrompt + SkillRegistry.BuildPrompt(skills) };
         var permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll };
         var events = new SessionEventOptions { Streaming = true };
         var toolOptions = new SessionToolOptions { Definitions = [.. tools], AvailableTools = toolSet };
