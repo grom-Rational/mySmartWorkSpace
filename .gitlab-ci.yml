@@ -25,9 +25,10 @@ cache:
 test:
   stage: test
   script:
-    - cd 03-App
-    - dotnet test Grom.slnx --filter "Category!=Live" --results-directory "$CI_PROJECT_DIR/TestResults" --logger trx
-    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - |
+      cd 03-App
+      dotnet test Grom.slnx --filter "Category!=Live" --results-directory "$env:CI_PROJECT_DIR/TestResults" --logger trx
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   artifacts:
     when: always
     paths: [TestResults/]
@@ -36,12 +37,14 @@ test:
 package:
   stage: package
   needs: [test]
+  # Block scalar: lines containing ": " would otherwise be parsed as YAML mappings.
   script:
-    - $version = "0.1.$CI_PIPELINE_IID"
-    - ./03-App/build/package.ps1 -Version $version -OutDir "$CI_PROJECT_DIR/artifacts"
-    - $zip = "Grom-$version-win-x64.zip"
-    - $url = "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/grom/$version/$zip"
-    - curl.exe --fail --show-error --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "artifacts/$zip" $url
-    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    - Write-Host "Download: $url"
-    - Write-Host "Alle Pakete: $CI_PROJECT_URL/-/packages"
+    - |
+      $version = "0.1.$env:CI_PIPELINE_IID"
+      ./03-App/build/package.ps1 -Version $version -OutDir "$env:CI_PROJECT_DIR/artifacts"
+      $zip = "Grom-$version-win-x64.zip"
+      $url = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/packages/generic/grom/$version/$zip"
+      curl.exe --fail --show-error --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "artifacts/$zip" $url
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      Write-Host "Download: $url"
+      Write-Host "Alle Pakete: $env:CI_PROJECT_URL/-/packages"
