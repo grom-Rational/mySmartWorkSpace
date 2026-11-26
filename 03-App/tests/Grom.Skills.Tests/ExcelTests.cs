@@ -34,6 +34,32 @@ internal static class TestWorkbooks
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// Simulates a real-world workbook that ClosedXML refuses: the workbook lists a sheet whose
+    /// relationship does not exist (a leftover Excel and lenient readers ignore).
+    /// </summary>
+    public static byte[] WithForeignXml(byte[] xlsx)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(xlsx);
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = zip.GetEntry("xl/workbook.xml")!;
+            string xml;
+            using (var r = new StreamReader(entry.Open()))
+            {
+                xml = r.ReadToEnd();
+            }
+
+            xml = xml.Replace("<x:sheets>", "<x:sheets><x:sheet name=\"Ghost\" sheetId=\"77\" r:id=\"rIdMissing\" />", StringComparison.Ordinal);
+            entry.Delete();
+            using var w = new StreamWriter(zip.CreateEntry("xl/workbook.xml").Open());
+            w.Write(xml);
+        }
+
+        return ms.ToArray();
+    }
+
     private static void Row(IXLWorksheet s, int r, string nr, string name, double umsatz, DateTime seit)
     {
         s.Cell(r, 1).Value = nr;
@@ -126,6 +152,58 @@ public sealed class ExcelWorkbookTests
     [Fact]
     public void NonWorkbookContent_IsRejected() =>
         Assert.Throws<InvalidDataException>(() => new ExcelWorkbook("<html>login</html>"u8.ToArray()));
+
+    [Fact]
+    public void LenientReader_GivesSameResults()
+    {
+        using var strict = new ExcelWorkbook(TestWorkbooks.Customers());
+        using var lenient = new ExcelWorkbook(TestWorkbooks.Customers(), forceLenient: true);
+
+        Assert.Equal("ClosedXML", strict.Reader);
+        Assert.Equal("ExcelDataReader", lenient.Reader);
+        Assert.Equal(strict.Sheets().Select(s => (s.Name, s.HeaderRow)), lenient.Sheets().Select(s => (s.Name, s.HeaderRow)));
+        Assert.Equal(strict.Sheets()[0].Headers, lenient.Sheets()[0].Headers);
+        Assert.Equal(
+            strict.Find("K_1000").Select(h => (h.Sheet, h.Cell)),
+            lenient.Find("K_1000").Select(h => (h.Sheet, h.Cell)));
+
+        var row = lenient.Find("Muster").Single().RowValues;
+        Assert.Equal("Muster GmbH", row.Single(f => f.Header == "Name").Value);
+        Assert.Equal(new DateTime(2020, 5, 1).ToString("d"), row.Single(f => f.Header == "Seit").Value);
+        Assert.EndsWith("€", row.Single(f => f.Header == "Umsatz").Value);
+    }
+
+    [Fact]
+    public void MacroWorkbookWithXmlClosedXmlRejects_IsReadWithFallback()
+    {
+        var broken = TestWorkbooks.WithForeignXml(TestWorkbooks.Customers());
+
+        using var book = new ExcelWorkbook(broken);
+
+        Assert.Equal("ExcelDataReader", book.Reader);
+        var hit = Assert.Single(book.Find("K_10002"), h => h.Sheet == "Kunden");
+        Assert.Equal("Beispiel AG", hit.RowValues.Single(f => f.Header == "Name").Value);
+    }
+
+    [Theory]
+    [InlineData(0.256, "0.0%", "25,6 %")]
+    [InlineData(1234.5, "#,##0.00", "1.234,50")]
+    [InlineData(1234.5, "#,##0", "1.235")]
+    [InlineData(7.0, "General", "7")]
+    [InlineData(true, null, "WAHR")]
+    public void LenientDisplay_FollowsNumberFormat(object raw, string? format, string expected)
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+        try
+        {
+            Assert.Equal(expected, ExcelWorkbook.DisplayLenient(raw, format));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = old;
+        }
+    }
 }
 
 public sealed class ExcelSkillTests
@@ -186,7 +264,7 @@ public sealed class ExcelSkillTests
         Assert.StartsWith("Error: 'https://example.com/' is not a recognized", await notExcel.FindAsync("", "x"));
 
         var html = new ExcelSkill(new FakeBrowser { Current = Page, Content = "<html/>"u8.ToArray() });
-        Assert.StartsWith("Error: The file is not an xlsx", await html.FindAsync("", "x"));
+        Assert.StartsWith("Error: The file is not an Excel workbook", await html.FindAsync("", "x"));
     }
 
     [Fact]

@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using ClosedXML.Excel;
+using ExcelDataReader;
 
 namespace Grom.Skills.Office;
 
@@ -9,24 +12,64 @@ public sealed record ExcelHit(string Sheet, string Cell, int Row, IReadOnlyList<
 
 public sealed record ExcelSheetInfo(string Name, string? UsedRange, int Rows, int Columns, int? HeaderRow, IReadOnlyList<string> Headers);
 
-/// <summary>Read-only access to an xlsx/xlsm workbook. Values are the cached results Excel shows (formulas are not recalculated).</summary>
+/// <summary>
+/// Read-only access to a workbook (xlsx, xlsm, xlsb, xls). Values are the cached results Excel shows (formulas are not recalculated).
+/// ClosedXML is used first because it renders number formats exactly; files it cannot open (complex macro workbooks,
+/// unusual XML, binary formats) are read with the lenient ExcelDataReader instead. Macros are never executed.
+/// </summary>
 public sealed class ExcelWorkbook : IDisposable
 {
     private const int HeaderSearchDepth = 10;
-    private readonly XLWorkbook _book;
+    private readonly List<Sheet> _sheets;
+
+    static ExcelWorkbook() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // needed for .xls
 
     public ExcelWorkbook(byte[] content)
+        : this(content, forceLenient: false)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        if (content.Length < 4 || content[0] != 'P' || content[1] != 'K')
-        {
-            throw new InvalidDataException("The file is not an xlsx/xlsm workbook (old .xls and HTML pages are not supported).");
-        }
-
-        _book = new XLWorkbook(new MemoryStream(content, writable: false));
     }
 
-    public IReadOnlyList<ExcelSheetInfo> Sheets() => _book.Worksheets.Select(Info).ToList();
+    internal ExcelWorkbook(byte[] content, bool forceLenient)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var isZip = content.Length >= 4 && content[0] == 'P' && content[1] == 'K';
+        var isOle = content.Length >= 8 && content[0] == 0xD0 && content[1] == 0xCF && content[2] == 0x11 && content[3] == 0xE0;
+        if (!isZip && !isOle)
+        {
+            throw new InvalidDataException("The file is not an Excel workbook (the server may have returned a web page).");
+        }
+
+        Exception? strictError = null;
+        if (isZip && !forceLenient)
+        {
+            try
+            {
+                _sheets = LoadStrict(content);
+                Reader = "ClosedXML";
+                return;
+            }
+            catch (Exception ex)
+            {
+                strictError = ex;
+            }
+        }
+
+        try
+        {
+            _sheets = LoadLenient(content);
+            Reader = "ExcelDataReader";
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidDataException(
+                $"The workbook could not be read ({ex.Message}{(strictError is null ? string.Empty : "; strict reader: " + strictError.Message)}).", ex);
+        }
+    }
+
+    /// <summary>Which reader parsed the file (diagnostics).</summary>
+    public string Reader { get; }
+
+    public IReadOnlyList<ExcelSheetInfo> Sheets() => _sheets.Select(Info).ToList();
 
     /// <summary>Case-insensitive substring search over all visible values of all sheets.</summary>
     public IReadOnlyList<ExcelHit> Find(string text, int maxHits = 25)
@@ -38,23 +81,18 @@ public sealed class ExcelWorkbook : IDisposable
 
         var needle = text.Trim();
         var hits = new List<ExcelHit>();
-        foreach (var sheet in _book.Worksheets)
+        foreach (var sheet in _sheets)
         {
             var headerRow = DetectHeaderRow(sheet);
-            foreach (var cell in sheet.CellsUsed(XLCellsUsedOptions.Contents))
+            for (var r = 0; r < sheet.RowCount; r++)
             {
-                if (!Display(cell).Contains(needle, StringComparison.OrdinalIgnoreCase))
+                var c = sheet.Rows[r].FindIndex(v => v.Contains(needle, StringComparison.OrdinalIgnoreCase));
+                if (c < 0)
                 {
                     continue;
                 }
 
-                var row = cell.Address.RowNumber;
-                if (hits.Any(h => h.Sheet == sheet.Name && h.Row == row))
-                {
-                    continue; // one hit per row is enough, the row is returned completely
-                }
-
-                hits.Add(new ExcelHit(sheet.Name, cell.Address.ToString()!, row, RowValues(sheet, row, headerRow == row ? null : headerRow)));
+                hits.Add(new ExcelHit(sheet.Name, Address(r, c), r + 1, RowValues(sheet, r, headerRow == r ? null : headerRow)));
                 if (hits.Count >= maxHits)
                 {
                     return hits;
@@ -69,26 +107,25 @@ public sealed class ExcelWorkbook : IDisposable
     public IReadOnlyList<IReadOnlyList<string>> Read(string sheetName, string? range, int maxRows, int maxColumns, out string effectiveRange)
     {
         var sheet = FindSheet(sheetName);
-        var used = sheet.RangeUsed(XLCellsUsedOptions.Contents);
+        var used = UsedBounds(sheet);
         if (used is null)
         {
             effectiveRange = "(empty)";
             return [];
         }
 
-        var target = string.IsNullOrWhiteSpace(range) ? used : sheet.Range(range.Trim());
-        var first = target.FirstCell().Address;
-        var lastRow = Math.Min(target.LastCell().Address.RowNumber, first.RowNumber + maxRows - 1);
-        var lastCol = Math.Min(target.LastCell().Address.ColumnNumber, first.ColumnNumber + maxColumns - 1);
-        effectiveRange = $"{first}:{XLHelper.GetColumnLetterFromNumber(lastCol)}{lastRow}";
+        var (r1, c1, r2, c2) = string.IsNullOrWhiteSpace(range) ? used.Value : ParseRange(range);
+        r2 = Math.Min(r2, r1 + maxRows - 1);
+        c2 = Math.Min(c2, c1 + maxColumns - 1);
+        effectiveRange = $"{Address(r1, c1)}:{Address(r2, c2)}";
 
         var rows = new List<IReadOnlyList<string>>();
-        for (var r = first.RowNumber; r <= lastRow; r++)
+        for (var r = r1; r <= r2; r++)
         {
             var values = new List<string>();
-            for (var c = first.ColumnNumber; c <= lastCol; c++)
+            for (var c = c1; c <= c2; c++)
             {
-                values.Add(Display(Resolve(sheet.Cell(r, c))));
+                values.Add(sheet.Get(r, c));
             }
 
             rows.Add(values);
@@ -97,68 +134,228 @@ public sealed class ExcelWorkbook : IDisposable
         return rows;
     }
 
-    public void Dispose() => _book.Dispose();
-
-    private IXLWorksheet FindSheet(string name)
+    public void Dispose()
     {
-        if (string.IsNullOrWhiteSpace(name))
+        // All data is materialized on load; nothing to release. Kept for API stability.
+    }
+
+    // ---------- loading ----------
+
+    private static List<Sheet> LoadStrict(byte[] content)
+    {
+        using var book = new XLWorkbook(new MemoryStream(content, writable: false));
+        var sheets = new List<Sheet>();
+        foreach (var ws in book.Worksheets)
         {
-            return _book.Worksheet(1);
+            var sheet = new Sheet(ws.Name);
+            var used = ws.RangeUsed(XLCellsUsedOptions.Contents);
+            if (used is not null)
+            {
+                var lastRow = used.LastRow().RowNumber();
+                var lastCol = used.LastColumn().ColumnNumber();
+                for (var r = 1; r <= lastRow; r++)
+                {
+                    for (var c = 1; c <= lastCol; c++)
+                    {
+                        var cell = ws.Cell(r, c);
+                        if (cell.IsMerged())
+                        {
+                            cell = cell.MergedRange().FirstCell();
+                        }
+
+                        var value = DisplayStrict(cell);
+                        if (value.Length > 0)
+                        {
+                            sheet.Set(r - 1, c - 1, value, cell.DataType == XLDataType.Text);
+                        }
+                    }
+                }
+            }
+
+            sheets.Add(sheet);
         }
 
-        return _book.Worksheets.FirstOrDefault(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? throw new ArgumentException($"Sheet '{name}' not found. Sheets: {string.Join(", ", _book.Worksheets.Select(s => s.Name))}.");
+        return sheets;
     }
 
-    private static ExcelSheetInfo Info(IXLWorksheet sheet)
+    private static string DisplayStrict(IXLCell cell)
     {
-        var used = sheet.RangeUsed(XLCellsUsedOptions.Contents);
-        var header = DetectHeaderRow(sheet);
-        IReadOnlyList<string> headers = header is { } h && used is not null
-            ? Enumerable.Range(used.FirstColumn().ColumnNumber(), used.ColumnCount()).Select(c => Display(Resolve(sheet.Cell(h, c)))).ToList()
-            : [];
-        return new ExcelSheetInfo(
-            sheet.Name,
-            used?.RangeAddress.ToString(),
-            used?.RowCount() ?? 0,
-            used?.ColumnCount() ?? 0,
-            header,
-            headers);
-    }
-
-    private static List<ExcelField> RowValues(IXLWorksheet sheet, int row, int? headerRow)
-    {
-        var used = sheet.RangeUsed(XLCellsUsedOptions.Contents)!;
-        var fields = new List<ExcelField>();
-        for (var c = used.FirstColumn().ColumnNumber(); c <= used.LastColumn().ColumnNumber(); c++)
+        try
         {
-            var value = Display(Resolve(sheet.Cell(row, c)));
+            return cell.GetFormattedString().Trim();
+        }
+        catch (Exception)
+        {
+            return cell.CachedValue.ToString(CultureInfo.CurrentCulture).Trim();
+        }
+    }
+
+    private static List<Sheet> LoadLenient(byte[] content)
+    {
+        using var stream = new MemoryStream(content, writable: false);
+        using var reader = ExcelReaderFactory.CreateReader(stream);
+        var sheets = new List<Sheet>();
+        do
+        {
+            var sheet = new Sheet(reader.Name);
+            var r = 0;
+            while (reader.Read())
+            {
+                for (var c = 0; c < reader.FieldCount; c++)
+                {
+                    var raw = reader.GetValue(c);
+                    if (raw is null)
+                    {
+                        continue;
+                    }
+
+                    var value = DisplayLenient(raw, reader.GetNumberFormatString(c)).Trim();
+                    if (value.Length > 0)
+                    {
+                        sheet.Set(r, c, value, raw is string);
+                    }
+                }
+
+                r++;
+            }
+
+            foreach (var m in reader.MergeCells ?? [])
+            {
+                var top = sheet.Get(m.FromRow, m.FromColumn);
+                for (var mr = m.FromRow; mr <= m.ToRow; mr++)
+                {
+                    for (var mc = m.FromColumn; mc <= m.ToColumn; mc++)
+                    {
+                        if (top.Length > 0 && (mr, mc) != (m.FromRow, m.FromColumn))
+                        {
+                            sheet.Set(mr, mc, top, sheet.IsText(m.FromRow, m.FromColumn));
+                        }
+                    }
+                }
+            }
+
+            sheets.Add(sheet);
+        }
+        while (reader.NextResult());
+
+        return sheets;
+    }
+
+    /// <summary>Approximates Excel's display for the common formats (dates, percentages, decimals); otherwise invariant-ish current culture.</summary>
+    internal static string DisplayLenient(object raw, string? format)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var f = (format ?? string.Empty).ToLowerInvariant();
+        switch (raw)
+        {
+            case DateTime dt:
+                var hasDate = f.Contains('d') || f.Contains('y') || (f.Contains('m') && !f.Contains("h:mm") && !f.Contains("mm:ss"));
+                var hasTime = f.Contains('h') || f.Contains("ss");
+                return hasDate && hasTime ? dt.ToString("g", culture)
+                    : hasTime ? dt.ToString("t", culture)
+                    : dt.TimeOfDay == TimeSpan.Zero || hasDate ? dt.ToString("d", culture) : dt.ToString("g", culture);
+            case double d:
+                if (f.Contains('%'))
+                {
+                    var pd = Decimals(f);
+                    return Math.Round(d * 100, pd, MidpointRounding.AwayFromZero).ToString(pd > 0 ? "N" + pd : "0", culture) + " %";
+                }
+
+                var dec = Decimals(f);
+                var grouped = f.Contains("#,##0") || f.Contains("#.##0");
+                var text = dec > 0 ? Math.Round(d, dec, MidpointRounding.AwayFromZero).ToString((grouped ? "N" : "F") + dec, culture)
+                    : grouped ? Math.Round(d, 0, MidpointRounding.AwayFromZero).ToString("N0", culture)
+                    : d.ToString(culture);
+                return f.Contains('€') ? text + " €" : text;
+            case bool b:
+                return b ? "WAHR" : "FALSCH";
+            default:
+                return Convert.ToString(raw, culture) ?? string.Empty;
+        }
+    }
+
+    private static int Decimals(string format)
+    {
+        var dot = format.IndexOf("0.", StringComparison.Ordinal);
+        if (dot < 0)
+        {
+            return 0;
+        }
+
+        var n = 0;
+        for (var i = dot + 2; i < format.Length && format[i] == '0'; i++)
+        {
+            n++;
+        }
+
+        return n;
+    }
+
+    // ---------- shared helpers ----------
+
+    private Sheet FindSheet(string name)
+    {
+        if (_sheets.Count == 0)
+        {
+            throw new ArgumentException("The workbook has no sheets.");
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return _sheets[0];
+        }
+
+        return _sheets.FirstOrDefault(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"Sheet '{name}' not found. Sheets: {string.Join(", ", _sheets.Select(s => s.Name))}.");
+    }
+
+    private static ExcelSheetInfo Info(Sheet sheet)
+    {
+        var used = UsedBounds(sheet);
+        if (used is null)
+        {
+            return new ExcelSheetInfo(sheet.Name, null, 0, 0, null, []);
+        }
+
+        var (r1, c1, r2, c2) = used.Value;
+        var header = DetectHeaderRow(sheet);
+        IReadOnlyList<string> headers = header is { } h ? Enumerable.Range(c1, c2 - c1 + 1).Select(c => sheet.Get(h, c)).ToList() : [];
+        return new ExcelSheetInfo(sheet.Name, $"{Address(r1, c1)}:{Address(r2, c2)}", r2 - r1 + 1, c2 - c1 + 1, header + 1, headers);
+    }
+
+    private static List<ExcelField> RowValues(Sheet sheet, int row, int? headerRow)
+    {
+        var fields = new List<ExcelField>();
+        var (_, c1, _, c2) = UsedBounds(sheet)!.Value;
+        for (var c = c1; c <= c2; c++)
+        {
+            var value = sheet.Get(row, c);
             if (value.Length == 0)
             {
                 continue;
             }
 
-            var header = headerRow is { } h ? Display(Resolve(sheet.Cell(h, c))) : null;
-            fields.Add(new ExcelField(XLHelper.GetColumnLetterFromNumber(c), string.IsNullOrEmpty(header) ? null : header, value));
+            var header = headerRow is { } h ? sheet.Get(h, c) : null;
+            fields.Add(new ExcelField(ColumnLetters(c), string.IsNullOrEmpty(header) ? null : header, value));
         }
 
         return fields;
     }
 
-    /// <summary>First row (within the top rows of the used range) that has at least two cells and only text values.</summary>
-    internal static int? DetectHeaderRow(IXLWorksheet sheet)
+    /// <summary>First row (0-based, within the top rows of the used range) with at least two cells that are all text.</summary>
+    private static int? DetectHeaderRow(Sheet sheet)
     {
-        var used = sheet.RangeUsed(XLCellsUsedOptions.Contents);
-        if (used is null || used.RowCount() < 2)
+        var used = UsedBounds(sheet);
+        if (used is null)
         {
             return null;
         }
 
-        var firstRow = used.FirstRow().RowNumber();
-        for (var r = firstRow; r < firstRow + HeaderSearchDepth && r < used.LastRow().RowNumber(); r++)
+        var (r1, c1, r2, c2) = used.Value;
+        for (var r = r1; r < r1 + HeaderSearchDepth && r < r2; r++)
         {
-            var cells = used.Row(r - firstRow + 1).CellsUsed(XLCellsUsedOptions.Contents).Select(Resolve).ToList();
-            if (cells.Count >= 2 && cells.All(c => c.DataType == XLDataType.Text))
+            var filled = Enumerable.Range(c1, c2 - c1 + 1).Where(c => sheet.Get(r, c).Length > 0).ToList();
+            if (filled.Count >= 2 && filled.All(c => sheet.IsText(r, c)) && !IsMergedTitle(sheet, r, filled))
             {
                 return r;
             }
@@ -167,19 +364,110 @@ public sealed class ExcelWorkbook : IDisposable
         return null;
     }
 
-    /// <summary>Merged cells carry their value in the top-left cell.</summary>
-    private static IXLCell Resolve(IXLCell cell) => cell.IsMerged() ? cell.MergedRange().FirstCell() : cell;
+    /// <summary>A merged title row repeats the same text in every cell; that is not a header.</summary>
+    private static bool IsMergedTitle(Sheet sheet, int r, List<int> filled) =>
+        filled.Select(c => sheet.Get(r, c)).Distinct(StringComparer.Ordinal).Count() == 1;
 
-    private static string Display(IXLCell cell)
+    private static (int R1, int C1, int R2, int C2)? UsedBounds(Sheet sheet)
     {
-        try
+        int r1 = int.MaxValue, c1 = int.MaxValue, r2 = -1, c2 = -1;
+        for (var r = 0; r < sheet.RowCount; r++)
         {
-            return cell.GetFormattedString().Trim();
+            var row = sheet.Rows[r];
+            for (var c = 0; c < row.Count; c++)
+            {
+                if (row[c].Length == 0)
+                {
+                    continue;
+                }
+
+                r1 = Math.Min(r1, r);
+                r2 = Math.Max(r2, r);
+                c1 = Math.Min(c1, c);
+                c2 = Math.Max(c2, c);
+            }
         }
-        catch (Exception)
+
+        return r2 < 0 ? null : (r1, c1, r2, c2);
+    }
+
+    private static (int R1, int C1, int R2, int C2) ParseRange(string range)
+    {
+        var parts = range.Trim().Split(':');
+        var (r1, c1) = ParseCell(parts[0]);
+        var (r2, c2) = parts.Length > 1 ? ParseCell(parts[1]) : (r1, c1);
+        return (Math.Min(r1, r2), Math.Min(c1, c2), Math.Max(r1, r2), Math.Max(c1, c2));
+    }
+
+    private static (int Row, int Col) ParseCell(string a1)
+    {
+        var s = a1.Trim().Replace("$", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+        var i = 0;
+        var col = 0;
+        while (i < s.Length && s[i] is >= 'A' and <= 'Z')
         {
-            // Unsupported formula or number format: fall back to the cached raw value.
-            return cell.CachedValue.ToString(System.Globalization.CultureInfo.CurrentCulture).Trim();
+            col = (col * 26) + (s[i] - 'A' + 1);
+            i++;
+        }
+
+        if (col == 0 || i == s.Length || !int.TryParse(s[i..], NumberStyles.None, CultureInfo.InvariantCulture, out var row) || row < 1)
+        {
+            throw new ArgumentException($"'{a1}' is not a valid cell reference (use A1 notation, e.g. A1:F40).");
+        }
+
+        return (row - 1, col - 1);
+    }
+
+    private static string Address(int row, int col) => ColumnLetters(col) + (row + 1).ToString(CultureInfo.InvariantCulture);
+
+    private static string ColumnLetters(int col)
+    {
+        var s = string.Empty;
+        for (var n = col + 1; n > 0; n = (n - 1) / 26)
+        {
+            s = (char)('A' + ((n - 1) % 26)) + s;
+        }
+
+        return s;
+    }
+
+    /// <summary>Materialized sheet: display strings plus a flag whether the cell holds text (for header detection).</summary>
+    private sealed class Sheet(string name)
+    {
+        private readonly HashSet<(int, int)> _numeric = [];
+
+        public string Name { get; } = name;
+
+        public List<List<string>> Rows { get; } = [];
+
+        public int RowCount => Rows.Count;
+
+        public string Get(int r, int c) => r < Rows.Count && c < Rows[r].Count ? Rows[r][c] : string.Empty;
+
+        public bool IsText(int r, int c) => !_numeric.Contains((r, c));
+
+        public void Set(int r, int c, string value, bool isText)
+        {
+            while (Rows.Count <= r)
+            {
+                Rows.Add([]);
+            }
+
+            var row = Rows[r];
+            while (row.Count <= c)
+            {
+                row.Add(string.Empty);
+            }
+
+            row[c] = value;
+            if (isText)
+            {
+                _numeric.Remove((r, c));
+            }
+            else
+            {
+                _numeric.Add((r, c));
+            }
         }
     }
 }
