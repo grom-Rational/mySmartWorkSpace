@@ -1,6 +1,30 @@
 # Grom
 
+Lokale Desktop-App im Stil der Claude-App: Projekte, Chat-Verlauf, dauerhaftes Projektwissen und ein Browser, den du und GitHub Copilot gemeinsam bedient. Die Spezifikation steht in `01-Specifications/specification.md`.
 
+## Starten
+
+Voraussetzungen: .NET 10 SDK (ohne Admin im Benutzerprofil installierbar) und ein Login bei der Copilot CLI (`copilot` einmal starten und anmelden).
+
+```powershell
+cd 03-App
+dotnet run --project src/Grom.App
+```
+
+## Tests
+
+```powershell
+cd 03-App
+dotnet test Grom.slnx --filter "Category!=Live"   # Unit-, ViewModel- und Browser-/App-E2E-Tests
+dotnet test Grom.slnx --filter "Category=Live"    # echter Copilot (verbraucht Requests)
+```
+
+## Bedienung
+
+- Links: Projekt wählen oder anlegen, Chats des Projekts, gespeichertes Wissen, Projektanweisungen.
+- Mitte: Chat. Enter sendet, Shift+Enter fügt eine neue Zeile ein. `/remember …` speichert Wissen dauerhaft im Projekt.
+- Rechts: Browser. Logins bleiben pro Projekt erhalten, Windows-SSO funktioniert automatisch.
+- Daten liegen in `%LOCALAPPDATA%\Grom` (Wissen als lesbare Markdown-Dateien unter `projects\<projekt>\memory`).
 
 ## Getting started
 

@@ -1,0 +1,198 @@
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
+using Grom.Core.Agent;
+using Grom.Core.Ports;
+using Microsoft.Copilot;
+
+namespace Grom.Copilot;
+
+/// <summary>
+/// <see cref="IAgentPort"/> backed by the Microsoft Copilot SDK (same engine as the Copilot CLI,
+/// reuses the existing GitHub login). Session state is persisted below <c>baseDirectory</c>,
+/// so conversations survive restarts and are resumed by thread id.
+/// </summary>
+public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
+{
+    private readonly string _baseDirectory;
+    private readonly string? _model;
+    private readonly SemaphoreSlim _startGate = new(1, 1);
+    private CopilotClient? _client;
+
+    public CopilotAgent(string baseDirectory, string? model = null)
+    {
+        _baseDirectory = Path.GetFullPath(baseDirectory);
+        _model = string.IsNullOrWhiteSpace(model) ? Environment.GetEnvironmentVariable("GROM_MODEL") : model;
+    }
+
+    public async Task<IAgentConversation> OpenAsync(AgentConversationRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var client = await GetClientAsync(ct).ConfigureAwait(false);
+        var tools = CopilotTools.Create(new AgentToolbox(request.Knowledge, request.Browser));
+        var toolSet = new ToolSet();
+        foreach (var name in AgentToolbox.ToolNames)
+        {
+            toolSet.AddCustom(name);
+        }
+
+        var systemMessage = new SystemMessageConfig { Mode = SystemMessageMode.Append, Content = request.SystemPrompt };
+        var permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll };
+        var events = new SessionEventOptions { Streaming = true };
+        var toolOptions = new SessionToolOptions { Definitions = [.. tools], AvailableTools = toolSet };
+
+        CopilotSession? session = null;
+        if (request.Resume)
+        {
+            try
+            {
+                session = await client.ResumeSessionAsync(request.ThreadId, new ResumeSessionOptions
+                {
+                    Tools = toolOptions,
+                    Permissions = permissions,
+                    SystemMessage = systemMessage,
+                    Events = events,
+                    WorkingDirectory = request.WorkingDirectory,
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Session state missing or unreadable: continue with a fresh session under the same id.
+                session = null;
+            }
+        }
+
+        session ??= await client.CreateSessionAsync(new CreateSessionOptions
+        {
+            SessionId = request.ThreadId,
+            Model = _model,
+            Tools = toolOptions,
+            Permissions = permissions,
+            SystemMessage = systemMessage,
+            Events = events,
+            WorkingDirectory = request.WorkingDirectory,
+        }).ConfigureAwait(false);
+
+        return new CopilotConversation(request.ThreadId, session);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_client is not null)
+        {
+            await _client.DisposeAsync().ConfigureAwait(false);
+            _client = null;
+        }
+    }
+
+    private async Task<CopilotClient> GetClientAsync(CancellationToken ct)
+    {
+        if (_client is not null)
+        {
+            return _client;
+        }
+
+        await _startGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_client is null)
+            {
+                Directory.CreateDirectory(_baseDirectory);
+                var runtime = RuntimeConnection.ForInProcess();
+                runtime.BaseDirectory = _baseDirectory;
+                var client = new CopilotClient(new CopilotClientOptions { Mode = CopilotClientMode.Empty, Runtime = runtime });
+                await client.StartAsync().ConfigureAwait(false);
+                _client = client;
+            }
+
+            return _client;
+        }
+        finally
+        {
+            _startGate.Release();
+        }
+    }
+
+    private sealed class CopilotConversation(string threadId, CopilotSession session) : IAgentConversation
+    {
+        private readonly SemaphoreSlim _turnGate = new(1, 1);
+
+        public string ThreadId { get; } = threadId;
+
+        public async IAsyncEnumerable<AgentEvent> SendAsync(string prompt, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+            await _turnGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var channel = Channel.CreateUnbounded<AgentEvent>(new UnboundedChannelOptions { SingleReader = true });
+                var toolNames = new Dictionary<string, string>();
+                using var subscription = session.On<SessionEvent>(evt => Map(evt, channel.Writer, toolNames));
+                using var abort = ct.Register(() => _ = session.AbortAsync());
+
+                try
+                {
+                    await session.SendAsync(new MessageOptions { Prompt = prompt }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    channel.Writer.TryWrite(new AgentError(ex.Message));
+                    channel.Writer.TryComplete();
+                }
+
+                await foreach (var evt in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+                {
+                    yield return evt;
+                    if (evt is AgentTurnCompleted)
+                    {
+                        yield break;
+                    }
+                }
+            }
+            finally
+            {
+                _turnGate.Release();
+            }
+        }
+
+        public ValueTask DisposeAsync() => session.DisposeAsync();
+
+        private static void Map(SessionEvent evt, ChannelWriter<AgentEvent> writer, Dictionary<string, string> toolNames)
+        {
+            switch (evt)
+            {
+                case AssistantMessageDeltaEvent delta when !string.IsNullOrEmpty(delta.Data.DeltaContent):
+                    writer.TryWrite(new AgentTextDelta(delta.Data.DeltaContent));
+                    break;
+                case AssistantMessageEvent message when !string.IsNullOrWhiteSpace(message.Data.Content):
+                    writer.TryWrite(new AgentMessage(message.Data.Content));
+                    break;
+                case ToolExecutionStartEvent start:
+                    lock (toolNames)
+                    {
+                        toolNames[start.Data.ToolCallId ?? string.Empty] = start.Data.ToolName ?? "tool";
+                    }
+
+                    writer.TryWrite(new AgentToolStarted(start.Data.ToolName ?? "tool", start.Data.Arguments?.ToString()));
+                    break;
+                case ToolExecutionCompleteEvent complete:
+                    string? name;
+                    lock (toolNames)
+                    {
+                        toolNames.TryGetValue(complete.Data.ToolCallId ?? string.Empty, out name);
+                    }
+
+                    writer.TryWrite(new AgentToolCompleted(name ?? "tool", complete.Data.Success == true));
+                    break;
+                case SessionErrorEvent error:
+                    writer.TryWrite(new AgentError(error.Data.Message ?? "Unknown error"));
+                    writer.TryWrite(new AgentTurnCompleted());
+                    writer.TryComplete();
+                    break;
+                case SessionIdleEvent:
+                    writer.TryWrite(new AgentTurnCompleted());
+                    writer.TryComplete();
+                    break;
+            }
+        }
+    }
+}

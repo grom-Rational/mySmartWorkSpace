@@ -1,0 +1,34 @@
+{
+  // Terminal commands the agent may run without asking. Everything not listed still asks.
+  "chat.tools.terminal.autoApprove": {
+    "dotnet": true,
+    "cd": true,
+    "Set-Location": true,
+    "Push-Location": true,
+    "Pop-Location": true,
+    "Get-Content": true,
+    "Get-ChildItem": true,
+    "Get-Location": true,
+    "Select-Object": true,
+    "Select-String": true,
+    "Where-Object": true,
+    "ForEach-Object": true,
+    "Sort-Object": true,
+    "Measure-Object": true,
+    "Format-List": true,
+    "Format-Table": true,
+    "Out-String": true,
+    "Test-Path": true,
+    "Resolve-Path": true,
+    "New-Item": true,
+    "mkdir": true,
+    "Write-Output": true,
+    "/^git (status|diff|log|show|branch)\\b/": true,
+    "Remove-Item": false,
+    "rm": false,
+    "del": false,
+    "git push": false,
+    "Invoke-WebRequest": false,
+    "Start-Process": false
+  }
+}

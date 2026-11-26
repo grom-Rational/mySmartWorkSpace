@@ -1,0 +1,128 @@
+<Window x:Class="Grom.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Grom.App.ViewModels"
+        xmlns:domain="clr-namespace:Grom.Core.Domain;assembly=Grom.Core"
+        Title="Grom" Height="900" Width="1600" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="13">
+    <Window.Resources>
+        <DataTemplate x:Key="MessageTemplate" DataType="{x:Type vm:MessageViewModel}">
+            <Border x:Name="Bubble" Margin="0,0,0,10" Padding="12,8" CornerRadius="8" Background="Transparent">
+                <StackPanel>
+                    <TextBlock x:Name="Role" Text="{Binding RoleLabel}" FontWeight="SemiBold" FontSize="11"
+                               Foreground="{StaticResource MutedBrush}" Margin="0,0,0,2" />
+                    <TextBox x:Name="Body" Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True"
+                             BorderThickness="0" Background="Transparent" Padding="0" />
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.User}">
+                    <Setter TargetName="Bubble" Property="Background" Value="{StaticResource UserBubbleBrush}" />
+                    <Setter TargetName="Bubble" Property="Margin" Value="80,0,0,10" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Tool}">
+                    <Setter TargetName="Bubble" Property="Padding" Value="12,0" />
+                    <Setter TargetName="Role" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="Body" Property="Foreground" Value="{StaticResource MutedBrush}" />
+                    <Setter TargetName="Body" Property="FontFamily" Value="Consolas" />
+                    <Setter TargetName="Body" Property="FontSize" Value="11" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Error}">
+                    <Setter TargetName="Bubble" Property="Background" Value="#FDECEA" />
+                    <Setter TargetName="Body" Property="Foreground" Value="#B3261E" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="270" MinWidth="200" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" MinWidth="380" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" MinWidth="380" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: projects, chats, knowledge -->
+        <DockPanel Grid.Column="0" Background="{StaticResource SidebarBrush}">
+            <StackPanel DockPanel.Dock="Top" Margin="12,12,12,0">
+                <TextBlock Text="PROJEKT" Style="{StaticResource SectionHeader}" Margin="0,0,0,6" />
+                <ComboBox x:Name="ProjectSelector" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}"
+                          DisplayMemberPath="Name" AutomationProperties.AutomationId="ProjectSelector" />
+                <DockPanel Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right" Content="Anlegen" Command="{Binding CreateProjectCommand}" />
+                    <TextBox Text="{Binding NewProjectName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Name des neuen Projekts" />
+                </DockPanel>
+
+                <DockPanel Margin="0,14,0,6">
+                    <Button DockPanel.Dock="Right" Content="+ Neuer Chat" Command="{Binding NewThreadCommand}" Margin="0" />
+                    <TextBlock Text="CHATS" Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center" />
+                </DockPanel>
+            </StackPanel>
+
+            <Expander DockPanel.Dock="Bottom" Header="Projektanweisungen" Margin="12,0,12,12">
+                <StackPanel>
+                    <TextBox Text="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="120" VerticalScrollBarVisibility="Auto" />
+                    <Button Content="Speichern" Command="{Binding SaveInstructionsCommand}" HorizontalAlignment="Right" Margin="0,6,0,0" />
+                </StackPanel>
+            </Expander>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,8">
+                <TextBlock Text="WISSEN (gemerkt mit /remember)" Style="{StaticResource SectionHeader}" />
+                <ListBox ItemsSource="{Binding Knowledge}" MaxHeight="200" BorderThickness="0" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Title}" ToolTip="{Binding Content}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+
+            <ListBox ItemsSource="{Binding Threads}" SelectedItem="{Binding SelectedThread}" Margin="12,0"
+                     BorderThickness="0" Background="Transparent">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" Padding="2,3" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+        <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
+
+        <!-- Middle: chat -->
+        <DockPanel Grid.Column="2">
+            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="2,6,0,0" />
+                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom">
+                        <Button Content="Senden" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}" Padding="16,6" />
+                        <Button Content="Stopp" Command="{Binding CancelCommand}" Margin="4,4,0,0" />
+                    </StackPanel>
+                    <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                             TextWrapping="Wrap" MinHeight="60" MaxHeight="200" VerticalScrollBarVisibility="Auto"
+                             PreviewKeyDown="InputBox_PreviewKeyDown"
+                             ToolTip="Enter = senden, Shift+Enter = neue Zeile. „/remember …“ speichert Wissen dauerhaft." />
+                </DockPanel>
+            </Border>
+            <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" Padding="20,16">
+                <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource MessageTemplate}" />
+            </ScrollViewer>
+        </DockPanel>
+
+        <GridSplitter Grid.Column="3" Width="4" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
+
+        <!-- Right: shared browser -->
+        <DockPanel Grid.Column="4">
+            <DockPanel DockPanel.Dock="Top" Margin="8,8,8,6">
+                <Button DockPanel.Dock="Left" Content="◀" Click="Back_Click" Margin="0,0,4,0" ToolTip="Zurück" />
+                <Button DockPanel.Dock="Left" Content="⟳" Click="Reload_Click" Margin="0,0,4,0" ToolTip="Neu laden" />
+                <Button DockPanel.Dock="Right" Content="Öffnen" Click="Go_Click" />
+                <TextBox x:Name="AddressBar" KeyDown="AddressBar_KeyDown" ToolTip="Adresse – du und Grom nutzt denselben Browser" />
+            </DockPanel>
+            <Border x:Name="BrowserHostBorder" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" />
+        </DockPanel>
+    </Grid>
+</Window>

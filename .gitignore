@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+TestResults/
+*.log
+*.done
+*.user
+.vs/
+
+# Local runtime data – contains browser cookies / SSO tokens and Copilot sessions. Never commit.
+02-Prototype/data/
+**/browser-profile/
+**/spike.log
+**/run.log

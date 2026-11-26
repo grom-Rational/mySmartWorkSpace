@@ -1,0 +1,12 @@
+{
+	"folders": [
+		{
+			"name": "grom",
+			"path": "."
+		}
+	],
+	"settings": {
+		"files.eol": "\n",
+		"editor.formatOnSave": true
+	}
+}

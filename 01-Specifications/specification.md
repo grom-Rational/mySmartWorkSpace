@@ -1,0 +1,148 @@
+# Specifications
+
+## 1. Projektziel
+
+Ein lokaler, professionell strukturierter RemoteController für die Arbeit mit GitHub Copilot CLI, der eine Oberfläche ähnlich Claude Desktop beziehungsweise Claude Code bietet:
+
+- Chat mit Large Language Models
+- Projekte und Projektkontexte
+- dauerhaftes Chat-Archiv
+- Tool-, MCP- und Function-Call-Unterstützung
+- integrierter Browser, den das LLM bedienen kann
+- Bedienung über eine Desktop-Oberfläche
+
+### Rahmenbedingungen
+
+- Muss ohne lokale Administratorrechte laufen.
+- Muss auf einem Windows-Rechner nutzbar sein.
+- Hohe Qualitätsanforderungen.
+- Automatisierte Unit- und End-to-End-Tests sind erforderlich.
+- Architektur, Frameworks und Abhängigkeiten müssen langfristig wartbar gewählt werden.
+
+## 2. Gewählte technische Plattform
+
+**Entscheidung (revidiert, auf diesem Rechner verifiziert):** **.NET 10 + WPF + WebView2 + Microsoft Copilot SDK**.
+
+| Baustein | Wahl |
+|---|---|
+| Desktop-Shell / UI | WPF (.NET 10), MVVM mit CommunityToolkit.Mvvm |
+| Browser-Panel | Microsoft WebView2 (Edge/Chromium, auf Windows vorinstalliert) |
+| Agent / LLM | Microsoft Copilot SDK für .NET (`Microsoft.Copilot.SDK`), gleiche Engine wie Copilot CLI, nutzt den bestehenden GitHub-Login |
+| Tests | xUnit (Unit, ViewModel, E2E mit echtem WebView2 und echtem Copilot) |
+
+### Begründung / verworfene Alternativen
+
+- **Tauri/Rust verworfen:** benötigt MSVC Build Tools, die ohne Adminrechte nicht installierbar sind (auf dem Zielrechner fehlen Rust, MSVC und Adminrechte).
+- **Electron verworfen:** Chromium in Electron kann kein Entra-/Windows-SSO mit dem OS-Konto; WebView2 kann es (`AllowSingleSignOnUsingOSPrimaryAccount`). Im Spike verifiziert: `myaccount.microsoft.com` meldet ohne Eingabe an.
+- **.NET SDK** ist per `dotnet-install.ps1` ins Benutzerprofil installierbar (ohne Admin), verifiziert mit 10.0.404.
+- **Frontend:** Die ursprünglich gewählte React/TypeScript-Oberfläche wurde für Version 1 durch eine native WPF-Oberfläche ersetzt: kein Node-Build, keine JS-Bridge, vollständig per ViewModel-Tests prüfbar. Eine spätere Web-UI ist über die Ports möglich.
+
+## 3. UI-Struktur (angelehnt an Claude Desktop)
+
+Die Oberfläche gliedert sich in drei Hauptbereiche:
+
+1. **Navigationsbereich (links, Sidebar)**
+   - Liste der Projekte (Projektkontexte, ähnlich Claude Projects)
+   - Chat-Historie je Projekt beziehungsweise global
+   - Zugriff auf gespeicherte Knowledgebase-Einträge
+
+2. **Chatbereich (Mitte)**
+   - Konversation mit dem LLM (GitHub Copilot CLI im Hintergrund)
+   - Tool-/Function-Call-Ausgaben sichtbar im Verlauf
+   - Eingabefeld für Prompts
+
+3. **RemoteController-Bereich (rechts)**
+   - Erstes Werkzeug: ein eingebetteter Browser, den das LLM per Chat steuern kann (navigieren, klicken, ausfüllen, auslesen)
+   - Perspektivisch erweiterbar um weitere steuerbare Werkzeuge/Panels
+
+### Kernprinzip: Lernender RemoteController
+
+Der Chat soll im Projektverlauf zunehmend besser darin werden, das aktuell aktive Tool (zum Start: der Browser) zu bedienen. Dafür wird Wissen über wiederkehrende Abläufe persistiert.
+
+### Technische Anbindung des Browsers
+
+- Der Browser im rechten Panel ist ein eingebettetes **WebView2**-Control. Nutzer und LLM bedienen **denselben** Browser.
+- Das LLM sieht die Seite über `browser_snapshot`: URL, Titel, Liste interaktiver Elemente mit stabilen Refs (`[e12] button "Absenden"`) und einen Textauszug. Das ist tokensparsam, ähnlich wie Playwright-MCP, und braucht keine Screenshots.
+- Klicks und Eingaben laufen über das **DevTools-Protokoll** (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`). Die Seite erhält damit echte, *trusted* Events wie bei einem Menschen (per E2E-Test verifiziert).
+- Passwortfelder werden im Snapshot maskiert. Login, MFA und Captchas erledigt der Nutzer selbst im Panel.
+
+**Warum nicht Playwright + Screenshot-Stream:** separater Browser, kein natives SSO, kein gemeinsames Bedienen.
+
+## 4. Knowledgebase (persistiertes Ablaufwissen)
+
+- Erfolgreiche, wiederkehrende Abläufe (z. B. "Login auf Seite X", "Formular Y ausfüllen") werden als Markdown-Dateien in einer lokalen Knowledgebase abgelegt.
+- Die Knowledgebase ist projektgebunden (liegt im Projektkontext) und wird dem LLM als Kontext zur Verfügung gestellt.
+- Dadurch verbessert sich die Steuerung des Tools (Browser) im Lauf der Zeit, ohne dass das Modell selbst nachtrainiert wird — das Wissen liegt extern in Textform vor.
+
+## 5. Architektur: Ports & Adapters (Hexagonal)
+
+Die Anwendung wird nach dem Ports-&-Adapters-Prinzip strukturiert, um Persistenz, Tool-Integrationen (MCP, Browser) und Copilot-CLI-Steuerung austauschbar und testbar zu halten.
+
+- **Domain-Kern:** Projekte, Chats, Nachrichten, Knowledgebase-Einträge, Tool-Calls als fachliche Modelle, unabhängig von Speicherung oder UI.
+- **Ports (umgesetzt in `Grom.Core/Ports`):** `IProjectRepository`, `IChatRepository`, `IKnowledgeBase`, `IBrowserPort`, `IAgentPort` / `IAgentConversation`.
+- **Adapter (erste Implementierung):**
+  - Persistenz: **filebasiert** (`FileProjectRepository`, `FileChatRepository`, `FileKnowledgeBase`). Atomare Schreibvorgänge; eine abgebrochene letzte Chat-Zeile macht den Verlauf nicht unlesbar.
+  - Agent: `CopilotAgent` (Projekt `Grom.Copilot`).
+  - Browser: `WebView2Browser` (Projekt `Grom.App`).
+  - Die Tool-Logik (`AgentToolbox`) ist SDK-unabhängig im Core und vollständig unit-getestet; der Copilot-Adapter verpackt sie nur.
+  - Ein späterer Wechsel auf einen SQLite- oder anderen Datenbank-Adapter ist durch den Port kapselbar, ohne den Domain-Kern oder die UI anzupassen.
+- Diese Struktur unterstützt die geforderten automatisierten Unit- und End-to-End-Tests, da Adapter in Tests durch In-Memory- oder Fake-Implementierungen ersetzt werden können.
+
+## 6. Ansteuerung von GitHub Copilot (Copilot SDK)
+
+**Revidiert:** Statt die CLI als Subprozess zu starten und JSONL zu parsen, wird das offizielle **Microsoft Copilot SDK** genutzt (gleiche Engine, in-process, nutzt den bestehenden Login aus `~/.copilot`).
+
+- `CopilotClientMode.Empty`: Das Modell bekommt **nur** die Tools der App (keine Shell, kein Dateisystem).
+- Tools: `knowledge_search`, `knowledge_read`, `knowledge_save`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_read_text`. Sie laufen ohne Rückfrage, weil sie von der App kontrolliert werden.
+- **Session-ID = Chat-ID.** Der Session-Zustand liegt unter `%LOCALAPPDATA%\Grom\copilot`. Beim Öffnen eines bestehenden Chats wird die Session fortgesetzt (`ResumeSessionAsync`); per Live-E2E-Test über einen Neustart hinweg verifiziert.
+- Antworten werden gestreamt; Tool-Aufrufe erscheinen im Chatverlauf.
+- Modell: Standard der Laufzeit, überschreibbar per Umgebungsvariable `GROM_MODEL`.
+
+### Datenablage
+
+```
+%LOCALAPPDATA%\Grom\            (überschreibbar mit GROM_DATA_DIR)
+  projects\<projekt>\project.json
+                     instructions.md       Projektanweisungen (immer im Kontext)
+                     memory\MEMORY.md       Index (Titel + Keywords, im System-Kontext)
+                     memory\<slug>.md       Wissenseinträge (lesbar, editierbar)
+                     chats\<id>\thread.json, messages.jsonl
+                     browser-profile\       WebView2-Profil (Logins bleiben erhalten)
+  copilot\                                  Session-Zustand des Copilot SDK
+```
+
+### Persistenter Login-State des Browsers
+
+Das WebView2-Fenster nutzt ein **projektgebundenes, persistentes Nutzerdatenverzeichnis** (WebView2 User Data Folder: Cookies, LocalStorage, Sessions). Dadurch bleiben Logins auf Websites über mehrere Chat-Sessions hinweg erhalten, ohne dass sich der Nutzer erneut anmelden muss.
+
+### Auslösen der Knowledgebase-Speicherung
+
+Das Speichern eines Ablaufs in der Knowledgebase erfolgt **explizit durch den Nutzer** (z. B. per Chat-Kommando wie `/remember` oder auf Nachfrage des LLM nach einem erfolgreichen Vorgang), nicht automatisch nach jedem Erfolg. Das verhindert, dass fehlerhafte oder einmalige Abläufe unkontrolliert in die Knowledgebase gelangen. Dies folgt dem Vorbild von Claude Projects, wo Wissen ebenfalls nur auf explizite Anweisung ("remember this") im Project Memory gespeichert wird.
+
+### Zugriff auf die Knowledgebase im Chat
+
+- Die Knowledgebase wird dem LLM **nicht vollständig** bei Chat-Start in den Kontext geladen, sondern ist über einen eigenen Tool-Call gezielt durchsuch- und lesbar (z. B. `search_knowledgebase` / `read_knowledgebase_entry`), um den Kontext bei wachsender Knowledgebase nicht unnötig aufzublähen.
+- Beim Start eines neuen Chats zeigt der RemoteController im UI (z. B. in der Sidebar oder im Chatbereich) eine Übersicht der verfügbaren Knowledgebase-**Stichworte/Titel** des Projekts an, damit der Nutzer auf einen Blick sieht, welches Ablaufwissen bereits vorhanden ist.
+- Diese Stichwort-/Titel-Liste (ohne volle Inhalte) wird zusätzlich automatisch in den System-Kontext der Chat-Session aufgenommen, damit das LLM proaktiv erkennen kann, wann ein gespeicherter Ablauf relevant ist, ohne den vollen Inhalt vorab laden zu müssen.
+
+### Single Sign-On mit dem Windows-Konto
+
+Der Browser ist WebView2 mit `AllowSingleSignOnUsingOSPrimaryAccount = true`. Anmeldungen bei Entra ID / Microsoft-Diensten laufen damit automatisch mit dem Windows-Konto (im Spike verifiziert).
+
+## 7. Qualitätssicherung
+
+- `Grom.Core.Tests`: Persistenz, Knowledgebase (Suche, Parser, Index), Tool-Logik, Prompt-Aufbau, URL-Normalisierung.
+- `Grom.App.Tests`: ViewModel mit Fakes (Streaming, Tool-Aufrufe, Abbruch, Fehler, Fortsetzen nach Neustart, Projektwechsel).
+- `Grom.E2E.Tests`:
+  - echter WebView2: Snapshot, Tippen, Auswählen, trusted Klicks, Enter, Link-Navigation, Profil-Persistenz;
+  - Start der echten `Grom.exe` mit `--smoke-test`;
+  - `Category=Live`: echter Copilot. Geprüft werden die Wissensabfrage, `/remember`, das Fortsetzen nach einem Neustart und dass der Agent ein Formular im echten Browser ausfüllt.
+
+## 8. Bekannte Grenzen von Version 1
+
+- iframes und Shadow-DOM werden im Snapshot nicht durchsucht.
+- Keine Datei-Uploads/-Downloads durch das LLM.
+- Kein Umbenennen/Löschen von Chats und Wissenseinträgen in der UI (Wissen ist als Markdown im Ordner direkt editierbar).
+- Keine MCP-Server-Konfiguration je Projekt in der UI (über das SDK vorbereitet: `Mcp.Servers`).
+- Markdown wird im Chat als Text, nicht gerendert, angezeigt.
+
