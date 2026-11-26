@@ -33,8 +33,13 @@ public partial class App : Application
             var layout = DataLayout.Default();
             var window = new MainWindow();
             _browser = new WebView2Browser(window.BrowserHost);
+            Directory.CreateDirectory(layout.SkillsDirectory);
             var skills = Grom.Core.Skills.SkillRegistry.CreateDefault()
-                .Add(ctx => new Grom.Skills.Office.ExcelSkill(ctx.Browser));
+                .Add(ctx => new Grom.Skills.Office.ExcelSkill(ctx.Browser))
+                .Add(ctx => new Grom.Core.Skills.ScriptSkillHost(ctx.Browser, [
+                    layout.SkillsDirectory,
+                    ctx.ProjectDirectory is null ? null : Path.Combine(ctx.ProjectDirectory, "skills"),
+                ]));
             _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
             _viewModel = new MainViewModel(
                 new FileProjectRepository(layout),

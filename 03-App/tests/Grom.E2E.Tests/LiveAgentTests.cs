@@ -86,6 +86,26 @@ public sealed class LiveAgentTests : IDisposable
     }
 
     [Fact]
+    public async Task Agent_UsesScriptSkill_ForDivWidgets()
+    {
+        await using var harness = await BrowserHarness.StartAsync(Path.Combine(_dir.Path, "profile"));
+        var skillsRoot = Path.Combine(_dir.Path, "skills");
+        ScriptSkillE2ETests.WriteTimeTrackingSkill(skillsRoot);
+        await harness.Browser.NavigateAsync(BrowserHarness.TestPage("widgets.html"));
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        var skills = Core.Skills.SkillRegistry.CreateDefault().Add(ctx => new Core.Skills.ScriptSkillHost(ctx.Browser, [skillsRoot]));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"), skills: skills);
+
+        var (_, tools) = await AskAsync(agent, kb, harness.Browser, Guid.NewGuid().ToString(), resume: false,
+            "Buche im geöffneten Zeiterfassungstool 3 Stunden auf das Projekt Gamma Intern.");
+
+        Assert.Contains("skill_run_script", tools);
+        var text = await harness.Browser.ReadTextAsync();
+        Assert.Contains("Gamma Intern", text);
+        Assert.Matches(@"Gamma Intern\s+3", text);
+    }
+
+    [Fact]
     public async Task Agent_FindsIdInExcelLink_WithExcelSkill()
     {
         const string link = "https://contoso.sharepoint.com/:x:/r/sites/V/_layouts/15/Doc.aspx?sourcedoc=%7B1B2C3D4E-0000-4000-8000-123456789ABC%7D&file=Kunden.xlsx";

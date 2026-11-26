@@ -136,7 +136,21 @@ Alle Agent-Werkzeuge sind in Skills gekapselt (`Grom.Core.Skills`):
 - `ISkill`: Name, Beschreibung, Nutzungshinweise für das LLM, Liste von `AgentTool`s (Name, Beschreibung, Delegate mit `[Description]`-Parametern).
 - `SkillRegistry`: wird beim Start zusammengesetzt, erzeugt die Skills pro Gespräch (`SkillContext` = Wissensbasis + Browser), prüft eindeutige Tool-Namen und erzeugt den Skill-Abschnitt des System-Prompts.
 - Eingebaut: `knowledge`, `browser`. Code-Skills in eigenen Projekten, z. B. `Grom.Skills.Office`.
-- Geplant: Skript-Skills (Ordner mit `SKILL.md` + JS-Skripten, die im geteilten Browser laufen) für seitenspezifische Bedienung ohne neuen Build.
+
+#### Skript-Skills (ohne Build erweiterbar)
+
+Ordner `%LOCALAPPDATA%\Grom\skills\<name>\` (global) und `<Projekt>\skills\<name>\` (Projekt; überschreibt globale Skills gleichen Namens):
+
+```
+zeiterfassung/
+  SKILL.md            ---  name, description, url (optional, * als Platzhalter)  ---  + Anleitung in Markdown
+  scripts/book.js     Rumpf von async (args) => { ... }; Rückgabewert kommt als JSON zurück
+```
+
+- Im System-Prompt steht nur der Katalog (Name, Beschreibung, URL-Muster). Details liest der Agent bei Bedarf mit `skill_read`.
+- `skill_run_script(skill, script, argsJson)` führt das Skript im aktuellen Tab des geteilten Browsers aus (DevTools `Runtime.evaluate`, `await` erlaubt, 30 s Timeout).
+- Sicherheit: Es laufen nur Skripte, die im Skill-Ordner liegen; die Seite muss zum URL-Muster passen; Fehler der Seite kommen als Text zurück.
+- Neue oder geänderte Skills gelten ab dem nächsten Chat bzw. nach dem Wechsel des Chats.
 
 #### Excel-Skill (lesend)
 

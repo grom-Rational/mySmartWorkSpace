@@ -20,4 +20,11 @@ public interface IBrowserPort
     /// <summary>Downloads a URL in the background using the browser's login session, without navigating.</summary>
     Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default) =>
         throw new NotSupportedException("This browser cannot download files.");
+
+    /// <summary>
+    /// Runs <paramref name="functionBody"/> as the body of <c>async (args) =&gt; { ... }</c> in the current page
+    /// and returns the awaited result serialized as JSON ("null" for undefined).
+    /// </summary>
+    Task<string> RunScriptAsync(string functionBody, string argsJson, CancellationToken ct = default) =>
+        throw new NotSupportedException("This browser cannot run scripts.");
 }

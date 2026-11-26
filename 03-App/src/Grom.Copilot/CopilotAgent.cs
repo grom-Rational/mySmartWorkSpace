@@ -31,7 +31,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         var client = await GetClientAsync(ct).ConfigureAwait(false);
-        var skills = _skills.Create(new SkillContext(request.Knowledge, request.Browser));
+        var skills = _skills.Create(new SkillContext(request.Knowledge, request.Browser, request.WorkingDirectory));
         var tools = CopilotTools.Create(skills);
         var toolSet = new ToolSet();
         foreach (var tool in tools)

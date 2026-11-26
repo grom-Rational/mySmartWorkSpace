@@ -25,6 +25,12 @@ public sealed class DataLayout
 
     public string CopilotDirectory => Path.Combine(Root, "copilot");
 
+    /// <summary>Global script skills: {root}/skills/{name}/SKILL.md.</summary>
+    public string SkillsDirectory => Path.Combine(Root, "skills");
+
+    /// <summary>Project script skills (override global ones with the same name).</summary>
+    public string ProjectSkills(string projectId) => Path.Combine(Project(projectId), "skills");
+
     public string Project(string projectId) => Path.Combine(ProjectsDirectory, Validate(projectId));
 
     public string ProjectFile(string projectId) => Path.Combine(Project(projectId), "project.json");

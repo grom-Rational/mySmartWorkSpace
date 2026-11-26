@@ -147,6 +147,41 @@ public sealed class WebView2Browser : IBrowserSurface, IDisposable
 
     public long MaxDownloadBytes { get; init; } = 100L * 1024 * 1024;
 
+    public TimeSpan ScriptTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
+    public Task<string> RunScriptAsync(string functionBody, string argsJson, CancellationToken ct = default) => OnUi(async () =>
+    {
+        var core = RequireCore();
+        var expression = $"(async (args) => {{\n{functionBody}\n}})({argsJson})";
+        var raw = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new
+        {
+            expression,
+            awaitPromise = true,
+            returnByValue = true,
+            userGesture = true,
+            timeout = ScriptTimeout.TotalMilliseconds,
+        }));
+        var result = ParseEvaluateResult(raw);
+        await SettleAsync(ct);
+        return result;
+    });
+
+    /// <summary>Turns a CDP Runtime.evaluate response into the JSON value, or throws with the page's error message.</summary>
+    internal static string ParseEvaluateResult(string raw)
+    {
+        using var doc = JsonDocument.Parse(raw);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("exceptionDetails", out var ex))
+        {
+            var message = ex.TryGetProperty("exception", out var e) && e.TryGetProperty("description", out var d)
+                ? d.GetString()
+                : ex.TryGetProperty("text", out var t) ? t.GetString() : "Script failed.";
+            throw new InvalidOperationException("Script error: " + (message ?? "unknown").Split('\n')[0]);
+        }
+
+        return root.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetRawText() : "null";
+    }
+
     public async Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default)
     {
         var uri = new Uri(url, UriKind.Absolute);
