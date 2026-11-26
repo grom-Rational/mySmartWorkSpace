@@ -5,6 +5,7 @@ using Grom.App.Browser;
 using Grom.Core.Agent;
 using Grom.Core.Domain;
 using Grom.Core.Ports;
+using Grom.Core.Skills;
 
 namespace Grom.App.ViewModels;
 
@@ -19,6 +20,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly IAgentPort _agent;
     private readonly IBrowserSurface _browser;
     private readonly TimeProvider _clock;
+    private readonly SkillReviewPolicy? _skillReview;
 
     private Project? _selectedProject;
     private ChatThread? _selectedThread;
@@ -36,7 +38,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         IKnowledgeBaseFactory knowledgeFactory,
         IAgentPort agent,
         IBrowserSurface browser,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        SkillReviewPolicy? skillReview = null)
     {
         _projects = projects;
         _chats = chats;
@@ -44,6 +47,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         _agent = agent;
         _browser = browser;
         _clock = clock ?? TimeProvider.System;
+        _skillReview = skillReview;
 
         SendCommand = new AsyncRelayCommand(SendAsync, CanSend);
         CancelCommand = new RelayCommand(() => _turnCts?.Cancel(), () => IsBusy);
@@ -239,6 +243,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
             await AddMessageAsync(project, thread, ChatRole.User, prompt);
             var conversation = await EnsureConversationAsync(project, thread, resume, ct);
+            var toolsUsed = new List<string>();
+            var succeeded = true;
 
             await foreach (var evt in conversation.SendAsync(prompt, ct))
             {
@@ -255,10 +261,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                         current = null;
                         break;
                     case AgentToolStarted tool:
+                        toolsUsed.Add(tool.ToolName);
                         current = await FinishLiveMessageAsync(project, thread, current);
                         await AddMessageAsync(project, thread, ChatRole.Tool, DescribeTool(tool));
                         break;
+                    case AgentToolCompleted { Success: false }:
+                        succeeded = false;
+                        break;
                     case AgentError error:
+                        succeeded = false;
                         current = await FinishLiveMessageAsync(project, thread, current);
                         await AddMessageAsync(project, thread, ChatRole.Error, error.Message);
                         break;
@@ -266,6 +277,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             }
 
             current = await FinishLiveMessageAsync(project, thread, current);
+            if (_skillReview?.OnTurnCompleted(toolsUsed, succeeded) == true)
+            {
+                await ReviewSkillsAsync(project, thread, conversation, ct);
+            }
+
             Status = "Bereit";
         }
         catch (OperationCanceledException)
@@ -294,6 +310,29 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await CloseConversationAsync();
+
+    /// <summary>
+    /// Asks the agent to fold what it just learned into the site skills. Runs in the same conversation (it knows what happened),
+    /// but its text answer is not shown; only actual skill updates appear as a chip. Failures never break the user's turn.
+    /// </summary>
+    private async Task ReviewSkillsAsync(Project project, ChatThread thread, IAgentConversation conversation, CancellationToken ct)
+    {
+        Status = "Grom ergänzt den Website-Skill …";
+        try
+        {
+            await foreach (var evt in conversation.SendAsync(SkillReviewPolicy.ReviewPrompt, ct))
+            {
+                if (evt is AgentToolStarted { ToolName: "site_skill_update" })
+                {
+                    await AddMessageAsync(project, thread, ChatRole.Tool, "Website-Skill aktualisiert");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Status = "Skill-Prüfung fehlgeschlagen: " + ex.Message;
+        }
+    }
 
     internal static string MakeTitle(string prompt)
     {
@@ -356,6 +395,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var conversation = _conversation;
         _conversation = null;
+        _skillReview?.Reset();
         if (conversation is not null)
         {
             try

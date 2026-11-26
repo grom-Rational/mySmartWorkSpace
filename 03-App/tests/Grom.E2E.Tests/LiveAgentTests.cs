@@ -106,6 +106,37 @@ public sealed class LiveAgentTests : IDisposable
     }
 
     [Fact]
+    public async Task Agent_LearnsSiteSkill_AndUsesItInNewChat()
+    {
+        await using var harness = await BrowserHarness.StartAsync(Path.Combine(_dir.Path, "profile"));
+        var learnRoot = Path.Combine(_dir.Path, "skills");
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        var skills = Core.Skills.SkillRegistry.CreateDefault().Add(ctx => new Core.Skills.ScriptSkillHost(ctx.Browser, [], learnRoot: learnRoot));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"), skills: skills);
+        var thread = Guid.NewGuid().ToString();
+
+        // 1. Work on the site by hand, 2. automatic review (as the app sends it).
+        await AskAsync(agent, kb, harness.Browser, thread, resume: false,
+            $"Öffne {BrowserHarness.TestPage("widgets.html")}, wähle im Projekt-Dropdown 'Alpha', trage 1,5 Stunden ein und klicke Buchen.");
+        var (_, reviewTools) = await AskAsync(agent, kb, harness.Browser, thread, resume: true, Core.Skills.SkillReviewPolicy.ReviewPrompt);
+
+        Assert.Contains("site_skill_update", reviewTools);
+        var skill = Assert.Single(Core.Skills.ScriptSkillLoader.Load([learnRoot]));
+        Assert.Equal("site-widgets-html", skill.Name);
+
+        // 3. New chat: the learned skill is found and used.
+        await harness.Browser.NavigateAsync(BrowserHarness.TestPage("widgets.html"));
+        var (answer, tools) = await AskAsync(agent, kb, harness.Browser, Guid.NewGuid().ToString(), resume: false,
+            "Buche im geöffneten Tool 2 Stunden auf Beta.");
+
+        var skillText = File.ReadAllText(Path.Combine(skill.Directory, "SKILL.md")) + "\n" +
+            string.Join("\n", skill.Scripts.Select(s => $"--- {s}.js\n" + File.ReadAllText(Path.Combine(skill.Directory, "scripts", s + ".js"))));
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "grom-learned-skill.txt"), skillText + "\n=== TOOLS: " + string.Join(", ", tools) + "\n=== ANSWER:\n" + answer);
+        Assert.Contains("skill_read", tools);
+        Assert.Matches(@"Beta\s+2", await harness.Browser.ReadTextAsync());
+    }
+
+    [Fact]
     public async Task Agent_FindsIdInExcelLink_WithExcelSkill()
     {
         const string link = "https://contoso.sharepoint.com/:x:/r/sites/V/_layouts/15/Doc.aspx?sourcedoc=%7B1B2C3D4E-0000-4000-8000-123456789ABC%7D&file=Kunden.xlsx";

@@ -152,6 +152,13 @@ zeiterfassung/
 - Sicherheit: Es laufen nur Skripte, die im Skill-Ordner liegen; die Seite muss zum URL-Muster passen; Fehler der Seite kommen als Text zurück.
 - Neue oder geänderte Skills gelten ab dem nächsten Chat bzw. nach dem Wechsel des Chats.
 
+#### Website-Skills (selbstlernend)
+
+- Pro Website ein Skill, Schlüssel ist der Host ohne `www.`: `google.com` → `site-google-com` in `%LOCALAPPDATA%\Grom\skills`. Handgeschriebene Skills (global/Projekt) haben Vorrang.
+- Tool `site_skill_update(url, description, instructions, scriptsJson)` ersetzt die Anleitung durch die vollständige, zusammengeführte Fassung und führt die Skripte nach Namen zusammen. Leerer Inhalt löscht ein Skript. Vorversionen landen in `.history/`.
+- Tool `site_inspect_html(selector)` liest das bereinigte HTML (nur lesend, damit Skripte für eigene `<div>`-Widgets geschrieben werden können). Skripte dürfen als Funktionsrumpf oder als ganze Funktion (`async (args) => {…}`) gespeichert werden.
+- Automatische Überprüfung (unsichtbar, nur ein Chip „Website-Skill aktualisiert“): direkt nach einem fehlerfreien Zug mit manuellem Klick/Eintippen (etwas Neues hat funktioniert), sonst alle 5 Nachrichten, wenn eine Website benutzt wurde. Neue Skripte werden nach dem Speichern einmal getestet. Passwörter und persönliche Daten werden nie gespeichert.
+
 #### Excel-Skill (lesend)
 
 - Tools `excel_find(url, text)` (alle Blätter durchsuchen, ganze Trefferzeile mit erkannten Spaltenüberschriften) und `excel_read(url, sheet, range)` (Übersicht bzw. Bereich als Tabelle).

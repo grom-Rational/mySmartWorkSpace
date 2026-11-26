@@ -134,7 +134,7 @@ public sealed class ScriptSkillTests : IDisposable
     public void Host_WithoutSkills_SaysSo()
     {
         var host = new ScriptSkillHost(new RecordingBrowser(), [Path.Combine(_dir.Path, "nix")]);
-        Assert.Equal("No script skills are installed.", host.Instructions);
+        Assert.Equal("No script skills are installed yet.", host.Instructions);
     }
 
     private sealed class RecordingBrowser : IBrowserPort

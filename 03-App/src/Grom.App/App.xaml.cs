@@ -39,14 +39,15 @@ public partial class App : Application
                 .Add(ctx => new Grom.Core.Skills.ScriptSkillHost(ctx.Browser, [
                     layout.SkillsDirectory,
                     ctx.ProjectDirectory is null ? null : Path.Combine(ctx.ProjectDirectory, "skills"),
-                ]));
+                ], learnRoot: layout.SkillsDirectory));
             _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
             _viewModel = new MainViewModel(
                 new FileProjectRepository(layout),
                 new FileChatRepository(layout),
                 new FileKnowledgeBaseFactory(layout),
                 _agent,
-                _browser);
+                _browser,
+                skillReview: new Grom.Core.Skills.SkillReviewPolicy());
             window.Attach(_viewModel, _browser);
             MainWindow = window;
             window.Show();

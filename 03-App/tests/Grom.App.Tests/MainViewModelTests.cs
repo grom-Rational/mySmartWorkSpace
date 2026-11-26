@@ -264,6 +264,54 @@ public sealed class MainViewModelTests : IAsyncLifetime
     [Fact]
     public void MakeTitle_Truncates() => Assert.EndsWith("…", MainViewModel.MakeTitle(new string('x', 100)));
 
+    [Fact]
+    public async Task AfterSuccessfulWebWork_SkillReviewRunsHidden_AndShowsOnlyUpdateChip()
+    {
+        await using var vm = new MainViewModel(
+            new FileProjectRepository(_layout), new FileChatRepository(_layout), new FileKnowledgeBaseFactory(_layout),
+            _agent, _browser, skillReview: new Core.Skills.SkillReviewPolicy());
+        await vm.InitializeAsync();
+        var prompts = new List<string>();
+        _agent.Scripts.Enqueue((_, p, ct) => { prompts.Add(p); return Play(ct, new AgentToolStarted("browser_click", "{\"elementRef\":\"e1\"}"), new AgentToolCompleted("browser_click", true), new AgentMessage("Erledigt.")); });
+        _agent.Scripts.Enqueue((_, p, ct) => { prompts.Add(p); return Play(ct, new AgentToolStarted("site_skill_update", "{}"), new AgentToolCompleted("site_skill_update", true), new AgentMessage("OK")); });
+
+        vm.Input = "Klick auf Senden";
+        await vm.SendAsync();
+
+        Assert.Equal(["Klick auf Senden", Core.Skills.SkillReviewPolicy.ReviewPrompt], prompts);
+        Assert.Equal([ChatRole.User, ChatRole.Tool, ChatRole.Assistant, ChatRole.Tool], vm.Messages.Select(m => m.Role));
+        Assert.Equal("Website-Skill aktualisiert", vm.Messages[^1].Text);
+        Assert.DoesNotContain(vm.Messages, m => m.Text == "OK" || m.Text.Contains("skill review"));
+        Assert.Equal("Bereit", vm.Status);
+        Assert.Empty(_agent.Scripts);
+    }
+
+    [Fact]
+    public async Task WithoutWebWork_NoSkillReview()
+    {
+        await using var vm = new MainViewModel(
+            new FileProjectRepository(_layout), new FileChatRepository(_layout), new FileKnowledgeBaseFactory(_layout),
+            _agent, _browser, skillReview: new Core.Skills.SkillReviewPolicy());
+        await vm.InitializeAsync();
+        _agent.Enqueue(new AgentToolStarted("knowledge_search", "{}"), new AgentMessage("nichts"));
+
+        vm.Input = "Frage";
+        await vm.SendAsync();
+
+        Assert.Empty(_agent.Scripts);
+        Assert.Equal(3, vm.Messages.Count);
+    }
+
+    private static async IAsyncEnumerable<AgentEvent> Play([EnumeratorCancellation] CancellationToken ct, params AgentEvent[] events)
+    {
+        foreach (var e in events)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Yield();
+            yield return e;
+        }
+    }
+
     private MainViewModel CreateVm() => new(
         new FileProjectRepository(_layout),
         new FileChatRepository(_layout),
