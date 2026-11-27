@@ -7,8 +7,44 @@
         Title="mySmartWorkSpace" Height="920" Width="1640" MinWidth="1100" MinHeight="640" WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}"
         Background="{StaticResource AppBackgroundBrush}"
-        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" StateChanged="Window_StateChanged">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
     <Window.Resources>
+        <!-- Flat caption button (minimize/maximize/close). -->
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#C42B1C" />
+                    <Setter Property="Foreground" Value="White" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <!-- One chat message. Layout differs per role: user = right bubble, assistant = avatar + text, tool = chip, error = red card. -->
         <DataTemplate x:Key="MessageTemplate" DataType="{x:Type vm:MessageViewModel}">
             <Grid x:Name="Root" Margin="0,0,0,18">
@@ -74,7 +110,31 @@
         </Storyboard>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="WindowRoot">
+    <Grid.RowDefinitions>
+        <RowDefinition Height="40" />
+        <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- ================= Title bar ================= -->
+    <Border Grid.Row="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize_Click" ToolTip="Minimieren" />
+                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize_Click" ToolTip="Maximieren" />
+                <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Schließen" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                <Border Width="22" Height="22" CornerRadius="6" Background="{StaticResource AccentBrush}">
+                    <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="mySmartWorkSpace" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,1" />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+
+    <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="280" MinWidth="220" MaxWidth="420" />
             <ColumnDefinition Width="Auto" />
@@ -86,15 +146,7 @@
         <!-- ================= Sidebar ================= -->
         <DockPanel Grid.Column="0" Background="{StaticResource SidebarBrush}">
             <!-- Brand + project -->
-            <StackPanel DockPanel.Dock="Top" Margin="16,18,16,0">
-                <StackPanel Orientation="Horizontal" Margin="4,0,0,18">
-                    <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource AccentBrush}">
-                        <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Text="mySmartWorkSpace" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,1" />
-                </StackPanel>
-
+            <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
                 <ComboBox x:Name="ProjectSelector" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}"
                           AutomationProperties.AutomationId="ProjectSelector">
                     <ComboBox.ItemTemplate>
@@ -381,6 +433,7 @@
                 <Border x:Name="BrowserHostBorder" />
             </Border>
         </DockPanel>
+    </Grid>
     </Grid>
 </Window>
 
