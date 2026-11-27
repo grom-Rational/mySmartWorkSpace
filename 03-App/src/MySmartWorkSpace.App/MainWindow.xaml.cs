@@ -77,6 +77,42 @@ public partial class MainWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     // A maximized chrome-less window overhangs the screen by the resize border; pad it so nothing is cut off.
+    private GridLength _sidebarWidth = new(280);
+
+    /// <summary>Collapses/expands the chat overview (button in the title bar, Ctrl+B).</summary>
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e) => ToggleSidebar();
+
+    private void ToggleSidebar()
+    {
+        var collapse = Sidebar.Visibility == Visibility.Visible;
+        if (collapse)
+        {
+            _sidebarWidth = SidebarColumn.Width;
+            SidebarColumn.MinWidth = 0;
+            SidebarColumn.Width = new GridLength(0);
+        }
+        else
+        {
+            SidebarColumn.Width = _sidebarWidth;
+            SidebarColumn.MinWidth = 220;
+        }
+
+        Sidebar.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
+        SidebarSplitter.Visibility = Sidebar.Visibility;
+    }
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.B && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+        {
+            ToggleSidebar();
+            e.Handled = true;
+            return;
+        }
+
+        base.OnPreviewKeyDown(e);
+    }
+
     private void StartSparky_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => StartSparky.Wink();
 
     private void CopyLoginCode_Click(object sender, RoutedEventArgs e)

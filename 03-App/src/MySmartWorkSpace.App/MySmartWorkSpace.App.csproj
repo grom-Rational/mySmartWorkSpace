@@ -8,6 +8,7 @@
     <!-- Overridden by CI (build/package.ps1 -Version). -->
     <Version>1.0.0</Version>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
+    <ApplicationIcon>Sparky\Sparky.ico</ApplicationIcon>
   </PropertyGroup>
   <!-- Package: self-contained, so users need no .NET installation (and no admin rights). -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
@@ -26,6 +27,9 @@
     <ProjectReference Include="..\MySmartWorkSpace.Core\MySmartWorkSpace.Core.csproj" />
     <ProjectReference Include="..\MySmartWorkSpace.Copilot\MySmartWorkSpace.Copilot.csproj" />
     <ProjectReference Include="..\MySmartWorkSpace.Skills.Office\MySmartWorkSpace.Skills.Office.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Sparky\Sparky.ico" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MySmartWorkSpace.App.Tests" />

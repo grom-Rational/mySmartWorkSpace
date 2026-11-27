@@ -37,6 +37,14 @@ public partial class App : Application
                 return;
             }
 
+            var iconIndex = Array.IndexOf(e.Args, "--render-icon");
+            if (iconIndex >= 0 && iconIndex + 1 < e.Args.Length)
+            {
+                Sparky.SparkyStyle.WriteIcon(e.Args[iconIndex + 1], Sparky.SparkyStyle.Current);
+                Shutdown(0);
+                return;
+            }
+
             var splash = smokeResultFile is null ? new Sparky.SplashWindow(Sparky.SparkyStyle.Current, "Version " + AppInfo.Version).RunAsync() : Task.CompletedTask;
             var layout = DataLayout.Default();
             // Deleted knowledge stays recoverable in memory\.trash for 30 days.

@@ -5,7 +5,7 @@
         xmlns:md="clr-namespace:MySmartWorkSpace.App.Markdown"
         xmlns:sparky="clr-namespace:MySmartWorkSpace.App.Sparky"
         xmlns:domain="clr-namespace:MySmartWorkSpace.Core.Domain;assembly=MySmartWorkSpace.Core"
-        Title="mySmartWorkSpace" Height="920" Width="1640" MinWidth="1100" MinHeight="640" WindowStartupLocation="CenterScreen"
+        Title="mySmartWorkSpace" Icon="Sparky/Sparky.ico" Height="920" Width="1640" MinWidth="1100" MinHeight="640" WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}"
         Background="{StaticResource AppBackgroundBrush}"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" StateChanged="Window_StateChanged">
@@ -140,11 +140,10 @@
                 <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize_Click" ToolTip="Maximieren" />
                 <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Schließen" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
-                <Border Width="22" Height="22" CornerRadius="6" Background="{StaticResource AccentBrush}">
-                    <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="White"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+            <StackPanel Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+                <Button x:Name="SidebarToggle" Style="{StaticResource CaptionButton}" Width="40" FontSize="14" Content="&#xE700;"
+                        Click="SidebarToggle_Click" ToolTip="Chat-Übersicht ein-/ausklappen (Strg+B)" />
+                <sparky:SparkyFace Width="24" Height="24" IsAnimated="False" Margin="6,0,0,0" Variant="{x:Static sparky:SparkyStyle.Current}" />
                 <TextBlock Text="mySmartWorkSpace" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,1" />
             </StackPanel>
         </DockPanel>
@@ -152,7 +151,7 @@
 
     <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="280" MinWidth="220" MaxWidth="420" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="280" MinWidth="220" MaxWidth="420" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" MinWidth="460" />
             <ColumnDefinition Width="Auto" />
@@ -160,7 +159,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- ================= Sidebar ================= -->
-        <DockPanel Grid.Column="0" Background="{StaticResource SidebarBrush}">
+        <DockPanel x:Name="Sidebar" Grid.Column="0" Background="{StaticResource SidebarBrush}">
             <!-- Brand + project -->
             <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
                 <DockPanel>
@@ -290,7 +289,7 @@
             </ListBox>
         </DockPanel>
 
-        <GridSplitter Grid.Column="1" Width="1" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
+        <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="1" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
 
         <!-- ================= Chat ================= -->
         <Grid Grid.Column="2">
