@@ -48,8 +48,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         IBrowserSurface browser,
         TimeProvider? clock = null,
         SkillReviewPolicy? skillReview = null,
-        IDialogService? dialogs = null)
+        IDialogService? dialogs = null,
+        string? userFirstName = null)
     {
+        _firstName = userFirstName;
         _projects = projects;
         _chats = chats;
         _knowledgeFactory = knowledgeFactory;
@@ -70,6 +72,143 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         UndoArchiveCommand = new AsyncRelayCommand(() => RunSafeAsync(UndoArchiveAsync), () => _undoArchived is not null && !IsBusy);
         DeleteThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => DeleteThreadAsync(t ?? SelectedThread)), _ => !IsBusy);
         DeleteKnowledgeCommand = new AsyncRelayCommand<KnowledgeEntry?>(k => RunSafeAsync(() => DeleteKnowledgeAsync(k ?? SelectedKnowledge)), _ => !IsBusy);
+        CheckConnectionCommand = new AsyncRelayCommand(CheckConnectionAsync, () => !IsConnecting);
+        SignInCommand = new AsyncRelayCommand(SignInAsync, () => !IsConnecting && Connection == AgentConnection.NotSignedIn);
+    }
+
+    private readonly string? _firstName;
+    private AgentConnection? _connection;
+    private string _connectionText = "Sparky verbindet sich …";
+    private string? _loginCode;
+    private bool _isConnecting;
+
+    public string Greeting => StartScreen.Greeting(_clock.GetLocalNow().DateTime, _firstName);
+
+    public string Saying => StartScreen.SayingOfTheDay(DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
+
+    /// <summary>Null while the first check is running.</summary>
+    public AgentConnection? Connection
+    {
+        get => _connection;
+        private set
+        {
+            if (SetProperty(ref _connection, value))
+            {
+                OnPropertyChanged(nameof(IsReady));
+                OnPropertyChanged(nameof(NeedsSignIn));
+                OnPropertyChanged(nameof(CanRetry));
+                SignInCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool IsReady => Connection == AgentConnection.Ready;
+
+    public bool NeedsSignIn => Connection == AgentConnection.NotSignedIn && LoginCode is null;
+
+    public bool CanRetry => Connection is AgentConnection.NoAccess or AgentConnection.Error;
+
+    public string ConnectionText
+    {
+        get => _connectionText;
+        private set => SetProperty(ref _connectionText, value);
+    }
+
+    /// <summary>Device code shown while the user authorizes on GitHub.</summary>
+    public string? LoginCode
+    {
+        get => _loginCode;
+        private set
+        {
+            if (SetProperty(ref _loginCode, value))
+            {
+                OnPropertyChanged(nameof(NeedsSignIn));
+                OnPropertyChanged(nameof(HasLoginCode));
+            }
+        }
+    }
+
+    public bool HasLoginCode => LoginCode is not null;
+
+    public bool IsConnecting
+    {
+        get => _isConnecting;
+        private set
+        {
+            if (SetProperty(ref _isConnecting, value))
+            {
+                CheckConnectionCommand.NotifyCanExecuteChanged();
+                SignInCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public AsyncRelayCommand CheckConnectionCommand { get; }
+
+    public AsyncRelayCommand SignInCommand { get; }
+
+    /// <summary>Asks the agent runtime for login and Copilot access and updates the start screen.</summary>
+    public async Task CheckConnectionAsync()
+    {
+        IsConnecting = true;
+        ConnectionText = "Sparky verbindet sich …";
+        try
+        {
+            ApplyStatus(await _agent.GetStatusAsync());
+        }
+        catch (Exception ex)
+        {
+            ApplyStatus(new AgentStatus(AgentConnection.Error, Message: ex.Message));
+        }
+        finally
+        {
+            IsConnecting = false;
+        }
+    }
+
+    /// <summary>GitHub device-code login: shows the code, opens the GitHub page in the app browser, waits.</summary>
+    public async Task SignInAsync()
+    {
+        IsConnecting = true;
+        try
+        {
+            var login = await _agent.BeginLoginAsync();
+            LoginCode = login.UserCode;
+            ConnectionText = "Code auf GitHub eingeben – die Seite ist rechts im Browser geöffnet.";
+            try
+            {
+                await _browser.NavigateAsync(login.VerificationUri);
+            }
+            catch (Exception)
+            {
+                // the code and the URL in the text are enough
+            }
+
+            ApplyStatus(await login.Completion);
+        }
+        catch (Exception ex)
+        {
+            ApplyStatus(new AgentStatus(AgentConnection.NotSignedIn, Message: ex.Message));
+        }
+        finally
+        {
+            LoginCode = null;
+            IsConnecting = false;
+        }
+    }
+
+    private void ApplyStatus(AgentStatus status)
+    {
+        Connection = status.State;
+        ConnectionText = status.State switch
+        {
+            AgentConnection.Ready => string.IsNullOrEmpty(status.Login) ? "Bereit" : $"Bereit – angemeldet als {status.Login}",
+            AgentConnection.NotSignedIn => "Nicht bei GitHub angemeldet." + Suffix(status.Message),
+            AgentConnection.NoAccess => $"Das GitHub-Konto {status.Login} hat keinen Zugriff auf GitHub Copilot. Bitte Lizenz beim Admin anfragen.",
+            _ => "Keine Verbindung zu GitHub Copilot." + Suffix(status.Message),
+        };
+
+        static string Suffix(string? message) => string.IsNullOrWhiteSpace(message) ? string.Empty : $" ({message})";
     }
 
     public AsyncRelayCommand<KnowledgeEntry?> DeleteKnowledgeCommand { get; }

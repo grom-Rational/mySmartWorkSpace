@@ -92,6 +92,121 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         }
     }
 
+    public async Task<AgentStatus> GetStatusAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var client = await GetClientAsync(ct).ConfigureAwait(false);
+            var auth = await client.GetAuthStatusAsync(ct).ConfigureAwait(false);
+            if (!auth.IsAuthenticated)
+            {
+                return new AgentStatus(AgentConnection.NotSignedIn, Message: auth.StatusMessage);
+            }
+
+            try
+            {
+                var models = await client.ListModelsAsync(ct).ConfigureAwait(false);
+                if (models.Count == 0)
+                {
+                    return new AgentStatus(AgentConnection.NoAccess, auth.Login, "Für dieses Konto sind keine Copilot-Modelle freigeschaltet.");
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new AgentStatus(AgentConnection.NoAccess, auth.Login, ex.Message);
+            }
+
+            return new AgentStatus(AgentConnection.Ready, auth.Login);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new AgentStatus(AgentConnection.Error, Message: ex.Message);
+        }
+    }
+
+    public async Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default)
+    {
+        var client = await GetClientAsync(ct).ConfigureAwait(false);
+
+        // The public login API lives on a session; a short-lived helper session is enough.
+        var session = await client.CreateSessionAsync(new CreateSessionOptions
+        {
+            SessionId = $"login-{Guid.NewGuid():N}",
+            Permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll },
+        }, ct).ConfigureAwait(false);
+        try
+        {
+            var login = session.Rpc.Accounts.Login;
+            var begun = await login.BeginAsync(Microsoft.Copilot.Rpc.LoginProviderKind.GitHub, Microsoft.Copilot.Rpc.AuthLoginMethod.DeviceCode, null, null, ct).ConfigureAwait(false);
+            var step = begun.Step;
+            while (step is not Microsoft.Copilot.Rpc.AuthLoginStepDeviceCode)
+            {
+                if (step is Microsoft.Copilot.Rpc.AuthLoginStepError error)
+                {
+                    throw new InvalidOperationException(error.Message);
+                }
+
+                if (step is not Microsoft.Copilot.Rpc.AuthLoginStepAwaiting)
+                {
+                    throw new InvalidOperationException($"Unerwarteter Anmeldeschritt: {step?.Kind}");
+                }
+
+                step = await login.AdvanceAsync(begun.FlowId, null, ct).ConfigureAwait(false);
+            }
+
+            var code = (Microsoft.Copilot.Rpc.AuthLoginStepDeviceCode)step;
+            return new DeviceLogin(code.UserCode, code.VerificationUri, CompleteLoginAsync(client, session, begun.FlowId, ct));
+        }
+        catch
+        {
+            await DropSessionAsync(client, session).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<AgentStatus> CompleteLoginAsync(CopilotClient client, CopilotSession session, string flowId, CancellationToken ct)
+    {
+        try
+        {
+            var login = session.Rpc.Accounts.Login;
+            for (var i = 0; i < 10; i++)
+            {
+                var step = await login.AdvanceAsync(flowId, null, ct).ConfigureAwait(false);
+                switch (step)
+                {
+                    case Microsoft.Copilot.Rpc.AuthLoginStepError error:
+                        return new AgentStatus(AgentConnection.NotSignedIn, Message: error.Message);
+                    case Microsoft.Copilot.Rpc.AuthLoginStepCompleted:
+                        return await GetStatusAsync(ct).ConfigureAwait(false);
+                }
+            }
+
+            return await GetStatusAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new AgentStatus(AgentConnection.NotSignedIn, Message: ex.Message);
+        }
+        finally
+        {
+            await DropSessionAsync(client, session).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task DropSessionAsync(CopilotClient client, CopilotSession session)
+    {
+        var id = session.SessionId;
+        try
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+            await client.DeleteSessionAsync(id).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // best effort
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_client is not null)

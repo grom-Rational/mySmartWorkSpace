@@ -30,6 +30,73 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CheckConnection_Ready_ShowsLogin()
+    {
+        await _vm.CheckConnectionAsync();
+        Assert.True(_vm.IsReady);
+        Assert.Equal("Bereit – angemeldet als octocat", _vm.ConnectionText);
+        Assert.False(_vm.NeedsSignIn);
+        Assert.False(_vm.CanRetry);
+    }
+
+    [Fact]
+    public async Task CheckConnection_NoAccess_OffersRetry()
+    {
+        _agent.Status = new AgentStatus(AgentConnection.NoAccess, "octocat");
+        await _vm.CheckConnectionAsync();
+        Assert.True(_vm.CanRetry);
+        Assert.Contains("keinen Zugriff", _vm.ConnectionText);
+
+        _agent.Status = new AgentStatus(AgentConnection.Ready, "octocat");
+        await _vm.CheckConnectionCommand.ExecuteAsync(null);
+        Assert.True(_vm.IsReady);
+    }
+
+    [Fact]
+    public async Task SignIn_ShowsCode_OpensGitHubPage_AndBecomesReady()
+    {
+        _agent.Status = new AgentStatus(AgentConnection.NotSignedIn);
+        await _vm.CheckConnectionAsync();
+        Assert.True(_vm.NeedsSignIn);
+        Assert.True(_vm.SignInCommand.CanExecute(null));
+
+        var signIn = _vm.SignInAsync();
+        Assert.Equal("ABCD-1234", _vm.LoginCode);
+        Assert.False(_vm.NeedsSignIn);
+        Assert.Contains("https://github.com/login/device", _browser.Navigated);
+
+        _agent.PendingLogin!.SetResult(new AgentStatus(AgentConnection.Ready, "octocat"));
+        await signIn;
+        Assert.Null(_vm.LoginCode);
+        Assert.True(_vm.IsReady);
+    }
+
+    [Theory]
+    [InlineData("Groll, Michael", "mgroll", "Michael")]
+    [InlineData("Groll Michael", "groll", "Michael")]
+    [InlineData("Michael Groll", "mgroll", "Michael")]
+    [InlineData(null, "michael.groll", "Michael")]
+    [InlineData("Anna", "x", "Anna")]
+    public void StartScreen_FirstName(string? display, string user, string expected) =>
+        Assert.Equal(expected, StartScreen.FirstName(display, user));
+
+    [Theory]
+    [InlineData(7, "Guten Morgen, Anna")]
+    [InlineData(13, "Guten Tag, Anna")]
+    [InlineData(20, "Guten Abend, Anna")]
+    [InlineData(2, "Gute Nacht, Anna")]
+    public void StartScreen_Greeting(int hour, string expected) =>
+        Assert.Equal(expected, StartScreen.Greeting(new DateTime(2026, 1, 1, hour, 0, 0), "Anna"));
+
+    [Fact]
+    public void StartScreen_SayingChangesDaily()
+    {
+        var day = new DateOnly(2026, 3, 1);
+        Assert.Equal(StartScreen.SayingOfTheDay(day), StartScreen.SayingOfTheDay(day));
+        Assert.NotEqual(StartScreen.SayingOfTheDay(day), StartScreen.SayingOfTheDay(day.AddDays(1)));
+    }
+
+    [Fact]
     public void Initialize_CreatesFixedProjects_AndOpensGeneralBrowserProfile()
     {
         Assert.Equal(["Allgemein", "Archiv"], _vm.Projects.Select(p => p.Name));

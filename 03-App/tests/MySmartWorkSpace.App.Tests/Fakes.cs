@@ -53,7 +53,13 @@ internal sealed class FakeBrowserSurface : IBrowserSurface
         return Task.CompletedTask;
     }
 
-    public Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default) => Task.FromResult(new PageSnapshot(url, "", [], ""));
+    public List<string> Navigated { get; } = [];
+
+    public Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default)
+    {
+        Navigated.Add(url);
+        return Task.FromResult(new PageSnapshot(url, "", [], ""));
+    }
 
     public Task<PageSnapshot> SnapshotAsync(CancellationToken ct = default) => Task.FromResult(new PageSnapshot("", "", [], ""));
 
@@ -84,6 +90,18 @@ internal sealed class FakeAgent : IAgentPort
     }
 
     public void Enqueue(params AgentEvent[] events) => Scripts.Enqueue((_, _, ct) => Play(events, ct));
+
+    public AgentStatus Status { get; set; } = new(AgentConnection.Ready, "octocat");
+
+    public TaskCompletionSource<AgentStatus>? PendingLogin { get; private set; }
+
+    public Task<AgentStatus> GetStatusAsync(CancellationToken ct = default) => Task.FromResult(Status);
+
+    public Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default)
+    {
+        PendingLogin = new TaskCompletionSource<AgentStatus>();
+        return Task.FromResult(new DeviceLogin("ABCD-1234", "https://github.com/login/device", PendingLogin.Task));
+    }
 
     public Task<IAgentConversation> OpenAsync(AgentConversationRequest request, CancellationToken ct = default)
     {

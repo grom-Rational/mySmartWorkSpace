@@ -29,7 +29,25 @@ public interface IAgentPort
 
     /// <summary>Deletes the stored agent session of a thread (best effort).</summary>
     Task DeleteThreadAsync(string threadId, CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>Checks login and Copilot access (never throws; failures become <see cref="AgentConnection.Error"/>).</summary>
+    Task<AgentStatus> GetStatusAsync(CancellationToken ct = default) => Task.FromResult(new AgentStatus(AgentConnection.Ready));
+
+    /// <summary>Starts a GitHub device-code login; <see cref="DeviceLogin.Completion"/> finishes once the user authorized.</summary>
+    Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default) => throw new NotSupportedException("Login wird nicht unterstützt.");
 }
+
+public enum AgentConnection
+{
+    Ready,
+    NotSignedIn,
+    NoAccess,
+    Error,
+}
+
+public sealed record AgentStatus(AgentConnection State, string? Login = null, string? Message = null);
+
+public sealed record DeviceLogin(string UserCode, string VerificationUri, Task<AgentStatus> Completion);
 
 public interface IAgentConversation : IAsyncDisposable
 {

@@ -50,11 +50,13 @@ public partial class App : Application
                 _agent,
                 _browser,
                 skillReview: new MySmartWorkSpace.Core.Skills.SkillReviewPolicy(),
-                dialogs: new WpfDialogService(window));
+                dialogs: new WpfDialogService(window),
+                userFirstName: ViewModels.StartScreen.FirstName(ViewModels.StartScreen.WindowsDisplayName(), Environment.UserName));
             window.Attach(_viewModel, _browser);
             MainWindow = window;
             window.Show();
             await _viewModel.InitializeAsync();
+            _ = _viewModel.CheckConnectionAsync();
 
             if (smokeResultFile is not null)
             {

@@ -77,6 +77,14 @@ public partial class MainWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     // A maximized chrome-less window overhangs the screen by the resize border; pad it so nothing is cut off.
+    private void CopyLoginCode_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is ViewModels.MainViewModel { LoginCode: { } code })
+        {
+            Clipboard.SetText(code);
+        }
+    }
+
     private void Window_StateChanged(object? sender, EventArgs e)
     {
         var maximized = WindowState == WindowState.Maximized;

@@ -20,6 +20,15 @@ public sealed class LiveAgentTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
+    public async Task Agent_ReportsReadyStatus_WithLogin()
+    {
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var status = await agent.GetStatusAsync();
+        Assert.True(status.State == AgentConnection.Ready, $"{status.State}: {status.Message}");
+        Assert.False(string.IsNullOrWhiteSpace(status.Login));
+    }
+
+    [Fact]
     public async Task Agent_UsesKnowledgeBase_ToAnswer()
     {
         var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));

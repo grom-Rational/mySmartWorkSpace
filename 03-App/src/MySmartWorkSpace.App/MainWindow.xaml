@@ -325,8 +325,8 @@
                 <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource MessageTemplate}" MaxWidth="780" />
             </ScrollViewer>
 
-            <!-- Empty state -->
-            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520" IsHitTestVisible="False">
+            <!-- Start screen -->
+            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -341,9 +341,42 @@
                     <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" Foreground="{StaticResource AccentBrush}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="Woran arbeiten wir heute?" FontFamily="Georgia" FontSize="30" HorizontalAlignment="Center" Margin="0,18,0,8" />
-                <TextBlock Text="Ich sehe denselben Browser wie du, rechts im Panel. Sag mir, was zu tun ist, oder erkläre mir einen Ablauf und sag „/remember“."
-                           TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="14" LineHeight="21" />
+                <TextBlock x:Name="GreetingText" Text="{Binding Greeting, Mode=OneTime}" FontFamily="Georgia" FontSize="30" HorizontalAlignment="Center" Margin="0,18,0,8" />
+                <TextBlock Text="{Binding Saying, Mode=OneTime}" TextWrapping="Wrap" TextAlignment="Center" FontStyle="Italic"
+                           Foreground="{StaticResource MutedBrush}" FontSize="14" LineHeight="21" />
+
+                <!-- Connection status -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,22,0,0">
+                    <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="#C9A227" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsReady}" Value="True">
+                                        <Setter Property="Fill" Value="#2E9E5B" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock x:Name="ConnectionStatusText" Text="{Binding ConnectionText}" TextWrapping="Wrap" MaxWidth="520"
+                               Foreground="{StaticResource MutedBrush}" FontSize="13" />
+                </StackPanel>
+
+                <!-- Device-code login -->
+                <StackPanel HorizontalAlignment="Center" Margin="0,14,0,0"
+                            Visibility="{Binding HasLoginCode, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBox Text="{Binding LoginCode, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                 FontFamily="Consolas" FontSize="32" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Content="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" ToolTip="Code kopieren"
+                                Margin="10,0,0,0" Padding="8,6" Click="CopyLoginCode_Click" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+                <Button Content="Mit GitHub anmelden" Command="{Binding SignInCommand}" HorizontalAlignment="Center" Margin="0,14,0,0" Padding="16,8"
+                        Visibility="{Binding NeedsSignIn, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="Erneut versuchen" Command="{Binding CheckConnectionCommand}" HorizontalAlignment="Center" Margin="0,14,0,0" Padding="16,8"
+                        Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
 
             <!-- Archive: read-only hint instead of the composer -->
