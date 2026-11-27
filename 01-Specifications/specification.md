@@ -174,11 +174,30 @@ zeiterfassung/
   - Start der echten `mySmartWorkSpace.exe` mit `--smoke-test`;
   - `Category=Live`: echter Copilot. Geprüft werden die Wissensabfrage, `/remember`, das Fortsetzen nach einem Neustart und dass der Agent ein Formular im echten Browser ausfüllt.
 
-## 8. Bekannte Grenzen von Version 1
+## 8. Version 1.0 (Anforderungen aus der Abstimmung vom 27.11.2026)
+
+1. **Titelleiste im App-Stil:** eigene Leiste (Farbe der Seitenleiste, Trennlinie), links Icon + „mySmartWorkSpace“, rechts flache Buttons Minimieren/Maximieren/Schließen (Schließen bei Hover rot). Ziehen, Doppelklick = Maximieren, Snap und Größenänderung bleiben. Der Schriftzug in der Seitenleiste entfällt.
+2. **Feste Projekte „Allgemein“ und „Archiv“:** Dropdown zum Umschalten bleibt, Plus-Button deaktiviert.
+   - Rechtsklick auf Chat in Allgemein → „Archivieren“ (ohne Rückfrage, Hinweis „Chat archiviert – Rückgängig“). Im Archiv → „Wiederherstellen“ (zurück nach Allgemein).
+   - Archivierte Chats sind nur lesbar (Eingabe gesperrt mit Hinweis).
+   - Wissen, Skills und Browser-Logins gehören zu Allgemein; im Archiv wird kein Agent gestartet.
+3. **Wissen anzeigen/löschen:** Rechtsklick in der Wissensliste → „Anzeigen“ (Markdown-Fenster) und „Löschen …“ (Dialog „Wissen ‚X‘ wirklich löschen? Sparky kennt es danach nicht mehr.“). Gelöscht wird in `memory\.trash\` (mit Zeitstempel), `MEMORY.md` wird neu erzeugt; Papierkorb-Einträge älter als 30 Tage werden beim Start entfernt.
+4. **Projektanweisungen:** Das Feld entfällt in der UI. `instructions.md` wirkt weiter, wenn sie von Hand gepflegt wird. Persönliche Vorgaben laufen über Wissen („Merk dir …“).
+5. **Startbildschirm:** Begrüßung nach Tageszeit mit Vorname aus dem Windows-Konto, Verbindungsstatus zu GitHub Copilot und ein wechselnder Tagesspruch (keine Vorschlags-Kacheln).
+   - Nicht angemeldet: Button „Mit GitHub anmelden“ (Geräte-Code wird groß angezeigt, Kopieren, GitHub-Seite im App-Browser).
+   - Keine Copilot-Berechtigung: verständliche Meldung + „Erneut versuchen“.
+   - Erscheint bei „Neuer Chat“ (ohne erneute Prüfung) und wenn kein Chat offen ist.
+6. **Chat löschen:** Rechtsklick → „Löschen …“ bzw. Entf, Dialog „Chat ‚X‘ wirklich löschen? Das kann nicht rückgängig gemacht werden.“. Löscht Chat-Ordner und – soweit möglich – die Copilot-Sitzung; Wissen und Skills bleiben. Danach wird der nächste Chat geöffnet (sonst der vorherige, sonst der Startbildschirm).
+7. **Bestätigung kritischer Browser-Aktionen („Erlauben“):**
+   - Gefragt wird bei Klick/Enter auf Elemente, deren Name ein kritisches Wort enthält (genehmigen, freigeben, ablehnen, löschen, entfernen, senden, absenden, buchen, bestellen, kaufen, bezahlen, unterschreiben, bestätigen, veröffentlichen; approve, release, reject, delete, remove, send, submit, book, order, buy, pay, sign, confirm, publish). Sparky fragt außerdem selbst nach, wenn er eine Aktion für folgenreich hält.
+   - Skill-Skripte: Bestätigung, wenn der Skriptname ein kritisches Wort enthält oder das Skript in `SKILL.md` unter `confirm:` steht. Beim Lernen müssen auslösende Skripte so benannt bzw. markiert werden.
+   - Darstellung: Karte im Chat („🔒 Sparky möchte auf ‚Freigeben‘ klicken – auf <Seite>“) mit **Erlauben** / **Ablehnen**; das Element wird im Browser hervorgehoben. Ohne Zeitlimit; Stopp bricht ab. Bei Ablehnung erfährt Sparky das und fragt nach, statt es anders zu versuchen. Ergebnis bleibt in der Karte sichtbar.
+   - Später: „Immer erlauben“, im Website-Skill gespeichert.
+8. **Release 1.0.0:** Version klein unten in der Seitenleiste. Abschluss: alle Unit-/E2E-/Live-Tests grün (inkl. Live-Test für die Bestätigung), Durchklicken durch den Nutzer, ZIP `mySmartWorkSpace-1.0.0-win-x64.zip`, Git-Tag `v1.0.0`.
+
+## 9. Bekannte Grenzen
 
 - iframes und Shadow-DOM werden im Snapshot nicht durchsucht.
-- Keine Datei-Uploads/-Downloads durch das LLM.
-- Kein Umbenennen/Löschen von Chats und Wissenseinträgen in der UI (Wissen ist als Markdown im Ordner direkt editierbar).
-- Keine MCP-Server-Konfiguration je Projekt in der UI (über das SDK vorbereitet: `Mcp.Servers`).
-- Markdown wird im Chat als Text, nicht gerendert, angezeigt.
+- Keine Datei-Uploads durch das LLM.
+- Keine MCP-Server-Konfiguration in der UI (über das SDK vorbereitet: `Mcp.Servers`).
 
