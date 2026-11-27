@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Sets up a GitLab Runner for the Grom pipeline on this PC – as the current user, no admin rights.
+  Sets up a GitLab Runner for the mySmartWorkSpace pipeline on this PC – as the current user, no admin rights.
   The runner runs whenever you are logged in (autostart via the Startup folder).
 .EXAMPLE
   .\build\register-runner.ps1 -Token glrt-xxxxxxxx
@@ -29,7 +29,7 @@ if ($LASTEXITCODE -ne 0) { throw "Registration failed ($LASTEXITCODE)" }
 # Autostart at logon (hidden window), then start now.
 $startup = [Environment]::GetFolderPath('Startup')
 $cmd = "@start `"`" /min powershell.exe -WindowStyle Hidden -NoProfile -Command `"& '$exe' run --config '$config' *> '$dir\runner.log'`""
-[IO.File]::WriteAllText((Join-Path $startup 'GitLab-Runner-Grom.cmd'), $cmd)
+[IO.File]::WriteAllText((Join-Path $startup 'GitLab-Runner-mySmartWorkSpace.cmd'), $cmd)
 
 Get-Process gitlab-runner -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "& '$exe' run --config '$config' *> '$dir\runner.log'"

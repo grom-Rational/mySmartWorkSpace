@@ -79,11 +79,11 @@ Der Chat soll im Projektverlauf zunehmend besser darin werden, das aktuell aktiv
 Die Anwendung wird nach dem Ports-&-Adapters-Prinzip strukturiert, um Persistenz, Tool-Integrationen (MCP, Browser) und Copilot-CLI-Steuerung austauschbar und testbar zu halten.
 
 - **Domain-Kern:** Projekte, Chats, Nachrichten, Knowledgebase-Einträge, Tool-Calls als fachliche Modelle, unabhängig von Speicherung oder UI.
-- **Ports (umgesetzt in `Grom.Core/Ports`):** `IProjectRepository`, `IChatRepository`, `IKnowledgeBase`, `IBrowserPort`, `IAgentPort` / `IAgentConversation`.
+- **Ports (umgesetzt in `MySmartWorkSpace.Core/Ports`):** `IProjectRepository`, `IChatRepository`, `IKnowledgeBase`, `IBrowserPort`, `IAgentPort` / `IAgentConversation`.
 - **Adapter (erste Implementierung):**
   - Persistenz: **filebasiert** (`FileProjectRepository`, `FileChatRepository`, `FileKnowledgeBase`). Atomare Schreibvorgänge; eine abgebrochene letzte Chat-Zeile macht den Verlauf nicht unlesbar.
-  - Agent: `CopilotAgent` (Projekt `Grom.Copilot`).
-  - Browser: `WebView2Browser` (Projekt `Grom.App`).
+  - Agent: `CopilotAgent` (Projekt `MySmartWorkSpace.Copilot`).
+  - Browser: `WebView2Browser` (Projekt `MySmartWorkSpace.App`).
   - Die Tool-Logik (`AgentToolbox`) ist SDK-unabhängig im Core und vollständig unit-getestet; der Copilot-Adapter verpackt sie nur.
   - Ein späterer Wechsel auf einen SQLite- oder anderen Datenbank-Adapter ist durch den Port kapselbar, ohne den Domain-Kern oder die UI anzupassen.
 - Diese Struktur unterstützt die geforderten automatisierten Unit- und End-to-End-Tests, da Adapter in Tests durch In-Memory- oder Fake-Implementierungen ersetzt werden können.
@@ -94,14 +94,14 @@ Die Anwendung wird nach dem Ports-&-Adapters-Prinzip strukturiert, um Persistenz
 
 - `CopilotClientMode.Empty`: Das Modell bekommt **nur** die Tools der App (keine Shell, kein Dateisystem).
 - Tools: `knowledge_search`, `knowledge_read`, `knowledge_save`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_read_text`. Sie laufen ohne Rückfrage, weil sie von der App kontrolliert werden.
-- **Session-ID = Chat-ID.** Der Session-Zustand liegt unter `%LOCALAPPDATA%\Grom\copilot`. Beim Öffnen eines bestehenden Chats wird die Session fortgesetzt (`ResumeSessionAsync`); per Live-E2E-Test über einen Neustart hinweg verifiziert.
+- **Session-ID = Chat-ID.** Der Session-Zustand liegt unter `%LOCALAPPDATA%\mySmartWorkSpace\copilot`. Beim Öffnen eines bestehenden Chats wird die Session fortgesetzt (`ResumeSessionAsync`); per Live-E2E-Test über einen Neustart hinweg verifiziert.
 - Antworten werden gestreamt; Tool-Aufrufe erscheinen im Chatverlauf.
 - Modell: Standard der Laufzeit, überschreibbar per Umgebungsvariable `GROM_MODEL`.
 
 ### Datenablage
 
 ```
-%LOCALAPPDATA%\Grom\            (überschreibbar mit GROM_DATA_DIR)
+%LOCALAPPDATA%\mySmartWorkSpace\            (überschreibbar mit MYSMARTWORKSPACE_DATA_DIR)
   projects\<projekt>\project.json
                      instructions.md       Projektanweisungen (immer im Kontext)
                      memory\MEMORY.md       Index (Titel + Keywords, im System-Kontext)
@@ -131,15 +131,15 @@ Der Browser ist WebView2 mit `AllowSingleSignOnUsingOSPrimaryAccount = true`. An
 
 ### Skills (erweiterbare Fähigkeiten)
 
-Alle Agent-Werkzeuge sind in Skills gekapselt (`Grom.Core.Skills`):
+Alle Agent-Werkzeuge sind in Skills gekapselt (`MySmartWorkSpace.Core.Skills`):
 
 - `ISkill`: Name, Beschreibung, Nutzungshinweise für das LLM, Liste von `AgentTool`s (Name, Beschreibung, Delegate mit `[Description]`-Parametern).
 - `SkillRegistry`: wird beim Start zusammengesetzt, erzeugt die Skills pro Gespräch (`SkillContext` = Wissensbasis + Browser), prüft eindeutige Tool-Namen und erzeugt den Skill-Abschnitt des System-Prompts.
-- Eingebaut: `knowledge`, `browser`. Code-Skills in eigenen Projekten, z. B. `Grom.Skills.Office`.
+- Eingebaut: `knowledge`, `browser`. Code-Skills in eigenen Projekten, z. B. `MySmartWorkSpace.Skills.Office`.
 
 #### Skript-Skills (ohne Build erweiterbar)
 
-Ordner `%LOCALAPPDATA%\Grom\skills\<name>\` (global) und `<Projekt>\skills\<name>\` (Projekt; überschreibt globale Skills gleichen Namens):
+Ordner `%LOCALAPPDATA%\mySmartWorkSpace\skills\<name>\` (global) und `<Projekt>\skills\<name>\` (Projekt; überschreibt globale Skills gleichen Namens):
 
 ```
 zeiterfassung/
@@ -154,7 +154,7 @@ zeiterfassung/
 
 #### Website-Skills (selbstlernend)
 
-- Pro Website ein Skill, Schlüssel ist der Host ohne `www.`: `google.com` → `site-google-com` in `%LOCALAPPDATA%\Grom\skills`. Handgeschriebene Skills (global/Projekt) haben Vorrang.
+- Pro Website ein Skill, Schlüssel ist der Host ohne `www.`: `google.com` → `site-google-com` in `%LOCALAPPDATA%\mySmartWorkSpace\skills`. Handgeschriebene Skills (global/Projekt) haben Vorrang.
 - Tool `site_skill_update(url, description, instructions, scriptsJson)` ersetzt die Anleitung durch die vollständige, zusammengeführte Fassung und führt die Skripte nach Namen zusammen. Leerer Inhalt löscht ein Skript. Vorversionen landen in `.history/`.
 - Tool `site_inspect_html(selector)` liest das bereinigte HTML (nur lesend, damit Skripte für eigene `<div>`-Widgets geschrieben werden können). Skripte dürfen als Funktionsrumpf oder als ganze Funktion (`async (args) => {…}`) gespeichert werden.
 - Automatische Überprüfung (unsichtbar, nur ein Chip „Website-Skill aktualisiert“): direkt nach einem fehlerfreien Zug mit manuellem Klick/Eintippen (etwas Neues hat funktioniert), sonst alle 5 Nachrichten, wenn eine Website benutzt wurde. Neue Skripte werden nach dem Speichern einmal getestet. Passwörter und persönliche Daten werden nie gespeichert.
@@ -163,15 +163,15 @@ zeiterfassung/
 
 - Tools `excel_find(url, text)` (alle Blätter durchsuchen, ganze Trefferzeile mit erkannten Spaltenüberschriften) und `excel_read(url, sheet, range)` (Übersicht bzw. Bereich als Tabelle).
 - Ablauf: Link im geteilten Browser öffnen (Nutzer sieht die Datei) → Seiten-URL nach Redirects in Download-URL umrechnen (`/_layouts/15/download.aspx?UniqueId=…` bzw. Dateipfad `?download=1`) → Download im Hintergrund mit den Cookies des Browsers → Auswertung lokal mit ClosedXML (angezeigte Werte, Zahlenformate, verbundene Zellen).
-- Nur Treffer/Auszüge gehen an das LLM; Download 2 Minuten zwischengespeichert. Grom liest den gespeicherten Stand der Datei.
+- Nur Treffer/Auszüge gehen an das LLM; Download 2 Minuten zwischengespeichert. Sparky liest den gespeicherten Stand der Datei.
 
 ## 7. Qualitätssicherung
 
-- `Grom.Core.Tests`: Persistenz, Knowledgebase (Suche, Parser, Index), Tool-Logik, Prompt-Aufbau, URL-Normalisierung.
-- `Grom.App.Tests`: ViewModel mit Fakes (Streaming, Tool-Aufrufe, Abbruch, Fehler, Fortsetzen nach Neustart, Projektwechsel).
-- `Grom.E2E.Tests`:
+- `MySmartWorkSpace.Core.Tests`: Persistenz, Knowledgebase (Suche, Parser, Index), Tool-Logik, Prompt-Aufbau, URL-Normalisierung.
+- `MySmartWorkSpace.App.Tests`: ViewModel mit Fakes (Streaming, Tool-Aufrufe, Abbruch, Fehler, Fortsetzen nach Neustart, Projektwechsel).
+- `MySmartWorkSpace.E2E.Tests`:
   - echter WebView2: Snapshot, Tippen, Auswählen, trusted Klicks, Enter, Link-Navigation, Profil-Persistenz;
-  - Start der echten `Grom.exe` mit `--smoke-test`;
+  - Start der echten `mySmartWorkSpace.exe` mit `--smoke-test`;
   - `Category=Live`: echter Copilot. Geprüft werden die Wissensabfrage, `/remember`, das Fortsetzen nach einem Neustart und dass der Agent ein Formular im echten Browser ausfüllt.
 
 ## 8. Bekannte Grenzen von Version 1

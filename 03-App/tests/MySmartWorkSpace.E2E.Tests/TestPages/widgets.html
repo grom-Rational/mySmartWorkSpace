@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Sparky Widgets</title>
+<style>
+  .dd { position: relative; width: 220px; font-family: sans-serif; }
+  .dd-current { border: 1px solid #999; padding: 6px; cursor: pointer; }
+  .dd-list { display: none; position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #999; }
+  .dd.open .dd-list { display: block; }
+  .dd-item { padding: 6px; cursor: pointer; }
+  .dd-item:hover { background: #def; }
+</style>
+</head>
+<body>
+<h1>Zeiterfassung (Test)</h1>
+
+<!-- Custom dropdown built from divs, like many web tools: no <select>, value only changes via clicks on items. -->
+<div class="dd" id="project">
+  <div class="dd-current">Bitte wählen</div>
+  <div class="dd-list">
+    <div class="dd-item" data-id="p1">Alpha</div>
+    <div class="dd-item" data-id="p2">Beta</div>
+    <div class="dd-item" data-id="p3">Gamma Intern</div>
+  </div>
+</div>
+
+<div contenteditable="true" id="hours" style="border:1px solid #999;width:80px;padding:6px;margin-top:8px"></div>
+<button id="book">Buchen</button>
+
+<table id="bookings"><thead><tr><th>Projekt</th><th>Stunden</th></tr></thead><tbody></tbody></table>
+
+<script>
+  const dd = document.getElementById('project');
+  let selected = null;
+  dd.querySelector('.dd-current').addEventListener('click', () => dd.classList.toggle('open'));
+  dd.querySelectorAll('.dd-item').forEach(item => item.addEventListener('click', () => {
+    selected = item.dataset.id;
+    dd.querySelector('.dd-current').textContent = item.textContent;
+    dd.classList.remove('open');
+  }));
+  document.getElementById('book').addEventListener('click', () => {
+    const hours = document.getElementById('hours').textContent.trim();
+    if (!selected || !hours) { document.title = 'Sparky Widgets (Fehler)'; return; }
+    const row = document.createElement('tr');
+    row.innerHTML = `<td>${dd.querySelector('.dd-current').textContent}</td><td>${hours}</td>`;
+    document.querySelector('#bookings tbody').appendChild(row);
+  });
+</script>
+</body>
+</html>

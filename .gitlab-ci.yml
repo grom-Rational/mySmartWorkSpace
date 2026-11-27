@@ -1,4 +1,4 @@
-# Grom CI: tests on every push, then a downloadable package Grom-<version>-win-x64.zip.
+# mySmartWorkSpace CI: tests on every push, then a downloadable package Sparky-<version>-win-x64.zip.
 # The zip (~220 MB, mostly the bundled Copilot runtime) exceeds GitLab's default 100 MB job-artifact limit,
 # so it is uploaded to the project's Generic Package Registry: Deploy > Package registry > "grom".
 #
@@ -19,7 +19,7 @@ variables:
 
 cache:
   key:
-    files: [03-App/src/Grom.App/Grom.App.csproj, 03-App/Directory.Build.props]
+    files: [03-App/src/MySmartWorkSpace.App/MySmartWorkSpace.App.csproj, 03-App/Directory.Build.props]
   paths: [.nuget/]
 
 test:
@@ -27,7 +27,7 @@ test:
   script:
     - |
       cd 03-App
-      dotnet test Grom.slnx --filter "Category!=Live" --results-directory "$env:CI_PROJECT_DIR/TestResults" --logger trx
+      dotnet test MySmartWorkSpace.slnx --filter "Category!=Live" --results-directory "$env:CI_PROJECT_DIR/TestResults" --logger trx
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   artifacts:
     when: always
@@ -42,7 +42,7 @@ package:
     - |
       $version = "0.1.$env:CI_PIPELINE_IID"
       ./03-App/build/package.ps1 -Version $version -OutDir "$env:CI_PROJECT_DIR/artifacts"
-      $zip = "Grom-$version-win-x64.zip"
+      $zip = "mySmartWorkSpace-$version-win-x64.zip"
       $url = "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/packages/generic/grom/$version/$zip"
       curl.exe --fail --show-error --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "artifacts/$zip" $url
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

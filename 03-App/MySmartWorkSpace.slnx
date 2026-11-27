@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MySmartWorkSpace.Core/MySmartWorkSpace.Core.csproj" />
+    <Project Path="src/MySmartWorkSpace.Copilot/MySmartWorkSpace.Copilot.csproj" />
+    <Project Path="src/MySmartWorkSpace.App/MySmartWorkSpace.App.csproj" />
+    <Project Path="src/MySmartWorkSpace.Skills.Office/MySmartWorkSpace.Skills.Office.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MySmartWorkSpace.Core.Tests/MySmartWorkSpace.Core.Tests.csproj" />
+    <Project Path="tests/MySmartWorkSpace.App.Tests/MySmartWorkSpace.App.Tests.csproj" />
+    <Project Path="tests/MySmartWorkSpace.E2E.Tests/MySmartWorkSpace.E2E.Tests.csproj" />
+    <Project Path="tests/MySmartWorkSpace.Skills.Tests/MySmartWorkSpace.Skills.Tests.csproj" />
+  </Folder>
+</Solution>

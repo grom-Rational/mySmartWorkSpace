@@ -1,0 +1,101 @@
+using System.IO;
+using System.Runtime.CompilerServices;
+using MySmartWorkSpace.App.Browser;
+using MySmartWorkSpace.Core.Ports;
+
+namespace MySmartWorkSpace.App.Tests;
+
+public sealed class TempDir : IDisposable
+{
+    public TempDir()
+    {
+        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "msws-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path);
+    }
+
+    public string Path { get; }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Path, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}
+
+internal sealed class FakeBrowserSurface : IBrowserSurface
+{
+    public List<string> Profiles { get; } = [];
+
+    public event EventHandler<string>? UrlChanged;
+
+    public Task SwitchProfileAsync(string profileDirectory, CancellationToken ct = default)
+    {
+        Profiles.Add(profileDirectory);
+        UrlChanged?.Invoke(this, "about:blank");
+        return Task.CompletedTask;
+    }
+
+    public Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default) => Task.FromResult(new PageSnapshot(url, "", [], ""));
+
+    public Task<PageSnapshot> SnapshotAsync(CancellationToken ct = default) => Task.FromResult(new PageSnapshot("", "", [], ""));
+
+    public Task<string> ClickAsync(string elementRef, CancellationToken ct = default) => Task.FromResult("ok");
+
+    public Task<string> TypeAsync(string elementRef, string text, bool submit, CancellationToken ct = default) => Task.FromResult("ok");
+
+    public Task<string> ReadTextAsync(CancellationToken ct = default) => Task.FromResult("");
+}
+
+/// <summary>Scriptable agent: each Send plays the next queued script of events.</summary>
+internal sealed class FakeAgent : IAgentPort
+{
+    public Queue<Func<AgentConversationRequest, string, CancellationToken, IAsyncEnumerable<AgentEvent>>> Scripts { get; } = new();
+
+    public List<AgentConversationRequest> Opened { get; } = [];
+
+    public int Disposed { get; set; }
+
+    public bool FailOpen { get; set; }
+
+    public void Enqueue(params AgentEvent[] events) => Scripts.Enqueue((_, _, ct) => Play(events, ct));
+
+    public Task<IAgentConversation> OpenAsync(AgentConversationRequest request, CancellationToken ct = default)
+    {
+        if (FailOpen)
+        {
+            throw new InvalidOperationException("not logged in");
+        }
+
+        Opened.Add(request);
+        return Task.FromResult<IAgentConversation>(new Conversation(this, request));
+    }
+
+    private static async IAsyncEnumerable<AgentEvent> Play(AgentEvent[] events, [EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var e in events)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Yield();
+            yield return e;
+        }
+    }
+
+    private sealed class Conversation(FakeAgent owner, AgentConversationRequest request) : IAgentConversation
+    {
+        public string ThreadId => request.ThreadId;
+
+        public IAsyncEnumerable<AgentEvent> SendAsync(string prompt, CancellationToken ct = default) =>
+            owner.Scripts.Dequeue()(request, prompt, ct);
+
+        public ValueTask DisposeAsync()
+        {
+            owner.Disposed++;
+            return ValueTask.CompletedTask;
+        }
+    }
+}
