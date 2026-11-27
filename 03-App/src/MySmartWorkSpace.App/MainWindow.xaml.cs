@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     {
         DataContext = viewModel;
         _browser = browser;
+        VersionText.Text = "v" + AppInfo.Version;
 
         // Links in answers open in the shared browser, so Sparky and the user look at the same page.
         Markdown.MarkdownRenderer.LinkHandler = uri =>
@@ -122,11 +123,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NewProjectBox_KeyDown(object sender, KeyEventArgs e)
+    // Right-click selects the item under the mouse first, so the context menu acts on it (like Explorer).
+    private void List_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.Key == Key.Enter && DataContext is MainViewModel vm && vm.CreateProjectCommand.CanExecute(null))
+        if (sender is ListBox list && e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(list, d) is ListBoxItem item)
         {
-            vm.CreateProjectCommand.Execute(null);
+            item.IsSelected = true;
+            item.Focus();
         }
     }
 

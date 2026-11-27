@@ -121,6 +121,37 @@ public sealed class FileRepositoryTests : IDisposable
             chats.AppendMessageAsync("p", "missing", new ChatMessage(ChatRole.User, "x", DateTimeOffset.UnixEpoch)));
     }
 
+    [Fact]
+    public async Task Chats_Move_KeepsIdAndMessages_AndUpdatesProject()
+    {
+        var chats = new FileChatRepository(_layout);
+        var t = await chats.CreateThreadAsync("allgemein", "Chat");
+        await chats.AppendMessageAsync("allgemein", t.Id, new ChatMessage(ChatRole.User, "hallo", DateTimeOffset.UnixEpoch));
+
+        var moved = await chats.MoveThreadAsync("allgemein", t.Id, "archiv");
+
+        Assert.Equal(t.Id, moved.Id);
+        Assert.Equal("archiv", moved.ProjectId);
+        Assert.Empty(await chats.ListThreadsAsync("allgemein"));
+        Assert.Equal("archiv", Assert.Single(await chats.ListThreadsAsync("archiv")).ProjectId);
+        Assert.Equal("hallo", Assert.Single(await chats.GetMessagesAsync("archiv", t.Id)).Text);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => chats.MoveThreadAsync("allgemein", t.Id, "archiv"));
+    }
+
+    [Fact]
+    public async Task Chats_Delete_RemovesEverything_AndIgnoresMissing()
+    {
+        var chats = new FileChatRepository(_layout);
+        var t = await chats.CreateThreadAsync("p", "weg");
+        await chats.AppendMessageAsync("p", t.Id, new ChatMessage(ChatRole.User, "x", DateTimeOffset.UnixEpoch));
+
+        await chats.DeleteThreadAsync("p", t.Id);
+        await chats.DeleteThreadAsync("p", t.Id);
+
+        Assert.Empty(await chats.ListThreadsAsync("p"));
+        Assert.False(Directory.Exists(_layout.Chat("p", t.Id)));
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

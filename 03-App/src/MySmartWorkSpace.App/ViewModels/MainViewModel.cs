@@ -12,6 +12,7 @@ namespace MySmartWorkSpace.App.ViewModels;
 public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 {
     public const string DefaultProjectName = "Allgemein";
+    public const string ArchiveProjectName = "Archiv";
     private const int TitleLength = 60;
 
     private readonly IProjectRepository _projects;
@@ -21,14 +22,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly IBrowserSurface _browser;
     private readonly TimeProvider _clock;
     private readonly SkillReviewPolicy? _skillReview;
+    private readonly IDialogService _dialogs;
+
+    private Project? _general;
+    private Project? _archive;
+    private string? _browserProfile;
+    private ChatThread? _undoArchived;
+    private string? _notice;
 
     private Project? _selectedProject;
     private ChatThread? _selectedThread;
     private IAgentConversation? _conversation;
     private CancellationTokenSource? _turnCts;
     private string _input = string.Empty;
-    private string _newProjectName = string.Empty;
-    private string _instructions = string.Empty;
     private string _status = "Bereit";
     private bool _isBusy;
     private bool _isRenaming;
@@ -41,7 +47,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         IAgentPort agent,
         IBrowserSurface browser,
         TimeProvider? clock = null,
-        SkillReviewPolicy? skillReview = null)
+        SkillReviewPolicy? skillReview = null,
+        IDialogService? dialogs = null)
     {
         _projects = projects;
         _chats = chats;
@@ -50,15 +57,18 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         _browser = browser;
         _clock = clock ?? TimeProvider.System;
         _skillReview = skillReview;
+        _dialogs = dialogs ?? new AlwaysConfirm();
 
         SendCommand = new AsyncRelayCommand(SendAsync, CanSend);
         CancelCommand = new RelayCommand(() => _turnCts?.Cancel(), () => IsBusy);
-        CreateProjectCommand = new AsyncRelayCommand(CreateProjectAsync, () => !string.IsNullOrWhiteSpace(NewProjectName) && !IsBusy);
-        NewThreadCommand = new AsyncRelayCommand(() => SelectThreadAsync(null), () => SelectedProject is not null && !IsBusy);
-        SaveInstructionsCommand = new AsyncRelayCommand(SaveInstructionsAsync, () => SelectedProject is not null);
+        NewThreadCommand = new AsyncRelayCommand(() => SelectThreadAsync(null), () => SelectedProject is not null && !IsBusy && !IsArchive);
         BeginRenameCommand = new RelayCommand(BeginRename, () => SelectedThread is not null);
         CommitRenameCommand = new AsyncRelayCommand(() => RunSafeAsync(CommitRenameAsync));
         CancelRenameCommand = new RelayCommand(() => IsRenaming = false);
+        ArchiveThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => ArchiveThreadAsync(t ?? SelectedThread)), _ => !IsBusy && !IsArchive);
+        RestoreThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => RestoreThreadAsync(t ?? SelectedThread)), _ => !IsBusy && IsArchive);
+        UndoArchiveCommand = new AsyncRelayCommand(() => RunSafeAsync(UndoArchiveAsync), () => _undoArchived is not null && !IsBusy);
+        DeleteThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => DeleteThreadAsync(t ?? SelectedThread)), _ => !IsBusy);
     }
 
     public ObservableCollection<Project> Projects { get; } = [];
@@ -73,11 +83,27 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     public RelayCommand CancelCommand { get; }
 
-    public AsyncRelayCommand CreateProjectCommand { get; }
-
     public AsyncRelayCommand NewThreadCommand { get; }
 
-    public AsyncRelayCommand SaveInstructionsCommand { get; }
+    public AsyncRelayCommand<ChatThread?> ArchiveThreadCommand { get; }
+
+    public AsyncRelayCommand<ChatThread?> RestoreThreadCommand { get; }
+
+    public AsyncRelayCommand UndoArchiveCommand { get; }
+
+    public AsyncRelayCommand<ChatThread?> DeleteThreadCommand { get; }
+
+    /// <summary>True while the archive is shown: chats are read-only there and no agent runs.</summary>
+    public bool IsArchive => SelectedProject is not null && SelectedProject.Id == _archive?.Id;
+
+    /// <summary>Short notice below the chat list (e.g. Chat archiviert), optionally with undo.</summary>
+    public string? Notice
+    {
+        get => _notice;
+        private set => SetProperty(ref _notice, value);
+    }
+
+    public bool CanUndoArchive => _undoArchived is not null;
 
     /// <summary>Starts editing the title of the selected chat (double-click/F2/context menu in the list, click on the header).</summary>
     public RelayCommand BeginRenameCommand { get; }
@@ -189,24 +215,6 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    public string NewProjectName
-    {
-        get => _newProjectName;
-        set
-        {
-            if (SetProperty(ref _newProjectName, value))
-            {
-                CreateProjectCommand.NotifyCanExecuteChanged();
-            }
-        }
-    }
-
-    public string Instructions
-    {
-        get => _instructions;
-        set => SetProperty(ref _instructions, value);
-    }
-
     public string Status
     {
         get => _status;
@@ -222,27 +230,32 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 SendCommand.NotifyCanExecuteChanged();
                 CancelCommand.NotifyCanExecuteChanged();
-                CreateProjectCommand.NotifyCanExecuteChanged();
-                NewThreadCommand.NotifyCanExecuteChanged();
+                NotifyThreadCommands();
             }
         }
     }
 
+    private void NotifyThreadCommands()
+    {
+        NewThreadCommand.NotifyCanExecuteChanged();
+        ArchiveThreadCommand.NotifyCanExecuteChanged();
+        RestoreThreadCommand.NotifyCanExecuteChanged();
+        UndoArchiveCommand.NotifyCanExecuteChanged();
+        DeleteThreadCommand.NotifyCanExecuteChanged();
+        BeginRenameCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Ensures the two fixed projects exist and opens "Allgemein".</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         var projects = await _projects.ListAsync(ct);
-        if (projects.Count == 0)
-        {
-            projects = [await _projects.CreateAsync(DefaultProjectName, ct)];
-        }
+        _general = projects.FirstOrDefault(p => p.Name == DefaultProjectName) ?? await _projects.CreateAsync(DefaultProjectName, ct);
+        _archive = projects.FirstOrDefault(p => p.Name == ArchiveProjectName) ?? await _projects.CreateAsync(ArchiveProjectName, ct);
 
         Projects.Clear();
-        foreach (var p in projects)
-        {
-            Projects.Add(p);
-        }
-
-        await SelectProjectAsync(Projects[0], ct);
+        Projects.Add(_general);
+        Projects.Add(_archive);
+        await SelectProjectAsync(_general, ct);
     }
 
     public async Task SelectProjectAsync(Project project, CancellationToken ct = default)
@@ -250,11 +263,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(project);
         await CloseConversationAsync();
         SetProperty(ref _selectedProject, project, nameof(SelectedProject));
-        SaveInstructionsCommand.NotifyCanExecuteChanged();
-        NewThreadCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsArchive));
+        ClearUndo();
+        NotifyThreadCommands();
         SendCommand.NotifyCanExecuteChanged();
 
-        Instructions = await _projects.GetInstructionsAsync(project.Id, ct);
         await ReloadKnowledgeAsync(ct);
         Threads.Clear();
         foreach (var t in await _chats.ListThreadsAsync(project.Id, ct))
@@ -264,15 +277,141 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
         await SelectThreadAsync(Threads.FirstOrDefault(), ct);
 
+        // Browser logins, knowledge and skills belong to "Allgemein"; the archive only shows old chats.
+        var profile = _projects.GetBrowserProfileDirectory(WorkProject.Id);
+        if (profile != _browserProfile)
+        {
+            try
+            {
+                await _browser.SwitchProfileAsync(profile, ct);
+                _browserProfile = profile;
+            }
+            catch (Exception ex)
+            {
+                Status = $"Browser konnte nicht gestartet werden: {ex.Message}";
+                return;
+            }
+        }
+
+        Status = $"{project.Name} geöffnet";
+    }
+
+    /// <summary>The project whose knowledge, skills and browser profile are used (always "Allgemein").</summary>
+    private Project WorkProject => _general ?? SelectedProject ?? throw new InvalidOperationException("Not initialized.");
+
+    /// <summary>Moves a chat to the archive (no confirmation; can be undone via the notice).</summary>
+    public async Task ArchiveThreadAsync(ChatThread? thread)
+    {
+        if (thread is null || IsBusy || IsArchive || _archive is null || SelectedProject is null)
+        {
+            return;
+        }
+
+        var from = SelectedProject.Id;
+        await RemoveFromListAsync(thread, () => _chats.MoveThreadAsync(from, thread.Id, _archive.Id));
+        _undoArchived = thread;
+        Notice = $"Chat „{thread.Title}“ archiviert";
+        OnPropertyChanged(nameof(CanUndoArchive));
+        UndoArchiveCommand.NotifyCanExecuteChanged();
+    }
+
+    public async Task UndoArchiveAsync()
+    {
+        var thread = _undoArchived;
+        ClearUndo();
+        if (thread is null || _archive is null || _general is null || IsArchive)
+        {
+            return;
+        }
+
+        var restored = await _chats.MoveThreadAsync(_archive.Id, thread.Id, _general.Id);
+        InsertByDate(restored);
+        await SelectThreadAsync(restored);
+        Status = "Archivieren rückgängig gemacht";
+    }
+
+    public async Task RestoreThreadAsync(ChatThread? thread)
+    {
+        if (thread is null || IsBusy || !IsArchive || _general is null || _archive is null)
+        {
+            return;
+        }
+
+        await RemoveFromListAsync(thread, () => _chats.MoveThreadAsync(_archive.Id, thread.Id, _general.Id));
+        Status = $"Chat „{thread.Title}“ wiederhergestellt (in {DefaultProjectName})";
+    }
+
+    public async Task DeleteThreadAsync(ChatThread? thread)
+    {
+        if (thread is null || IsBusy || SelectedProject is null)
+        {
+            return;
+        }
+
+        if (!_dialogs.ConfirmDelete("Chat löschen", $"Chat „{thread.Title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden."))
+        {
+            return;
+        }
+
+        var projectId = SelectedProject.Id;
+        await RemoveFromListAsync(thread, () => _chats.DeleteThreadAsync(projectId, thread.Id));
         try
         {
-            await _browser.SwitchProfileAsync(_projects.GetBrowserProfileDirectory(project.Id), ct);
-            Status = $"Projekt „{project.Name}“ geöffnet";
+            await _agent.DeleteThreadAsync(thread.Id);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Status = $"Browser konnte nicht gestartet werden: {ex.Message}";
+            // The chat itself is gone; a leftover agent session only costs disk space.
         }
+
+        Status = $"Chat „{thread.Title}“ gelöscht";
+    }
+
+    /// <summary>
+    /// Removes a thread from the list after the storage action succeeded.
+    /// If it was open, the next chat is opened (else the previous one, else the start screen).
+    /// </summary>
+    private async Task RemoveFromListAsync(ChatThread thread, Func<Task> storageAction)
+    {
+        var wasSelected = _selectedThread?.Id == thread.Id;
+        if (wasSelected)
+        {
+            await CloseConversationAsync();
+        }
+
+        await storageAction();
+        var index = Threads.ToList().FindIndex(t => t.Id == thread.Id);
+        if (index >= 0)
+        {
+            Threads.RemoveAt(index);
+        }
+
+        if (wasSelected)
+        {
+            var next = index >= 0 && index < Threads.Count ? Threads[index]
+                : Threads.Count > 0 ? Threads[^1]
+                : null;
+            await SelectThreadAsync(next);
+        }
+    }
+
+    private void InsertByDate(ChatThread thread)
+    {
+        var index = 0;
+        while (index < Threads.Count && Threads[index].UpdatedAt > thread.UpdatedAt)
+        {
+            index++;
+        }
+
+        Threads.Insert(index, thread);
+    }
+
+    private void ClearUndo()
+    {
+        _undoArchived = null;
+        Notice = null;
+        OnPropertyChanged(nameof(CanUndoArchive));
+        UndoArchiveCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Selects a thread; <c>null</c> starts a new, not yet persisted chat.</summary>
@@ -298,11 +437,12 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var project = SelectedProject;
         var prompt = Input.Trim();
-        if (project is null || prompt.Length == 0 || IsBusy)
+        if (project is null || prompt.Length == 0 || IsBusy || IsArchive)
         {
             return;
         }
 
+        ClearUndo();
         IsBusy = true;
         Status = "Sparky arbeitet …";
         Input = string.Empty;
@@ -426,33 +566,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             ? tool.ToolName
             : $"{tool.ToolName} {SnapshotFormatter.Truncate(tool.Arguments, 200)}";
 
-    private bool CanSend() => !IsBusy && SelectedProject is not null && !string.IsNullOrWhiteSpace(Input);
-
-    private async Task CreateProjectAsync()
-    {
-        var project = await _projects.CreateAsync(NewProjectName.Trim());
-        NewProjectName = string.Empty;
-        var index = 0;
-        while (index < Projects.Count && string.Compare(Projects[index].Name, project.Name, StringComparison.CurrentCultureIgnoreCase) < 0)
-        {
-            index++;
-        }
-
-        Projects.Insert(index, project);
-        await SelectProjectAsync(project);
-    }
-
-    private async Task SaveInstructionsAsync()
-    {
-        if (SelectedProject is null)
-        {
-            return;
-        }
-
-        await _projects.SaveInstructionsAsync(SelectedProject.Id, Instructions);
-        await CloseConversationAsync(); // next message picks up the new instructions
-        Status = "Projektanweisungen gespeichert";
-    }
+    private bool CanSend() => !IsBusy && SelectedProject is not null && !IsArchive && !string.IsNullOrWhiteSpace(Input);
 
     private async Task<IAgentConversation> EnsureConversationAsync(Project project, ChatThread thread, bool resume, CancellationToken ct)
     {
@@ -498,7 +612,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
-        foreach (var entry in await _knowledgeFactory.For(SelectedProject.Id).ListAsync(ct))
+        foreach (var entry in await _knowledgeFactory.For(WorkProject.Id).ListAsync(ct))
         {
             Knowledge.Add(entry);
         }

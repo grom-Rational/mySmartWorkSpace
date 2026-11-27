@@ -104,6 +104,49 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
         await UpdateThreadAsync(projectId, threadId, t => t with { UpdatedAt = _clock.GetUtcNow() }, ct).ConfigureAwait(false);
     }
 
+    public async Task<ChatThread> MoveThreadAsync(string fromProjectId, string threadId, string toProjectId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var source = layout.Chat(fromProjectId, threadId);
+            var target = layout.Chat(toProjectId, threadId);
+            var thread = await FileIo.ReadJsonAsync<ChatThread>(Path.Combine(source, "thread.json"), ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"Thread '{threadId}' does not exist in project '{fromProjectId}'.");
+            if (Directory.Exists(target))
+            {
+                throw new InvalidOperationException($"Thread '{threadId}' already exists in project '{toProjectId}'.");
+            }
+
+            Directory.CreateDirectory(layout.Chats(toProjectId));
+            Directory.Move(source, target);
+            var moved = thread with { ProjectId = toProjectId };
+            await FileIo.WriteJsonAtomicAsync(Path.Combine(target, "thread.json"), moved, ct).ConfigureAwait(false);
+            return moved;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task DeleteThreadAsync(string projectId, string threadId, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var dir = layout.Chat(projectId, threadId);
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private async Task UpdateThreadAsync(string projectId, string threadId, Func<ChatThread, ChatThread> update, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);

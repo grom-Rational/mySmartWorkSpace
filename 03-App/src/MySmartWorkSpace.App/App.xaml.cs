@@ -47,7 +47,8 @@ public partial class App : Application
                 new FileKnowledgeBaseFactory(layout),
                 _agent,
                 _browser,
-                skillReview: new MySmartWorkSpace.Core.Skills.SkillReviewPolicy());
+                skillReview: new MySmartWorkSpace.Core.Skills.SkillReviewPolicy(),
+                dialogs: new WpfDialogService(window));
             window.Attach(_viewModel, _browser);
             MainWindow = window;
             window.Show();

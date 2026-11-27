@@ -26,6 +26,9 @@ public sealed record AgentConversationRequest(
 public interface IAgentPort
 {
     Task<IAgentConversation> OpenAsync(AgentConversationRequest request, CancellationToken ct = default);
+
+    /// <summary>Deletes the stored agent session of a thread (best effort).</summary>
+    Task DeleteThreadAsync(string threadId, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 public interface IAgentConversation : IAsyncDisposable

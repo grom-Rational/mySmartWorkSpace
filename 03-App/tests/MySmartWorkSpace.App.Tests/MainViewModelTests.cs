@@ -12,6 +12,7 @@ public sealed class MainViewModelTests : IAsyncLifetime
     private readonly DataLayout _layout;
     private readonly FakeAgent _agent = new();
     private readonly FakeBrowserSurface _browser = new();
+    private readonly FakeDialogs _dialogs = new();
     private MainViewModel _vm = null!;
 
     public MainViewModelTests() => _layout = new DataLayout(_dir.Path);
@@ -29,10 +30,11 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Initialize_CreatesDefaultProject_AndOpensItsBrowserProfile()
+    public void Initialize_CreatesFixedProjects_AndOpensGeneralBrowserProfile()
     {
-        Assert.Equal(MainViewModel.DefaultProjectName, Assert.Single(_vm.Projects).Name);
+        Assert.Equal(["Allgemein", "Archiv"], _vm.Projects.Select(p => p.Name));
         Assert.Equal(_vm.Projects[0], _vm.SelectedProject);
+        Assert.False(_vm.IsArchive);
         Assert.Equal(_layout.BrowserProfile("allgemein"), Assert.Single(_browser.Profiles));
         Assert.Null(_vm.SelectedThread);
     }
@@ -255,21 +257,117 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CreateProject_SwitchesBrowserProfile_AndIsolatesChats()
+    public async Task Archive_MovesChat_OpensNext_AndCanBeUndone()
     {
-        _agent.Enqueue(new AgentMessage("1"), new AgentTurnCompleted());
-        _vm.Input = "a";
+        var (a, b) = await TwoChatsAsync();
+        await _vm.SelectThreadAsync(b);
+
+        await _vm.ArchiveThreadCommand.ExecuteAsync(null);
+
+        Assert.Equal([a.Id], _vm.Threads.Select(t => t.Id));
+        Assert.Equal(a.Id, _vm.SelectedThread!.Id);
+        Assert.Equal($"Chat „{b.Title}“ archiviert", _vm.Notice);
+        Assert.True(_vm.CanUndoArchive);
+        Assert.Equal(b.Id, Assert.Single(await new FileChatRepository(_layout).ListThreadsAsync("archiv")).Id);
+
+        await _vm.UndoArchiveCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, _vm.Threads.Count);
+        Assert.Equal(b.Id, _vm.SelectedThread!.Id);
+        Assert.Equal(2, _vm.Messages.Count);
+        Assert.Null(_vm.Notice);
+        Assert.Empty(await new FileChatRepository(_layout).ListThreadsAsync("archiv"));
+    }
+
+    [Fact]
+    public async Task Archive_IsReadOnly_KeepsBrowserProfile_AndRestoreMovesBack()
+    {
+        var (a, _) = await TwoChatsAsync();
+        await _vm.ArchiveThreadAsync(a);
+        var profiles = _browser.Profiles.Count;
+
+        await _vm.SelectProjectAsync(_vm.Projects[1]);
+
+        Assert.True(_vm.IsArchive);
+        Assert.Equal(a.Id, _vm.SelectedThread!.Id);
+        Assert.Equal(2, _vm.Messages.Count);
+        Assert.Equal(profiles, _browser.Profiles.Count); // logins stay those of Allgemein
+        _vm.Input = "weiter";
+        Assert.False(_vm.SendCommand.CanExecute(null));
+        Assert.False(_vm.NewThreadCommand.CanExecute(null));
+        Assert.False(_vm.ArchiveThreadCommand.CanExecute(null));
+        Assert.True(_vm.RestoreThreadCommand.CanExecute(null));
+
+        await _vm.RestoreThreadCommand.ExecuteAsync(null);
+
+        Assert.Empty(_vm.Threads);
+        Assert.Null(_vm.SelectedThread);
+        Assert.Equal(2, (await new FileChatRepository(_layout).ListThreadsAsync("allgemein")).Count);
+    }
+
+    [Fact]
+    public async Task Delete_AsksFirst_DeletesChatAndSession_AndOpensNext()
+    {
+        await using var vm = CreateVm(_dialogs);
+        await vm.InitializeAsync();
+        var (a, b) = await TwoChatsAsync(vm);
+        await vm.SelectThreadAsync(b);
+
+        _dialogs.Answer = false;
+        await vm.DeleteThreadCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.Threads.Count);
+
+        _dialogs.Answer = true;
+        await vm.DeleteThreadCommand.ExecuteAsync(null);
+
+        Assert.Equal($"Chat „{b.Title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.", _dialogs.Asked[^1]);
+        Assert.Equal([a.Id], vm.Threads.Select(t => t.Id));
+        Assert.Equal(a.Id, vm.SelectedThread!.Id); // next chat (b was first, a follows)
+        Assert.Equal([b.Id], _agent.DeletedThreads);
+        Assert.False(System.IO.Directory.Exists(_layout.Chat("allgemein", b.Id)));
+
+        await vm.DeleteThreadCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Threads);
+        Assert.Null(vm.SelectedThread); // start screen
+        Assert.Empty(vm.Messages);
+    }
+
+    [Fact]
+    public async Task Delete_LastInList_OpensPrevious()
+    {
+        var (a, b) = await TwoChatsAsync();
+        await _vm.SelectThreadAsync(a); // list: b, a
+
+        await _vm.DeleteThreadAsync(a);
+
+        Assert.Equal(b.Id, _vm.SelectedThread!.Id);
+    }
+
+    [Fact]
+    public async Task InstructionsFile_StillWorks_WithoutUi()
+    {
+        await new FileProjectRepository(_layout).SaveInstructionsAsync("allgemein", "Immer auf Deutsch.");
+        _agent.Enqueue(new AgentMessage("ok"), new AgentTurnCompleted());
+        _vm.Input = "x";
         await _vm.SendAsync();
 
-        _vm.NewProjectName = "Zeiterfassung";
-        await _vm.CreateProjectCommand.ExecuteAsync(null);
+        Assert.Contains("Immer auf Deutsch.", _agent.Opened[^1].SystemPrompt);
+    }
 
-        Assert.Equal("Zeiterfassung", _vm.SelectedProject!.Name);
-        Assert.Equal(["Allgemein", "Zeiterfassung"], _vm.Projects.Select(p => p.Name));
-        Assert.Empty(_vm.Threads);
-        Assert.Empty(_vm.Messages);
-        Assert.Equal(_layout.BrowserProfile("zeiterfassung"), _browser.Profiles[^1]);
-        Assert.Equal(string.Empty, _vm.NewProjectName);
+    /// <summary>Creates chat a, then b (b is newer and therefore first in the list).</summary>
+    private async Task<(ChatThread A, ChatThread B)> TwoChatsAsync(MainViewModel? vm = null)
+    {
+        vm ??= _vm;
+        _agent.Enqueue(new AgentMessage("1"), new AgentTurnCompleted());
+        vm.Input = "erster";
+        await vm.SendAsync();
+        var a = vm.SelectedThread!;
+        await vm.SelectThreadAsync(null);
+        await Task.Delay(20); // distinct UpdatedAt
+        _agent.Enqueue(new AgentMessage("2"), new AgentTurnCompleted());
+        vm.Input = "zweiter";
+        await vm.SendAsync();
+        return (a, vm.SelectedThread!);
     }
 
     [Fact]
@@ -285,20 +383,6 @@ public sealed class MainViewModelTests : IAsyncLifetime
 
         Assert.Equal("Zeit buchen", Assert.Single(_vm.Knowledge).Title);
         Assert.Contains("**Zeit buchen**", _agent.Opened[^1].SystemPrompt);
-    }
-
-    [Fact]
-    public async Task SaveInstructions_PersistsAndIsUsedByNextConversation()
-    {
-        _vm.Instructions = "Immer auf Deutsch.";
-        await _vm.SaveInstructionsCommand.ExecuteAsync(null);
-
-        _agent.Enqueue(new AgentMessage("ok"), new AgentTurnCompleted());
-        _vm.Input = "x";
-        await _vm.SendAsync();
-
-        Assert.Contains("Immer auf Deutsch.", _agent.Opened[^1].SystemPrompt);
-        Assert.Equal("Immer auf Deutsch.", await new FileProjectRepository(_layout).GetInstructionsAsync("allgemein"));
     }
 
     [Theory]
@@ -357,12 +441,13 @@ public sealed class MainViewModelTests : IAsyncLifetime
         }
     }
 
-    private MainViewModel CreateVm() => new(
+    private MainViewModel CreateVm(FakeDialogs? dialogs = null) => new(
         new FileProjectRepository(_layout),
         new FileChatRepository(_layout),
         new FileKnowledgeBaseFactory(_layout),
         _agent,
-        _browser);
+        _browser,
+        dialogs: dialogs);
 
     private static async IAsyncEnumerable<AgentEvent> Endless(TaskCompletionSource started, [EnumeratorCancellation] CancellationToken ct)
     {

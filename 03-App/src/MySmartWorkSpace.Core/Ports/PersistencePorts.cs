@@ -23,6 +23,12 @@ public interface IChatRepository
     Task RenameThreadAsync(string projectId, string threadId, string title, CancellationToken ct = default);
     Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(string projectId, string threadId, CancellationToken ct = default);
     Task AppendMessageAsync(string projectId, string threadId, ChatMessage message, CancellationToken ct = default);
+
+    /// <summary>Moves a thread to another project (archive/restore); messages and session id stay the same.</summary>
+    Task<ChatThread> MoveThreadAsync(string fromProjectId, string threadId, string toProjectId, CancellationToken ct = default);
+
+    /// <summary>Deletes a thread with all messages. Missing threads are ignored.</summary>
+    Task DeleteThreadAsync(string projectId, string threadId, CancellationToken ct = default);
 }
 
 public interface IKnowledgeBase

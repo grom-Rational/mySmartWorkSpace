@@ -79,6 +79,19 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         return new CopilotConversation(request.ThreadId, session);
     }
 
+    public async Task DeleteThreadAsync(string threadId, CancellationToken ct = default)
+    {
+        var client = await GetClientAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await client.DeleteSessionAsync(threadId, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // No stored session (e.g. never sent) – nothing to delete.
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_client is not null)

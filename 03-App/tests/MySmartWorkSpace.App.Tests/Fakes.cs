@@ -27,6 +27,19 @@ public sealed class TempDir : IDisposable
     }
 }
 
+internal sealed class FakeDialogs : MySmartWorkSpace.App.ViewModels.IDialogService
+{
+    public bool Answer { get; set; } = true;
+
+    public List<string> Asked { get; } = [];
+
+    public bool ConfirmDelete(string title, string message)
+    {
+        Asked.Add(message);
+        return Answer;
+    }
+}
+
 internal sealed class FakeBrowserSurface : IBrowserSurface
 {
     public List<string> Profiles { get; } = [];
@@ -61,6 +74,14 @@ internal sealed class FakeAgent : IAgentPort
     public int Disposed { get; set; }
 
     public bool FailOpen { get; set; }
+
+    public List<string> DeletedThreads { get; } = [];
+
+    public Task DeleteThreadAsync(string threadId, CancellationToken ct = default)
+    {
+        DeletedThreads.Add(threadId);
+        return Task.CompletedTask;
+    }
 
     public void Enqueue(params AgentEvent[] events) => Scripts.Enqueue((_, _, ct) => Play(events, ct));
 

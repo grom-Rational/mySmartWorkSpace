@@ -12,6 +12,7 @@
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <!-- Flat caption button (minimize/maximize/close). -->
         <Style x:Key="CaptionButton" TargetType="Button">
             <Setter Property="Width" Value="46" />
@@ -147,6 +148,11 @@
         <DockPanel Grid.Column="0" Background="{StaticResource SidebarBrush}">
             <!-- Brand + project -->
             <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
+                <DockPanel>
+                    <!-- Projects are fixed (Allgemein/Archiv) in version 1. -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE710;" IsEnabled="False"
+                            Width="30" Height="30" Margin="6,0,0,0" ToolTip="Eigene Projekte kommen in einer späteren Version"
+                            ToolTipService.ShowOnDisabled="True" />
                 <ComboBox x:Name="ProjectSelector" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}"
                           AutomationProperties.AutomationId="ProjectSelector">
                     <ComboBox.ItemTemplate>
@@ -159,26 +165,7 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-
-                <!-- New project -->
-                <Grid Margin="0,8,0,0">
-                    <TextBox x:Name="NewProjectBox" Text="{Binding NewProjectName, UpdateSourceTrigger=PropertyChanged}" Padding="10,7,40,7"
-                             KeyDown="NewProjectBox_KeyDown" />
-                    <TextBlock Text="Neues Projekt …" Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Text, ElementName=NewProjectBox}" Value="">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <Button Style="{StaticResource IconButton}" Content="&#xE710;" Command="{Binding CreateProjectCommand}"
-                            HorizontalAlignment="Right" Width="30" Height="30" Margin="0,0,3,0" ToolTip="Projekt anlegen" />
-                </Grid>
+                </DockPanel>
 
                 <!-- New chat -->
                 <Button Command="{Binding NewThreadCommand}" Margin="0,16,0,0" HorizontalContentAlignment="Left" Padding="10,9">
@@ -194,17 +181,8 @@
                 <TextBlock Text="Chats" Style="{StaticResource SectionHeader}" />
             </StackPanel>
 
-            <!-- Instructions (bottom) -->
-            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,8,12,12">
-                <Expander Header="Projektanweisungen">
-                    <StackPanel Margin="4,0">
-                        <TextBox Text="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                                 Height="130" VerticalScrollBarVisibility="Auto" FontSize="13" />
-                        <Button Content="Speichern" Style="{StaticResource OutlineButton}" Command="{Binding SaveInstructionsCommand}"
-                                HorizontalAlignment="Right" Margin="0,8,0,0" />
-                    </StackPanel>
-                </Expander>
-            </Border>
+            <!-- Version (bottom) -->
+            <TextBlock DockPanel.Dock="Bottom" x:Name="VersionText" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="20,4,16,10" />
 
             <!-- Knowledge (bottom) -->
             <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,8">
@@ -240,16 +218,41 @@
                 </TextBlock>
             </StackPanel>
 
+            <!-- Notice with undo (e.g. after archiving) -->
+            <Border DockPanel.Dock="Bottom" Margin="16,0,16,8" Padding="12,8" CornerRadius="8" Background="{StaticResource AccentSoftBrush}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Notice}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Rückgängig" Style="{StaticResource OutlineButton}" Padding="8,2" FontSize="12"
+                            Command="{Binding UndoArchiveCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Notice}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
             <!-- Threads -->
             <ListBox x:Name="ThreadList" ItemsSource="{Binding Threads}" SelectedItem="{Binding SelectedThread}" Margin="16,0,16,8"
                      Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
-                     MouseDoubleClick="ThreadList_MouseDoubleClick">
+                     MouseDoubleClick="ThreadList_MouseDoubleClick" PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
                 <ListBox.InputBindings>
                     <KeyBinding Key="F2" Command="{Binding BeginRenameCommand}" />
+                    <KeyBinding Key="Delete" Command="{Binding DeleteThreadCommand}" />
                 </ListBox.InputBindings>
                 <ListBox.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="Umbenennen" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+                        <MenuItem Header="Archivieren" Command="{Binding ArchiveThreadCommand}"
+                                  Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+                        <MenuItem Header="Wiederherstellen" Command="{Binding RestoreThreadCommand}"
+                                  Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+                        <Separator />
+                        <MenuItem Header="Löschen …" InputGestureText="Entf" Command="{Binding DeleteThreadCommand}" />
                     </ContextMenu>
                 </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
@@ -331,8 +334,26 @@
                            TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="14" LineHeight="21" />
             </StackPanel>
 
+            <!-- Archive: read-only hint instead of the composer -->
+            <Border Grid.Row="2" Margin="28,4,28,18" MaxWidth="820" Padding="16,14" CornerRadius="14" Background="{StaticResource ToolChipBrush}"
+                    Visibility="{Binding IsArchive, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <TextBlock Text="&#xE7B8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="Archivierter Chat – zum Weiterschreiben per Rechtsklick wiederherstellen" Foreground="{StaticResource MutedBrush}" />
+                </StackPanel>
+            </Border>
+
             <!-- Composer -->
             <StackPanel Grid.Row="2" Margin="28,4,28,18" MaxWidth="820">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsArchive}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
                 <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                         CornerRadius="18" Padding="16,12,10,10" Effect="{StaticResource CardShadow}">
                     <Grid>
