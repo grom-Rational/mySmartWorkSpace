@@ -371,6 +371,34 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeleteKnowledge_AsksFirst_RemovesFromListAndPrompt()
+    {
+        await using var vm = CreateVm(_dialogs);
+        await vm.InitializeAsync();
+        var kb = new FileKnowledgeBaseFactory(_layout).For("allgemein");
+        await kb.SaveAsync("Zeit buchen", ["zeit"], "Schritte");
+        _agent.Enqueue(new AgentMessage("ok"), new AgentTurnCompleted());
+        vm.Input = "x";
+        await vm.SendAsync();
+        var entry = Assert.Single(vm.Knowledge);
+
+        _dialogs.Answer = false;
+        await vm.DeleteKnowledgeCommand.ExecuteAsync(entry);
+        Assert.Single(vm.Knowledge);
+
+        _dialogs.Answer = true;
+        await vm.DeleteKnowledgeCommand.ExecuteAsync(entry);
+
+        Assert.Equal("Wissen „Zeit buchen“ wirklich löschen? Sparky kennt es danach nicht mehr.", _dialogs.Asked[^1]);
+        Assert.Empty(vm.Knowledge);
+        _agent.Enqueue(new AgentMessage("ok"), new AgentTurnCompleted());
+        vm.Input = "y";
+        await vm.SendAsync();
+        Assert.Equal(2, _agent.Opened.Count); // new session, so the prompt no longer lists the entry
+        Assert.DoesNotContain("Zeit buchen", _agent.Opened[^1].SystemPrompt);
+    }
+
+    [Fact]
     public async Task Knowledge_IsListed_AndIndexGoesIntoSystemPrompt()
     {
         var kb = new FileKnowledgeBaseFactory(_layout).For("allgemein");

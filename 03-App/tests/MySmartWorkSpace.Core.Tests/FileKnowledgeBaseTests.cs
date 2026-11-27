@@ -97,4 +97,36 @@ public sealed class FileKnowledgeBaseTests : IDisposable
         Assert.Equal("my-slug", e.Title);
         Assert.Equal("just text", e.Content);
     }
+
+    [Fact]
+    public async Task Delete_MovesToTrash_AndUpdatesIndex()
+    {
+        var keep = await _kb.SaveAsync("Bleibt", [], "a");
+        var gone = await _kb.SaveAsync("Weg", [], "geheim");
+
+        Assert.True(await _kb.DeleteAsync(gone.Slug));
+
+        Assert.Equal([keep.Slug], (await _kb.ListAsync()).Select(x => x.Slug));
+        Assert.Null(await _kb.ReadAsync("Weg"));
+        var index = await File.ReadAllTextAsync(Path.Combine(_dir.Path, FileKnowledgeBase.IndexFileName));
+        Assert.DoesNotContain("Weg", index);
+        var trashed = Assert.Single(Directory.GetFiles(Path.Combine(_dir.Path, FileKnowledgeBase.TrashFolderName)));
+        Assert.Contains("geheim", await File.ReadAllTextAsync(trashed));
+
+        Assert.False(await _kb.DeleteAsync(gone.Slug));
+        Assert.False(await _kb.DeleteAsync("../MEMORY"));
+        Assert.False(await _kb.DeleteAsync("MEMORY"));
+    }
+
+    [Fact]
+    public async Task PurgeTrash_RemovesOnlyOldEntries()
+    {
+        var e = await _kb.SaveAsync("Alt", [], "x");
+        await _kb.DeleteAsync(e.Slug);
+        var now = DateTime.UtcNow;
+
+        Assert.Equal(0, _kb.PurgeTrash(TimeSpan.FromDays(30), now.AddDays(29)));
+        Assert.Equal(1, _kb.PurgeTrash(TimeSpan.FromDays(30), now.AddDays(31)));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir.Path, FileKnowledgeBase.TrashFolderName)));
+    }
 }

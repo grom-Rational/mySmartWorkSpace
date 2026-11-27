@@ -109,6 +109,66 @@ public sealed class FileKnowledgeBase(string directory) : IKnowledgeBase
     public async Task<string> GetIndexMarkdownAsync(CancellationToken ct = default) =>
         BuildIndex(await ListAsync(ct).ConfigureAwait(false));
 
+    public const string TrashFolderName = ".trash";
+
+    public async Task<bool> DeleteAsync(string slug, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(slug) || slug.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || slug.Contains("..", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var path = Path.Combine(Directory, slug + ".md");
+            if (!File.Exists(path) || string.Equals(slug + ".md", IndexFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var trash = Path.Combine(Directory, TrashFolderName);
+            System.IO.Directory.CreateDirectory(trash);
+            var target = Path.Combine(trash, $"{slug}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.md");
+            File.Move(path, target);
+            File.SetLastWriteTimeUtc(target, DateTime.UtcNow); // trash age counts from deletion
+            await FileIo.WriteAllTextAtomicAsync(Path.Combine(Directory, IndexFileName), BuildIndex(await ListAsync(ct).ConfigureAwait(false)), ct).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Deletes trash entries older than <paramref name="maxAge"/>. Returns the number of removed files.</summary>
+    public int PurgeTrash(TimeSpan maxAge, DateTime utcNow)
+    {
+        var trash = Path.Combine(Directory, TrashFolderName);
+        if (!System.IO.Directory.Exists(trash))
+        {
+            return 0;
+        }
+
+        var removed = 0;
+        foreach (var file in System.IO.Directory.EnumerateFiles(trash, "*.md"))
+        {
+            if (utcNow - File.GetLastWriteTimeUtc(file) > maxAge)
+            {
+                try
+                {
+                    File.Delete(file);
+                    removed++;
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+
+        return removed;
+    }
+
     internal static string BuildIndex(IReadOnlyList<KnowledgeEntry> entries)
     {
         var sb = new StringBuilder("# Knowledge index\n\n");

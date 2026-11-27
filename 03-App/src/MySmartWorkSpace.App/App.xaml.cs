@@ -31,6 +31,8 @@ public partial class App : Application
         try
         {
             var layout = DataLayout.Default();
+            // Deleted knowledge stays recoverable in memory\.trash for 30 days.
+            new FileKnowledgeBase(layout.Memory("allgemein")).PurgeTrash(TimeSpan.FromDays(30), DateTime.UtcNow);
             var window = new MainWindow();
             _browser = new WebView2Browser(window.BrowserHost);
             Directory.CreateDirectory(layout.SkillsDirectory);

@@ -123,6 +123,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private void KnowledgeList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(KnowledgeList, d) is ListBoxItem)
+        {
+            ShowKnowledge_Click(sender, e);
+        }
+    }
+
+    private void ShowKnowledge_Click(object sender, RoutedEventArgs e)
+    {
+        if (KnowledgeList.SelectedItem is Core.Domain.KnowledgeEntry entry)
+        {
+            new KnowledgeWindow(entry) { Owner = this }.Show();
+        }
+    }
+
     // Right-click selects the item under the mouse first, so the context menu acts on it (like Explorer).
     private void List_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {

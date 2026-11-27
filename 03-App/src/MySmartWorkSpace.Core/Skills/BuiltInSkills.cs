@@ -94,4 +94,6 @@ internal sealed class NullKnowledge : IKnowledgeBase
     public Task<Domain.KnowledgeEntry> SaveAsync(string title, IEnumerable<string> keywords, string content, CancellationToken ct = default) => throw new NotSupportedException();
 
     public Task<string> GetIndexMarkdownAsync(CancellationToken ct = default) => throw new NotSupportedException();
+
+    public Task<bool> DeleteAsync(string slug, CancellationToken ct = default) => throw new NotSupportedException();
 }

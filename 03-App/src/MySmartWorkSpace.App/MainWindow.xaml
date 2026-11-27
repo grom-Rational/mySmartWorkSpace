@@ -192,7 +192,19 @@
                     </Border>
                     <TextBlock Text="Wissen" Style="{StaticResource SectionHeader}" />
                 </DockPanel>
-                <ListBox ItemsSource="{Binding Knowledge}" MaxHeight="180" Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}">
+                <ListBox x:Name="KnowledgeList" ItemsSource="{Binding Knowledge}" SelectedItem="{Binding SelectedKnowledge}" MaxHeight="180"
+                         Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
+                         PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" MouseDoubleClick="KnowledgeList_MouseDoubleClick">
+                    <ListBox.InputBindings>
+                        <KeyBinding Key="Delete" Command="{Binding DeleteKnowledgeCommand}" />
+                    </ListBox.InputBindings>
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Anzeigen" Click="ShowKnowledge_Click" />
+                            <Separator />
+                            <MenuItem Header="Löschen …" InputGestureText="Entf" Command="{Binding DeleteKnowledgeCommand}" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal" ToolTip="{Binding Content}">

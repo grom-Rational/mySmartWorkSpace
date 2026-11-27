@@ -69,6 +69,31 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         RestoreThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => RestoreThreadAsync(t ?? SelectedThread)), _ => !IsBusy && IsArchive);
         UndoArchiveCommand = new AsyncRelayCommand(() => RunSafeAsync(UndoArchiveAsync), () => _undoArchived is not null && !IsBusy);
         DeleteThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => DeleteThreadAsync(t ?? SelectedThread)), _ => !IsBusy);
+        DeleteKnowledgeCommand = new AsyncRelayCommand<KnowledgeEntry?>(k => RunSafeAsync(() => DeleteKnowledgeAsync(k ?? SelectedKnowledge)), _ => !IsBusy);
+    }
+
+    public AsyncRelayCommand<KnowledgeEntry?> DeleteKnowledgeCommand { get; }
+
+    /// <summary>Entry selected in the knowledge list (target of its context menu).</summary>
+    public KnowledgeEntry? SelectedKnowledge { get; set; }
+
+    /// <summary>Asks for confirmation, then moves the entry to the trash; Sparky no longer sees it from the next message on.</summary>
+    public async Task DeleteKnowledgeAsync(KnowledgeEntry? entry)
+    {
+        if (entry is null || IsBusy || _general is null)
+        {
+            return;
+        }
+
+        if (!_dialogs.ConfirmDelete("Wissen löschen", $"Wissen „{entry.Title}“ wirklich löschen? Sparky kennt es danach nicht mehr."))
+        {
+            return;
+        }
+
+        await _knowledgeFactory.For(_general.Id).DeleteAsync(entry.Slug);
+        await CloseConversationAsync(); // the system prompt contains the knowledge index
+        await ReloadKnowledgeAsync(CancellationToken.None);
+        Status = $"Wissen „{entry.Title}“ gelöscht";
     }
 
     public ObservableCollection<Project> Projects { get; } = [];
@@ -242,6 +267,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         RestoreThreadCommand.NotifyCanExecuteChanged();
         UndoArchiveCommand.NotifyCanExecuteChanged();
         DeleteThreadCommand.NotifyCanExecuteChanged();
+        DeleteKnowledgeCommand.NotifyCanExecuteChanged();
         BeginRenameCommand.NotifyCanExecuteChanged();
     }
 

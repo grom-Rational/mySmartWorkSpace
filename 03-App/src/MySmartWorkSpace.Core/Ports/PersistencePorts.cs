@@ -38,6 +38,9 @@ public interface IKnowledgeBase
     Task<KnowledgeEntry?> ReadAsync(string slugOrTitle, CancellationToken ct = default);
     Task<KnowledgeEntry> SaveAsync(string title, IEnumerable<string> keywords, string content, CancellationToken ct = default);
 
+    /// <summary>Removes an entry (moved to a trash folder, purged later). Returns false if it does not exist.</summary>
+    Task<bool> DeleteAsync(string slug, CancellationToken ct = default);
+
     /// <summary>Markdown index (MEMORY.md) listing titles and keywords; injected into the system prompt.</summary>
     Task<string> GetIndexMarkdownAsync(CancellationToken ct = default);
 }
