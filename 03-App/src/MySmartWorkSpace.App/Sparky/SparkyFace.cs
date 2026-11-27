@@ -185,8 +185,9 @@ public sealed class SparkyFace : UserControl
         }
 
         var w = smileW;
-        _smile = Geo($"M{50 - w / 2},{smileY} Q50,{smileY + 6} {50 + w / 2},{smileY}", null, Ink, 2.6);
-        _winkSmile = Geo($"M{50 - w / 2 - 2},{smileY - 1} Q50,{smileY + 10} {50 + w / 2 + 2},{smileY - 1} Z", new SolidColorBrush(Ink), Ink, 1.5, opacity: 0);
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        _smile = Geo(string.Format(c, "M{0},{1} Q50,{2} {3},{1}", 50 - w / 2, smileY, smileY + 6, 50 + w / 2), null, Ink, 2.6);
+        _winkSmile = Geo(string.Format(c, "M{0},{1} Q50,{2} {3},{1} Z", 50 - w / 2 - 2, smileY - 1, smileY + 10, 50 + w / 2 + 2), new SolidColorBrush(Ink), Ink, 1.5, opacity: 0);
         Add(_smile);
         Add(_winkSmile);
     }
