@@ -77,6 +77,8 @@ public partial class MainWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     // A maximized chrome-less window overhangs the screen by the resize border; pad it so nothing is cut off.
+    private void StartSparky_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => StartSparky.Wink();
+
     private void CopyLoginCode_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is ViewModels.MainViewModel { LoginCode: { } code })

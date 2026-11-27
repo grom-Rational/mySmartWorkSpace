@@ -1,0 +1,356 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Grom.Core.Ports;
+
+namespace Grom.Core.Skills;
+
+/// <summary>
+/// A skill defined as a folder: <c>SKILL.md</c> (YAML-like front matter + Markdown instructions) and
+/// optional <c>scripts/*.js</c>. A script is the body of <c>async (args) =&gt; { ... }</c> and runs in the
+/// page currently shown in the shared browser.
+/// </summary>
+public sealed record ScriptSkillDefinition(
+    string Name,
+    string Description,
+    string? UrlPattern,
+    string Instructions,
+    string Directory,
+    IReadOnlyList<string> Scripts)
+{
+    /// <summary>True if the skill has no URL restriction or the URL contains the pattern (case-insensitive, '*' wildcards).</summary>
+    public bool Matches(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(UrlPattern))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(url))
+        {
+            return false;
+        }
+
+        var regex = Regex.Escape(UrlPattern.Trim()).Replace("\\*", ".*", StringComparison.Ordinal);
+        return Regex.IsMatch(url, regex, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+    }
+}
+
+/// <summary>Loads skill folders from several roots; later roots override earlier ones by name (global, then project).</summary>
+public static partial class ScriptSkillLoader
+{
+    public const string SkillFileName = "SKILL.md";
+
+    public static IReadOnlyList<ScriptSkillDefinition> Load(IEnumerable<string?> roots)
+    {
+        var byName = new Dictionary<string, ScriptSkillDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in roots)
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            {
+                continue;
+            }
+
+            foreach (var dir in Directory.EnumerateDirectories(root).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                var file = Path.Combine(dir, SkillFileName);
+                if (!File.Exists(file))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var skill = Parse(File.ReadAllText(file), dir);
+                    byName[skill.Name] = skill;
+                }
+                catch (FormatException)
+                {
+                    // An invalid skill folder must not break the conversation; it is simply not offered.
+                }
+            }
+        }
+
+        return byName.Values.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public static ScriptSkillDefinition Parse(string markdown, string directory)
+    {
+        var text = markdown.TrimStart('\uFEFF').Replace("\r\n", "\n", StringComparison.Ordinal);
+        var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var body = text;
+        if (text.StartsWith("---\n", StringComparison.Ordinal))
+        {
+            var end = text.IndexOf("\n---", 4, StringComparison.Ordinal);
+            if (end < 0)
+            {
+                throw new FormatException("Front matter is not closed with '---'.");
+            }
+
+            foreach (var line in text[4..end].Split('\n'))
+            {
+                var colon = line.IndexOf(':', StringComparison.Ordinal);
+                if (colon > 0)
+                {
+                    meta[line[..colon].Trim()] = line[(colon + 1)..].Trim().Trim('"', '\'');
+                }
+            }
+
+            var after = text.IndexOf('\n', end + 4);
+            body = after < 0 ? string.Empty : text[(after + 1)..];
+        }
+
+        var name = meta.GetValueOrDefault("name") is { Length: > 0 } n ? n : Path.GetFileName(directory);
+        if (!ValidName().IsMatch(name))
+        {
+            throw new FormatException($"Invalid skill name '{name}' (use letters, digits, '-' and '_').");
+        }
+
+        var description = meta.GetValueOrDefault("description");
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            throw new FormatException($"Skill '{name}' needs a description.");
+        }
+
+        var scriptsDir = Path.Combine(directory, "scripts");
+        var scripts = Directory.Exists(scriptsDir)
+            ? Directory.EnumerateFiles(scriptsDir, "*.js").Select(Path.GetFileNameWithoutExtension).OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+        return new ScriptSkillDefinition(name, description, meta.GetValueOrDefault("url"), body.Trim(), directory, scripts);
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
+    private static partial Regex ValidName();
+}
+
+/// <summary>
+/// Exposes all script skills through two generic tools. Only names/descriptions go into the system prompt;
+/// the full SKILL.md is read on demand (progressive disclosure), so many skills stay cheap.
+/// Only scripts that exist inside a skill folder can be executed – the model cannot run arbitrary JavaScript.
+/// </summary>
+public sealed partial class ScriptSkillHost : ISkill
+{
+    private const int MaxResultChars = 20000;
+    private readonly IBrowserPort _browser;
+    private readonly IReadOnlyList<string?> _roots;
+    private readonly string? _learnRoot;
+    private readonly TimeProvider _time;
+    private IReadOnlyList<ScriptSkillDefinition> _skills;
+
+    /// <param name="learnRoot">Folder where site skills are written by <c>site_skill_update</c>; null disables learning.</param>
+    public ScriptSkillHost(IBrowserPort browser, IEnumerable<string?> roots, string? learnRoot = null, TimeProvider? time = null)
+    {
+        _browser = browser ?? throw new ArgumentNullException(nameof(browser));
+        _learnRoot = learnRoot;
+        _time = time ?? TimeProvider.System;
+        _roots = learnRoot is null || roots.Contains(learnRoot, StringComparer.OrdinalIgnoreCase)
+            ? roots.ToList()
+            : [learnRoot, .. roots]; // learned skills load first, so hand-written project skills still win
+        _skills = ScriptSkillLoader.Load(_roots);
+        List<AgentTool> tools =
+        [
+            new("skill_read",
+                "Read the full instructions of a script skill and the list of its scripts. Do this before using a skill.",
+                ([Description("Skill name from the skill catalog")] string skill, CancellationToken ct) => Task.FromResult(Read(skill))),
+            new("skill_run_script",
+                "Run a script of a script skill in the page currently shown in the shared browser and return its JSON result.",
+                ([Description("Skill name")] string skill,
+                 [Description("Script name without .js, as listed by skill_read")] string script,
+                 [Description("Arguments as a JSON object, e.g. {\"project\":\"Alpha\"}; empty for none")] string argsJson,
+                 CancellationToken ct) => RunAsync(skill, script, argsJson, ct)),
+        ];
+        if (learnRoot is not null)
+        {
+            tools.Add(new("site_skill_update",
+                "Create or extend the site skill (how to operate a website, keyed by its host). Only when the user asks or Grom requests a skill review.",
+                ([Description("Any URL of the website, e.g. the current page")] string url,
+                 [Description("One line: what the skill helps with on this site; empty keeps the old description")] string description,
+                 [Description("COMPLETE merged Markdown how-to for the site (replaces the previous text)")] string instructions,
+                 [Description("JSON object {\"script-name\": \"JS body of async (args) => {...}\"} to add/replace scripts; \"\" deletes one; empty for none")] string scriptsJson,
+                 CancellationToken ct) => Task.FromResult(UpdateSite(url, description, instructions, scriptsJson))));
+            tools.Add(new("site_inspect_html",
+                "Read-only: return the cleaned HTML of the current page (or of the first element matching a CSS selector) to find stable selectors for a site skill script, e.g. for custom <div> widgets missing from browser_snapshot.",
+                ([Description("CSS selector; empty for the whole body")] string selector, CancellationToken ct) => InspectAsync(selector, ct)));
+        }
+
+        Tools = tools;
+    }
+
+    public IReadOnlyList<ScriptSkillDefinition> Skills => _skills;
+
+    public string Name => "scripts";
+
+    public string Description =>
+        "Page-specific know-how with ready-made browser scripts (e.g. operating custom <div> widgets of web tools).";
+
+    public string? Instructions
+    {
+        get
+        {
+            var sb = new StringBuilder();
+            if (_learnRoot is not null)
+            {
+                sb.Append("""
+                    - Site skills (site-<host>, e.g. site-google-com) describe how to operate one website. Before working on a website, check the catalog; if its site skill exists, call skill_read and follow it.
+                    - Call site_skill_update only when the user asks you to remember how a site works or when Grom sends an automatic skill review.
+
+                    """);
+            }
+
+            if (_skills.Count == 0)
+            {
+                return sb.Append("No script skills are installed yet.").ToString();
+            }
+
+            sb.Append("""
+                - Before operating a page yourself, check the catalog below. If a skill fits the task or the current URL, call skill_read, then follow its instructions.
+                - Prefer the skill's scripts over clicking/typing manually; take a browser_snapshot afterwards if you need to verify the result.
+                Skill catalog:
+
+                """);
+            foreach (var s in _skills)
+            {
+                sb.Append("- ").Append(s.Name).Append(": ").Append(s.Description);
+                if (!string.IsNullOrWhiteSpace(s.UrlPattern))
+                {
+                    sb.Append(" (pages: ").Append(s.UrlPattern).Append(')');
+                }
+
+                sb.Append('\n');
+            }
+
+            return sb.ToString();
+        }
+    }
+
+    public IReadOnlyList<AgentTool> Tools { get; }
+
+    public string Read(string skill)
+    {
+        var s = Find(skill);
+        if (s is null)
+        {
+            return UnknownSkill(skill);
+        }
+
+        var sb = new StringBuilder($"# Skill: {s.Name}\n{s.Description}\n");
+        if (!string.IsNullOrWhiteSpace(s.UrlPattern))
+        {
+            sb.Append("Pages: ").Append(s.UrlPattern).Append('\n');
+        }
+
+        sb.Append("Scripts: ").Append(s.Scripts.Count == 0 ? "(none)" : string.Join(", ", s.Scripts)).Append("\n\n").Append(s.Instructions);
+        return sb.ToString();
+    }
+
+    public async Task<string> RunAsync(string skill, string script, string? argsJson, CancellationToken ct = default)
+    {
+        var s = Find(skill);
+        if (s is null)
+        {
+            return UnknownSkill(skill);
+        }
+
+        var name = s.Scripts.FirstOrDefault(x => string.Equals(x, script?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (name is null)
+        {
+            return $"Error: skill '{s.Name}' has no script '{script}'. Scripts: {(s.Scripts.Count == 0 ? "(none)" : string.Join(", ", s.Scripts))}.";
+        }
+
+        var args = string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson.Trim();
+        try
+        {
+            using var _ = JsonDocument.Parse(args);
+        }
+        catch (JsonException ex)
+        {
+            return $"Error: argsJson is not valid JSON ({ex.Message}).";
+        }
+
+        try
+        {
+            var page = await _browser.SnapshotAsync(ct).ConfigureAwait(false);
+            if (!s.Matches(page.Url))
+            {
+                return $"Error: skill '{s.Name}' is for pages matching '{s.UrlPattern}', but the browser shows {page.Url}. Navigate there first.";
+            }
+
+            var body = await File.ReadAllTextAsync(Path.Combine(s.Directory, "scripts", name + ".js"), ct).ConfigureAwait(false);
+            var result = await _browser.RunScriptAsync(NormalizeBody(body), args, ct).ConfigureAwait(false);
+            return result.Length > MaxResultChars ? result[..MaxResultChars] + "\n[... truncated]" : result;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return "Error: " + ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Scripts are function bodies, but models often write a whole function (<c>async (args) =&gt; {...}</c>);
+    /// such an expression would evaluate to nothing, so it is called instead.
+    /// </summary>
+    public static string NormalizeBody(string script)
+    {
+        var s = script.Trim().TrimEnd(';');
+        return FunctionExpression().IsMatch(s) ? $"return await ({s})(args);" : script;
+    }
+
+    [GeneratedRegex(@"^(async\s+)?(function\b|\(\s*[A-Za-z_$][\w$]*\s*\)\s*=>|[A-Za-z_$][\w$]*\s*=>|\(\s*\)\s*=>)")]
+    private static partial Regex FunctionExpression();
+
+    internal const string InspectScript = """
+        const root = args.selector ? document.querySelector(args.selector) : document.body;
+        if (!root) return { error: 'No element matches ' + args.selector };
+        const c = root.cloneNode(true);
+        c.querySelectorAll('script,style,svg,noscript,link,meta').forEach(e => e.remove());
+        return { url: location.href, html: c.outerHTML.replace(/\s{2,}/g, ' ') };
+        """;
+
+    public async Task<string> InspectAsync(string? selector, CancellationToken ct)
+    {
+        try
+        {
+            var args = JsonSerializer.Serialize(new { selector = string.IsNullOrWhiteSpace(selector) ? null : selector.Trim() });
+            var result = await _browser.RunScriptAsync(InspectScript, args, ct).ConfigureAwait(false);
+            return result.Length > MaxResultChars ? result[..MaxResultChars] + "\n[... truncated – use a narrower selector]" : result;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return "Error: " + ex.Message;
+        }
+    }
+
+    public string UpdateSite(string url, string? description, string instructions, string? scriptsJson)
+    {
+        if (_learnRoot is null)
+        {
+            return "Error: learning site skills is disabled.";
+        }
+
+        try
+        {
+            var result = SiteSkills.Save(_learnRoot, url, description, instructions, scriptsJson, _time.GetLocalNow());
+            _skills = ScriptSkillLoader.Load(_roots);
+            return result;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or FormatException or UnauthorizedAccessException)
+        {
+            return "Error: " + ex.Message;
+        }
+    }
+
+    private ScriptSkillDefinition? Find(string? name) =>
+        _skills.FirstOrDefault(s => string.Equals(s.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private string UnknownSkill(string? name) =>
+        $"Error: unknown skill '{name}'. Installed: {(_skills.Count == 0 ? "(none)" : string.Join(", ", _skills.Select(s => s.Name)))}.";
+}

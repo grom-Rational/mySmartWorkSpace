@@ -1,0 +1,96 @@
+namespace Grom.Core.Persistence;
+
+/// <summary>
+/// Single source of truth for the on-disk layout:
+/// <code>
+/// {root}/projects/{projectId}/project.json
+///                             instructions.md
+///                             memory/MEMORY.md, memory/{slug}.md
+///                             chats/{threadId}/thread.json, messages.jsonl
+///                             browser-profile/
+/// {root}/copilot/   (Copilot SDK session state)
+/// </code>
+/// </summary>
+public sealed class DataLayout
+{
+    public DataLayout(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        Root = Path.GetFullPath(root);
+    }
+
+    public string Root { get; }
+
+    public string ProjectsDirectory => Path.Combine(Root, "projects");
+
+    public string CopilotDirectory => Path.Combine(Root, "copilot");
+
+    /// <summary>Global script skills: {root}/skills/{name}/SKILL.md.</summary>
+    public string SkillsDirectory => Path.Combine(Root, "skills");
+
+    /// <summary>Project script skills (override global ones with the same name).</summary>
+    public string ProjectSkills(string projectId) => Path.Combine(Project(projectId), "skills");
+
+    public string Project(string projectId) => Path.Combine(ProjectsDirectory, Validate(projectId));
+
+    public string ProjectFile(string projectId) => Path.Combine(Project(projectId), "project.json");
+
+    public string Instructions(string projectId) => Path.Combine(Project(projectId), "instructions.md");
+
+    public string Memory(string projectId) => Path.Combine(Project(projectId), "memory");
+
+    public string Chats(string projectId) => Path.Combine(Project(projectId), "chats");
+
+    public string Chat(string projectId, string threadId) => Path.Combine(Chats(projectId), Validate(threadId));
+
+    public string BrowserProfile(string projectId) => Path.Combine(Project(projectId), "browser-profile");
+
+    public const string AppFolderName = "mySmartWorkSpace";
+    private const string LegacyFolderName = "Grom";
+
+    /// <summary>Default root: %MYSMARTWORKSPACE_DATA_DIR% or %LOCALAPPDATA%\mySmartWorkSpace (data of the former name is moved over once).</summary>
+    public static DataLayout Default()
+    {
+        var overridden = Environment.GetEnvironmentVariable("MYSMARTWORKSPACE_DATA_DIR");
+        if (!string.IsNullOrWhiteSpace(overridden))
+        {
+            return new DataLayout(overridden);
+        }
+
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return new DataLayout(MigrateLegacy(Path.Combine(local, AppFolderName), Path.Combine(local, LegacyFolderName)));
+    }
+
+    /// <summary>
+    /// Moves the data folder of the former app name to <paramref name="root"/> if only the old one exists.
+    /// If the move fails (e.g. files locked), the old folder keeps being used, so no data is ever lost.
+    /// </summary>
+    public static string MigrateLegacy(string root, string legacyRoot)
+    {
+        if (Directory.Exists(root) || !Directory.Exists(legacyRoot))
+        {
+            return root;
+        }
+
+        try
+        {
+            Directory.Move(legacyRoot, root);
+            return root;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return legacyRoot;
+        }
+    }
+
+    private static string Validate(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        if (id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || id is "." or ".." || id.Contains(".."))
+        {
+            throw new ArgumentException($"Invalid identifier '{id}'.", nameof(id));
+        }
+
+        return id;
+    }
+}

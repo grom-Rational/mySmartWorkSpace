@@ -5,8 +5,8 @@
   .\build\package.ps1 -Version 0.1.42
 #>
 param(
-    [string]$Version = '0.1.0-local',
-    [string]$OutDir = (Join-Path $PSScriptRoot '..\artifacts')
+  [string]$Version = '0.1.0-local',
+  [string]$OutDir = (Join-Path $PSScriptRoot '..\artifacts')
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
@@ -17,7 +17,7 @@ $zip = Join-Path $OutDir "mySmartWorkSpace-$Version-win-x64.zip"
 Remove-Item $publish, $zip -Recurse -Force -ErrorAction SilentlyContinue
 $numeric = ($Version -split '[-+]')[0]
 dotnet publish (Join-Path $root 'src\MySmartWorkSpace.App\MySmartWorkSpace.App.csproj') -c Release -o $publish `
-    -p:Version=$Version -p:AssemblyVersion=$numeric -p:FileVersion=$numeric --nologo
+  -p:Version=$Version -p:AssemblyVersion=$numeric -p:FileVersion=$numeric --nologo
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 if (-not (Test-Path (Join-Path $publish 'mySmartWorkSpace.exe'))) { throw 'mySmartWorkSpace.exe missing in publish output' }

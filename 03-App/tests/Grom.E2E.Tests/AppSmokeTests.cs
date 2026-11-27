@@ -1,0 +1,61 @@
+using System.Diagnostics;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace Grom.E2E.Tests;
+
+/// <summary>Starts the real Grom.exe (UI + WebView2 + file persistence) against an isolated data folder.</summary>
+public sealed class AppSmokeTests : IDisposable
+{
+    private readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task App_StartsWithDefaultProjectAndBrowser()
+    {
+        var exe = FindAppExe();
+        var resultFile = Path.Combine(_dir.Path, "smoke.txt");
+        var data = Path.Combine(_dir.Path, "data");
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+        start.ArgumentList.Add("--smoke-test");
+        start.ArgumentList.Add(resultFile);
+        start.Environment["GROM_DATA_DIR"] = data;
+
+        using var process = Process.Start(start)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail("Grom.exe did not finish the smoke test within 90s.");
+        }
+
+        Assert.True(File.Exists(resultFile), "Smoke result file missing.");
+        Assert.Equal("OK", await File.ReadAllTextAsync(resultFile));
+        Assert.Equal(0, process.ExitCode);
+        Assert.True(File.Exists(Path.Combine(data, "projects", "allgemein", "project.json")));
+        Assert.True(Directory.Exists(Path.Combine(data, "projects", "allgemein", "browser-profile", "EBWebView")));
+    }
+
+    internal static string FindAppExe()
+    {
+        var local = Path.Combine(AppContext.BaseDirectory, "Grom.exe");
+        if (File.Exists(local))
+        {
+            return local;
+        }
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Grom.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        var candidate = dir is null ? null : Directory.GetFiles(Path.Combine(dir.FullName, "src", "Grom.App", "bin"), "Grom.exe", SearchOption.AllDirectories).FirstOrDefault();
+        return candidate ?? throw new FileNotFoundException("Grom.exe not found. Build the solution first.");
+    }
+}

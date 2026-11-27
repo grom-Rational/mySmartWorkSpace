@@ -30,6 +30,14 @@ public partial class App : Application
 
         try
         {
+            if (e.Args.Contains("--sparky-gallery"))
+            {
+                MainWindow = new Sparky.SparkyGalleryWindow();
+                MainWindow.Show();
+                return;
+            }
+
+            var splash = smokeResultFile is null ? new Sparky.SplashWindow(Sparky.SparkyStyle.Current, "Version " + AppInfo.Version).RunAsync() : Task.CompletedTask;
             var layout = DataLayout.Default();
             // Deleted knowledge stays recoverable in memory\.trash for 30 days.
             new FileKnowledgeBase(layout.Memory("allgemein")).PurgeTrash(TimeSpan.FromDays(30), DateTime.UtcNow);
@@ -57,6 +65,8 @@ public partial class App : Application
             window.Show();
             await _viewModel.InitializeAsync();
             _ = _viewModel.CheckConnectionAsync();
+            await splash;
+            window.Activate();
 
             if (smokeResultFile is not null)
             {

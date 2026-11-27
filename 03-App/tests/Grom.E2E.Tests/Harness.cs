@@ -1,0 +1,128 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Grom.App.Browser;
+
+namespace Grom.E2E.Tests;
+
+/// <summary>A dedicated STA thread with a WPF dispatcher, required to host WebView2 outside the app.</summary>
+public sealed class UiThread : IDisposable
+{
+    private readonly Thread _thread;
+
+    public UiThread()
+    {
+        using var ready = new ManualResetEventSlim();
+        Dispatcher? dispatcher = null;
+        _thread = new Thread(() =>
+        {
+            dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            ready.Set();
+            Dispatcher.Run();
+        })
+        { IsBackground = true, Name = "E2E UI" };
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+        ready.Wait();
+        Dispatcher = dispatcher!;
+    }
+
+    public Dispatcher Dispatcher { get; }
+
+    public Task<T> InvokeAsync<T>(Func<Task<T>> action) => Dispatcher.InvokeAsync(action).Task.Unwrap();
+
+    public Task<T> InvokeAsync<T>(Func<T> action) => Dispatcher.InvokeAsync(action).Task;
+
+    public void Dispose()
+    {
+        Dispatcher.InvokeShutdown();
+        _thread.Join(TimeSpan.FromSeconds(10));
+    }
+}
+
+/// <summary>Hosts a real <see cref="WebView2Browser"/> in a window for end-to-end tests.</summary>
+public sealed class BrowserHarness : IAsyncDisposable
+{
+    private readonly UiThread _ui = new();
+    private Window? _window;
+
+    private BrowserHarness(string profileDirectory) => ProfileDirectory = profileDirectory;
+
+    public WebView2Browser Browser { get; private set; } = null!;
+
+    public string ProfileDirectory { get; }
+
+    public static string TestPage(string name) =>
+        new Uri(Path.Combine(AppContext.BaseDirectory, "TestPages", name)).AbsoluteUri;
+
+    public static async Task<BrowserHarness> StartAsync(string profileDirectory)
+    {
+        var harness = new BrowserHarness(profileDirectory);
+        await harness._ui.InvokeAsync(async () =>
+        {
+            var host = new Border();
+            harness._window = new Window
+            {
+                Title = "Grom E2E",
+                Width = 1024,
+                Height = 768,
+                Left = 0,
+                Top = 0,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                Content = host,
+            };
+            harness._window.Show();
+            harness.Browser = new WebView2Browser(host);
+            await harness.Browser.SwitchProfileAsync(profileDirectory);
+            return true;
+        });
+        return harness;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _ui.InvokeAsync(() =>
+        {
+            Browser?.Dispose();
+            _window?.Close();
+            return true;
+        });
+        _ui.Dispose();
+    }
+}
+
+public sealed class TempDir : IDisposable
+{
+    public TempDir()
+    {
+        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "grom-e2e", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path);
+    }
+
+    public string Path { get; }
+
+    public void Dispose()
+    {
+        // WebView2 may still hold profile files for a moment after closing.
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                Directory.Delete(Path, recursive: true);
+                return;
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(500);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
+        }
+    }
+}

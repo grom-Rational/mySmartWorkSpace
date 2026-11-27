@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:MySmartWorkSpace.App.ViewModels"
         xmlns:md="clr-namespace:MySmartWorkSpace.App.Markdown"
+        xmlns:sparky="clr-namespace:MySmartWorkSpace.App.Sparky"
         xmlns:domain="clr-namespace:MySmartWorkSpace.Core.Domain;assembly=MySmartWorkSpace.Core"
         Title="mySmartWorkSpace" Height="920" Width="1640" MinWidth="1100" MinHeight="640" WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}"
@@ -51,11 +52,8 @@
             <Grid x:Name="Root" Margin="0,0,0,18">
                 <!-- Assistant (default) -->
                 <DockPanel x:Name="AssistantLayout">
-                    <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Background="{StaticResource AccentBrush}"
-                            VerticalAlignment="Top" Margin="0,2,14,0">
-                        <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <sparky:SparkyFace DockPanel.Dock="Left" Width="30" Height="30" IsAnimated="False" VerticalAlignment="Top" Margin="0,0,12,0"
+                                       Variant="{x:Static sparky:SparkyStyle.Current}" />
                     <md:MarkdownView Markdown="{Binding Text, Mode=OneWay}" Margin="0,3,0,0" />
                 </DockPanel>
 
@@ -354,10 +352,8 @@
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
-                <Border Width="56" Height="56" CornerRadius="16" Background="{StaticResource AccentSoftBrush}" HorizontalAlignment="Center">
-                    <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" Foreground="{StaticResource AccentBrush}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+                <sparky:SparkyFace x:Name="StartSparky" Width="96" Height="96" HorizontalAlignment="Center" Cursor="Hand"
+                                   Variant="{x:Static sparky:SparkyStyle.Current}" MouseLeftButtonUp="StartSparky_Click" ToolTip="Hallo!" />
                 <TextBlock x:Name="GreetingText" Text="{Binding Greeting, Mode=OneTime}" FontFamily="Georgia" FontSize="30" HorizontalAlignment="Center" Margin="0,18,0,8" />
                 <TextBlock Text="{Binding Saying, Mode=OneTime}" TextWrapping="Wrap" TextAlignment="Center" FontStyle="Italic"
                            Foreground="{StaticResource MutedBrush}" FontSize="14" LineHeight="21" />

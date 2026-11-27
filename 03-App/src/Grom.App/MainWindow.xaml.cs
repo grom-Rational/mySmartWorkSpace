@@ -1,0 +1,134 @@
+using System.Collections.Specialized;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using Grom.App.Browser;
+using Grom.App.ViewModels;
+
+namespace Grom.App;
+
+public partial class MainWindow : Window
+{
+    private WebView2Browser? _browser;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => ((Storyboard)FindResource("Pulse")).Begin(this, true);
+    }
+
+    public Decorator BrowserHost => BrowserHostBorder;
+
+    public void Attach(MainViewModel viewModel, WebView2Browser browser)
+    {
+        DataContext = viewModel;
+        _browser = browser;
+
+        // Links in answers open in the shared browser, so Grom and the user look at the same page.
+        Markdown.MarkdownRenderer.LinkHandler = uri =>
+        {
+            if (uri.Scheme is "http" or "https")
+            {
+                browser.NavigateFromAddressBar(uri.ToString());
+            }
+        };
+        browser.UrlChanged += (_, url) => AddressBar.Text = url;
+        viewModel.Messages.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Add)
+            {
+                ChatScroll.ScrollToEnd();
+                if (e.NewItems?[0] is MessageViewModel m)
+                {
+                    m.PropertyChanged += (_, _) => ChatScroll.ScrollToEnd();
+                }
+            }
+        };
+    }
+
+    private void InputBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && DataContext is MainViewModel vm)
+        {
+            e.Handled = true;
+            if (vm.SendCommand.CanExecute(null))
+            {
+                vm.SendCommand.Execute(null);
+            }
+        }
+    }
+
+    private void ThreadList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(ThreadList, d) is ListBoxItem
+            && DataContext is MainViewModel vm && vm.BeginRenameCommand.CanExecute(null))
+        {
+            vm.BeginRenameCommand.Execute(null);
+        }
+    }
+
+    private void HeaderTitle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && vm.BeginRenameCommand.CanExecute(null))
+        {
+            vm.BeginRenameCommand.Execute(null);
+        }
+    }
+
+    private void RenameBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                RenameBox.Focus();
+                RenameBox.SelectAll();
+            }, System.Windows.Threading.DispatcherPriority.Input);
+        }
+    }
+
+    // Clicking elsewhere saves, like in Explorer.
+    private void RenameBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (DataContext is MainViewModel { IsRenaming: true } vm)
+        {
+            vm.CommitRenameCommand.Execute(null);
+        }
+    }
+
+    private void NewProjectBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainViewModel vm && vm.CreateProjectCommand.CanExecute(null))
+        {
+            vm.CreateProjectCommand.Execute(null);
+        }
+    }
+
+    private void AddressBar_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(AddressBar.SelectAll);
+
+    private void AddressBar_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            Go_Click(sender, e);
+        }
+    }
+
+    private void Go_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _browser?.NavigateFromAddressBar(AddressBar.Text);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Adresse ungültig", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => _browser?.GoBack();
+
+    private void Reload_Click(object sender, RoutedEventArgs e) => _browser?.Reload();
+}
