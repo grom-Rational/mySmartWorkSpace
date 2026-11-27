@@ -9,7 +9,7 @@ using MySmartWorkSpace.Core.Skills;
 
 namespace MySmartWorkSpace.App.ViewModels;
 
-public sealed class MainViewModel : ObservableObject, IAsyncDisposable
+public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionApproval
 {
     public const string DefaultProjectName = "Allgemein";
     public const string ArchiveProjectName = "Archiv";
@@ -628,6 +628,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             }
 
             await AddMessageAsync(project, thread, ChatRole.User, prompt);
+            _ui = SynchronizationContext.Current;
+            _turnTarget = (project, thread);
             var conversation = await EnsureConversationAsync(project, thread, resume, ct);
             var toolsUsed = new List<string>();
             var succeeded = true;
@@ -697,6 +699,99 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync() => await CloseConversationAsync();
 
+    private SynchronizationContext? _ui;
+    private (Project Project, ChatThread Thread)? _turnTarget;
+
+    /// <summary>
+    /// Called by the agent's tools (any thread) before a critical action: shows a card with Erlauben/Ablehnen,
+    /// highlights the element and waits without time limit. Stop cancels the turn and with it the wait.
+    /// </summary>
+    public async Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var site = Uri.TryCreate(request.PageUrl, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? $" – auf {uri.Host}" : string.Empty;
+        var text = $"🔒 Sparky möchte {request.Action}{site}";
+        MessageViewModel? card = null;
+        await OnUiAsync(async () =>
+        {
+            card = MessageViewModel.ForApproval(text, _clock.GetUtcNow(), decision);
+            Messages.Add(card);
+            Status = "Wartet auf deine Freigabe …";
+            await HighlightAsync(request.ElementRef);
+        });
+
+        // The tool's token may not follow Stop, so the turn's token cancels the wait as well.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _turnCts?.Token ?? CancellationToken.None);
+        var ctToken = linked.Token;
+        string outcome;
+        try
+        {
+            using (ctToken.Register(() => decision.TrySetCanceled(ctToken)))
+            {
+                outcome = await decision.Task ? "Erlaubt" : "Abgelehnt";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            await FinishApprovalAsync(card!, "Abgebrochen");
+            throw;
+        }
+
+        await FinishApprovalAsync(card!, outcome);
+        return outcome == "Erlaubt";
+    }
+
+    private async Task FinishApprovalAsync(MessageViewModel card, string outcome)
+    {
+        await OnUiAsync(async () =>
+        {
+            card.Outcome = outcome;
+            Status = "Sparky arbeitet …";
+            await HighlightAsync(null);
+        });
+        if (_turnTarget is { } target)
+        {
+            await _chats.AppendMessageAsync(target.Project.Id, target.Thread.Id, new ChatMessage(ChatRole.Approval, card.Text + "\n" + outcome, card.Timestamp), CancellationToken.None);
+        }
+    }
+
+    private async Task HighlightAsync(string? elementRef)
+    {
+        try
+        {
+            await _browser.HighlightAsync(elementRef);
+        }
+        catch (Exception)
+        {
+            // highlighting is a hint only
+        }
+    }
+
+    private Task OnUiAsync(Func<Task> action)
+    {
+        var ui = _ui;
+        if (ui is null || SynchronizationContext.Current == ui)
+        {
+            return action();
+        }
+
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ui.Post(async _ =>
+        {
+            try
+            {
+                await action();
+                done.SetResult();
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }, null);
+        return done.Task;
+    }
+
     /// <summary>
     /// Asks the agent to fold what it just learned into the site skills. Runs in the same conversation (it knows what happened),
     /// but its text answer is not shown; only actual skill updates appear as a chip. Failures never break the user's turn.
@@ -747,7 +842,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
             await _projects.GetInstructionsAsync(project.Id, ct),
             await knowledge.GetIndexMarkdownAsync(ct));
         _conversation = await _agent.OpenAsync(
-            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser), ct);
+            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this), ct);
         return _conversation;
     }
 

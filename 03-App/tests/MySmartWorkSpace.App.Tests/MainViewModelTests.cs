@@ -97,6 +97,70 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Approval_ShowsCard_WaitsForUser_AndPersistsOutcome()
+    {
+        bool? answer = null;
+        _agent.Scripts.Enqueue((req, _, ct) => Approve(req, ct, a => answer = a));
+        _vm.Input = "Rechnung freigeben";
+        var send = _vm.SendAsync();
+
+        var card = await WaitForAsync(() => _vm.Messages.FirstOrDefault(m => m.Role == ChatRole.Approval));
+        Assert.Equal("🔒 Sparky möchte auf „Freigeben“ klicken – auf erp.example.com", card.Text);
+        Assert.True(card.IsPending);
+        Assert.Equal("Wartet auf deine Freigabe …", _vm.Status);
+
+        card.DenyCommand!.Execute(null);
+        await send;
+        Assert.False(answer);
+        Assert.Equal("Abgelehnt", card.Outcome);
+        Assert.False(card.IsPending);
+
+        var stored = (await new FileChatRepository(_layout).GetMessagesAsync(_vm.SelectedProject!.Id, _vm.SelectedThread!.Id)).Single(m => m.Role == ChatRole.Approval);
+        Assert.Equal(card.Text + "\nAbgelehnt", stored.Text);
+        var reloaded = MessageViewModel.From(stored);
+        Assert.Equal(card.Text, reloaded.Text);
+        Assert.Equal("Abgelehnt", reloaded.Outcome);
+    }
+
+    [Fact]
+    public async Task Approval_StopCancelsWaiting()
+    {
+        _agent.Scripts.Enqueue((req, _, ct) => Approve(req, ct, _ => { }));
+        _vm.Input = "los";
+        var send = _vm.SendAsync();
+        var card = await WaitForAsync(() => _vm.Messages.FirstOrDefault(m => m.Role == ChatRole.Approval));
+
+        _vm.CancelCommand.Execute(null);
+        await send;
+        Assert.Equal("Abgebrochen", card.Outcome);
+        Assert.Equal("Abgebrochen", _vm.Status);
+    }
+
+    private static async IAsyncEnumerable<AgentEvent> Approve(AgentConversationRequest req, [EnumeratorCancellation] CancellationToken ct, Action<bool> result)
+    {
+        yield return new AgentToolStarted("browser_click", "{\"elementRef\":\"e2\"}");
+        var ok = await req.Approval!.ApproveAsync(new ActionApprovalRequest("auf „Freigeben“ klicken", "https://erp.example.com/x", "e2"), CancellationToken.None);
+        result(ok);
+        yield return new AgentTurnCompleted();
+    }
+
+    private static async Task<T> WaitForAsync<T>(Func<T?> probe)
+        where T : class
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (probe() is { } value)
+            {
+                return value;
+            }
+
+            await Task.Delay(10);
+        }
+
+        throw new TimeoutException();
+    }
+
+    [Fact]
     public void Initialize_CreatesFixedProjects_AndOpensGeneralBrowserProfile()
     {
         Assert.Equal(["Allgemein", "Archiv"], _vm.Projects.Select(p => p.Name));

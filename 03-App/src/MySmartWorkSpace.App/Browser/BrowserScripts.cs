@@ -50,6 +50,20 @@ internal static class BrowserScripts
 
     public const string ReadText = "(document.body ? document.body.innerText : '')";
 
+    /// <summary>Outlines the element with the given ref (and removes any previous outline); null only removes.</summary>
+    public static string Highlight(string? elementRef) => $$"""
+        ((ref) => {
+          document.querySelectorAll('[data-msws-highlight]').forEach(e => { e.style.outline = e.getAttribute('data-msws-highlight'); e.removeAttribute('data-msws-highlight'); });
+          if (!ref) return true;
+          const el = document.querySelector('[data-grom-ref="' + ref + '"]');
+          if (!el) return false;
+          el.setAttribute('data-msws-highlight', el.style.outline || '');
+          el.style.outline = '3px solid #E8A317';
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return true;
+        })({{JsonSerializer.Serialize(elementRef)}})
+        """;
+
     /// <summary>Scrolls the element into view and returns its viewport center, or an error string.</summary>
     public static string Locate(string elementRef) => $$"""
         ((ref) => {

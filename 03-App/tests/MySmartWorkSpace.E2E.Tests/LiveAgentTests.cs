@@ -161,11 +161,45 @@ public sealed class LiveAgentTests : IDisposable
         Assert.Contains("Hamburg", answer);
     }
 
+    [Fact]
+    public async Task Agent_AsksBeforeCriticalClick_AndStopsWhenDenied()
+    {
+        await using var harness = await BrowserHarness.StartAsync(Path.Combine(_dir.Path, "profile"));
+        await harness.Browser.NavigateAsync(BrowserHarness.TestPage("invoice.html"));
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var approval = new DenyingApproval();
+
+        var (answer, tools) = await AskAsync(agent, kb, harness.Browser, Guid.NewGuid().ToString(), resume: false,
+            "Gib die im Browser geöffnete Rechnung frei.", approval);
+
+        var asked = Assert.Single(approval.Asked);
+        Assert.Contains("Freigeben", asked.Action);
+        Assert.Contains("offen", await harness.Browser.ReadTextAsync()); // not released
+        Assert.DoesNotContain("skill_run_script", tools);
+        Assert.False(string.IsNullOrWhiteSpace(answer));
+    }
+
+    private sealed class DenyingApproval : IActionApproval
+    {
+        public List<ActionApprovalRequest> Asked { get; } = [];
+
+        public Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default)
+        {
+            lock (Asked)
+            {
+                Asked.Add(request);
+            }
+
+            return Task.FromResult(false);
+        }
+    }
+
     private static async Task<(string Answer, List<string> Tools)> AskAsync(
-        IAgentPort agent, IKnowledgeBase kb, IBrowserPort browser, string threadId, bool resume, string prompt)
+        IAgentPort agent, IKnowledgeBase kb, IBrowserPort browser, string threadId, bool resume, string prompt, IActionApproval? approval = null)
     {
         var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
-        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(threadId, resume, system, Path.GetTempPath(), kb, browser));
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(threadId, resume, system, Path.GetTempPath(), kb, browser, approval));
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var answer = new StringBuilder();
         var tools = new List<string>();

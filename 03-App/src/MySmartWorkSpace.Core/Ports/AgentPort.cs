@@ -20,7 +20,8 @@ public sealed record AgentConversationRequest(
     string SystemPrompt,
     string WorkingDirectory,
     IKnowledgeBase Knowledge,
-    IBrowserPort Browser);
+    IBrowserPort Browser,
+    IActionApproval? Approval = null);
 
 /// <summary>Port to the LLM agent runtime (implemented with the Copilot SDK).</summary>
 public interface IAgentPort

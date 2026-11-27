@@ -17,6 +17,9 @@ public interface IBrowserSurface : IBrowserPort
 
     /// <summary>Raised on the UI thread whenever the displayed URL changes.</summary>
     event EventHandler<string>? UrlChanged;
+
+    /// <summary>Outlines an element (scrolled into view) while the user decides; null removes the outline.</summary>
+    Task HighlightAsync(string? elementRef) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -144,6 +147,12 @@ public sealed class WebView2Browser : IBrowserSurface, IDisposable
 
     public Task<string> ReadTextAsync(CancellationToken ct = default) => OnUi(async () =>
         JsonSerializer.Deserialize<string>(await RequireCore().ExecuteScriptAsync(BrowserScripts.ReadText)) ?? string.Empty);
+
+    public Task HighlightAsync(string? elementRef) => OnUi(async () =>
+    {
+        await RequireCore().ExecuteScriptAsync(BrowserScripts.Highlight(elementRef));
+        return true;
+    });
 
     public long MaxDownloadBytes { get; init; } = 100L * 1024 * 1024;
 

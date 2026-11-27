@@ -41,7 +41,7 @@ public partial class App : Application
                 .Add(ctx => new MySmartWorkSpace.Core.Skills.ScriptSkillHost(ctx.Browser, [
                     layout.SkillsDirectory,
                     ctx.ProjectDirectory is null ? null : Path.Combine(ctx.ProjectDirectory, "skills"),
-                ], learnRoot: layout.SkillsDirectory));
+                ], learnRoot: layout.SkillsDirectory, approval: ctx.Approval));
             _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
             _viewModel = new MainViewModel(
                 new FileProjectRepository(layout),

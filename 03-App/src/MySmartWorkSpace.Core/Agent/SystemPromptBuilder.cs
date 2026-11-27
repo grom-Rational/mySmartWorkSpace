@@ -26,6 +26,10 @@ public static class SystemPromptBuilder
             - Refs are only valid for the latest snapshot; take a new snapshot after navigation or page changes.
             - If a login, MFA, captcha or a decision is needed, stop, tell the user what to do in the browser, and wait for their reply.
             - Never enter passwords yourself.
+            - Consequential actions (approve, release, reject, delete, send, submit, book, order, buy, pay, sign, confirm, publish …)
+              are shown to the user for approval first; the tool waits for the answer. If an action returns "DENIED", stop:
+              do not try another way, tell the user you stopped and ask how to proceed.
+              If you consider any other action consequential, ask the user in the chat before doing it.
 
             ## Knowledge base (persistent memory of this project)
             The index below lists what was learned in earlier chats.

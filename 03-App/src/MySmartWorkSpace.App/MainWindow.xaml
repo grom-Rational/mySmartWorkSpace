@@ -77,6 +77,19 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Approval card -->
+                <Border x:Name="ApprovalLayout" Visibility="Collapsed" Margin="42,0,0,0" HorizontalAlignment="Left" MaxWidth="620"
+                        Background="#FFF8E6" BorderBrush="#E8A317" BorderThickness="1" CornerRadius="10" Padding="14,10">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}">
+                            <Button Content="Erlauben" Command="{Binding AllowCommand}" Padding="16,6" Margin="0,0,8,0" />
+                            <Button Content="Ablehnen" Command="{Binding DenyCommand}" Padding="16,6" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Outcome}" Margin="0,6,0,0" Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+
                 <!-- Error -->
                 <Border x:Name="ErrorLayout" Visibility="Collapsed" Background="{StaticResource ErrorBackBrush}" CornerRadius="10" Padding="14,10">
                     <DockPanel>
@@ -99,6 +112,10 @@
                 <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Error}">
                     <Setter TargetName="AssistantLayout" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="ErrorLayout" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Approval}">
+                    <Setter TargetName="AssistantLayout" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="ApprovalLayout" Property="Visibility" Value="Visible" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

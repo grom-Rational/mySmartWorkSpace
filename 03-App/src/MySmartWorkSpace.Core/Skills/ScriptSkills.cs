@@ -17,8 +17,13 @@ public sealed record ScriptSkillDefinition(
     string? UrlPattern,
     string Instructions,
     string Directory,
-    IReadOnlyList<string> Scripts)
+    IReadOnlyList<string> Scripts,
+    IReadOnlyList<string>? Confirm = null)
 {
+    /// <summary>True if running the script needs the user's approval (critical word in its name or listed under <c>confirm:</c>).</summary>
+    public bool NeedsConfirmation(string script) =>
+        CriticalActions.IsCritical(script) || (Confirm?.Contains(script, StringComparer.OrdinalIgnoreCase) ?? false);
+
     /// <summary>True if the skill has no URL restriction or the URL contains the pattern (case-insensitive, '*' wildcards).</summary>
     public bool Matches(string? url)
     {
@@ -117,7 +122,10 @@ public static partial class ScriptSkillLoader
         var scripts = Directory.Exists(scriptsDir)
             ? Directory.EnumerateFiles(scriptsDir, "*.js").Select(Path.GetFileNameWithoutExtension).OfType<string>().Order(StringComparer.OrdinalIgnoreCase).ToList()
             : [];
-        return new ScriptSkillDefinition(name, description, meta.GetValueOrDefault("url"), body.Trim(), directory, scripts);
+        var confirm = (meta.GetValueOrDefault("confirm") ?? string.Empty).Trim('[', ']')
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => c.Trim('"', '\'')).Where(c => c.Length > 0).ToList();
+        return new ScriptSkillDefinition(name, description, meta.GetValueOrDefault("url"), body.Trim(), directory, scripts, confirm);
     }
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
@@ -136,12 +144,15 @@ public sealed partial class ScriptSkillHost : ISkill
     private readonly IReadOnlyList<string?> _roots;
     private readonly string? _learnRoot;
     private readonly TimeProvider _time;
+    private readonly IActionApproval? _approval;
     private IReadOnlyList<ScriptSkillDefinition> _skills;
 
     /// <param name="learnRoot">Folder where site skills are written by <c>site_skill_update</c>; null disables learning.</param>
-    public ScriptSkillHost(IBrowserPort browser, IEnumerable<string?> roots, string? learnRoot = null, TimeProvider? time = null)
+    /// <param name="approval">Asked before critical scripts run; null runs them without asking.</param>
+    public ScriptSkillHost(IBrowserPort browser, IEnumerable<string?> roots, string? learnRoot = null, TimeProvider? time = null, IActionApproval? approval = null)
     {
         _browser = browser ?? throw new ArgumentNullException(nameof(browser));
+        _approval = approval;
         _learnRoot = learnRoot;
         _time = time ?? TimeProvider.System;
         _roots = learnRoot is null || roots.Contains(learnRoot, StringComparer.OrdinalIgnoreCase)
@@ -277,6 +288,12 @@ public sealed partial class ScriptSkillHost : ISkill
             }
 
             var body = await File.ReadAllTextAsync(Path.Combine(s.Directory, "scripts", name + ".js"), ct).ConfigureAwait(false);
+            if (_approval is not null && s.NeedsConfirmation(name)
+                && !await _approval.ApproveAsync(new ActionApprovalRequest($"das Skript „{name}“ ({s.Name}) ausführen", page.Url), ct).ConfigureAwait(false))
+            {
+                return CriticalActions.DeniedMessage;
+            }
+
             var result = await _browser.RunScriptAsync(NormalizeBody(body), args, ct).ConfigureAwait(false);
             return result.Length > MaxResultChars ? result[..MaxResultChars] + "\n[... truncated]" : result;
         }

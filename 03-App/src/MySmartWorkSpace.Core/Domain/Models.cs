@@ -12,6 +12,9 @@ public enum ChatRole
     Assistant,
     Tool,
     Error,
+
+    /// <summary>Approval card for a critical browser action (text holds the outcome once decided).</summary>
+    Approval,
 }
 
 public sealed record ChatMessage(ChatRole Role, string Text, DateTimeOffset Timestamp);

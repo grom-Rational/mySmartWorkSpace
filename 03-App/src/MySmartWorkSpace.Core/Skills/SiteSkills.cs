@@ -197,7 +197,9 @@ public sealed class SkillReviewPolicy(int every = 5)
            navigation paths, where things are, reliable selectors/labels, required order of steps, pitfalls and what did not work.
         3. Add scripts for actions that will be repeated (body of async (args) => {...}, using stable selectors, returning a small JSON result).
            Especially for anything that could NOT be done with click/type (e.g. custom <div> dropdowns): use site_inspect_html to find selectors, write a script for it.
+           A script that triggers a consequential action (approve, release, reject, delete, send, submit, book, order, pay, sign, confirm, publish) MUST start its name with that verb, e.g. "approve-invoice" – then the user is asked before it runs.
         4. After saving, test each new script once with skill_run_script on the current page; if it fails, fix it with site_skill_update.
+           Do NOT test scripts that trigger consequential actions.
         Never store passwords, personal data or one-off values. If nothing new was learned, change nothing.
         Answer only with "OK" or one short sentence about what was updated.
         """;

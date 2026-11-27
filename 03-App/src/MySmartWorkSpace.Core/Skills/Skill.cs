@@ -26,7 +26,7 @@ public interface ISkill
 }
 
 /// <summary>Everything a skill may depend on for one conversation. <paramref name="ProjectDirectory"/> is null outside a project.</summary>
-public sealed record SkillContext(IKnowledgeBase Knowledge, IBrowserPort Browser, string? ProjectDirectory = null);
+public sealed record SkillContext(IKnowledgeBase Knowledge, IBrowserPort Browser, string? ProjectDirectory = null, IActionApproval? Approval = null);
 
 /// <summary>Creates the skills for a conversation. Skills are registered once at startup and instantiated per conversation.</summary>
 public sealed class SkillRegistry
