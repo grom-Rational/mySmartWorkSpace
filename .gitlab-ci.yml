@@ -9,6 +9,14 @@ stages:
   - test
   - package
 
+# Paused: no Windows runner available yet. Pipelines only start manually
+# (Build > Pipelines > "Run pipeline"); pushes and tags no longer trigger anything.
+# To re-enable automatic runs, remove this workflow block.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - when: never
+
 default:
   tags: [windows]
 
