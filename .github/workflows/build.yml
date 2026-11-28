@@ -1,0 +1,64 @@
+# mySmartWorkSpace CI: tests on every push/PR, then a self-contained win-x64 zip.
+# Tag "v*" (e.g. v1.0.0) additionally creates a GitHub Release with the zip attached.
+# Live tests (real Copilot login) are not run in CI.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: 03-App
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: '03-App/**/*.csproj'
+
+      - name: Test
+        run: dotnet test MySmartWorkSpace.slnx --filter "Category!=Live" --results-directory "${{ github.workspace }}/TestResults" --logger trx
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/
+          retention-days: 14
+
+      - name: Package
+        run: |
+          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { "0.1.${{ github.run_number }}" }
+          ./build/package.ps1 -Version $version -OutDir "${{ github.workspace }}/artifacts"
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mySmartWorkSpace-${{ env.VERSION }}-win-x64
+          path: artifacts/mySmartWorkSpace-${{ env.VERSION }}-win-x64.zip
+          retention-days: 30
+
+      - name: GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create '${{ github.ref_name }}' "${{ github.workspace }}/artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" --title "mySmartWorkSpace $env:VERSION" --generate-notes
