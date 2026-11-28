@@ -1,5 +1,8 @@
-# mySmartWorkSpace CI: tests on every push/PR, then a self-contained win-x64 zip.
-# Tag "v*" (e.g. v1.0.0) additionally creates a GitHub Release with the zip attached.
+﻿# mySmartWorkSpace CI
+# - Every push to main / PR: tests + zip "<major>.<minor>.<run>" (major.minor from the latest tag vX.Y.Z, default 0.1).
+# - Official release: Actions > build > "Run workflow" with e.g. version 1.0.0
+#   -> builds 1.0.0, creates tag v1.0.0 and a GitHub Release with the zip.
+#   (Pushing a tag v* manually does the same.)
 # Live tests (real Copilot login) are not run in CI.
 name: build
 
@@ -9,6 +12,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Offizielle Release-Version (z. B. 1.0.0). Leer = normaler Build.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -26,6 +34,25 @@ jobs:
         working-directory: 03-App
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags needed for the version
+
+      - name: Version
+        run: |
+          $release = '${{ inputs.release }}'.Trim().TrimStart('v')
+          if ('${{ github.ref_type }}' -eq 'tag') { $release = '${{ github.ref_name }}'.TrimStart('v') }
+          if ($release) {
+            if ($release -notmatch '^\d+\.\d+\.\d+$') { throw "UngÃ¼ltige Version '$release' (erwartet X.Y.Z)" }
+            if ('${{ github.ref_type }}' -ne 'tag' -and (git tag -l "v$release")) { throw "Tag v$release existiert bereits" }
+            $version = $release; $isRelease = 'true'
+          } else {
+            $last = git tag -l 'v*' --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
+            $mm = if ($last) { ($last.TrimStart('v') -split '\.')[0..1] -join '.' } else { '0.1' }
+            $version = "$mm.${{ github.run_number }}"; $isRelease = 'false'
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "IS_RELEASE=$isRelease" >> $env:GITHUB_ENV
+          Write-Host "Version: $version (Release: $isRelease)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -45,10 +72,7 @@ jobs:
           retention-days: 14
 
       - name: Package
-        run: |
-          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { "0.1.${{ github.run_number }}" }
-          ./build/package.ps1 -Version $version -OutDir "${{ github.workspace }}/artifacts"
-          "VERSION=$version" >> $env:GITHUB_ENV
+        run: ./build/package.ps1 -Version $env:VERSION -OutDir "${{ github.workspace }}/artifacts"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
@@ -58,7 +82,7 @@ jobs:
           retention-days: 30
 
       - name: GitHub Release
-        if: github.ref_type == 'tag'
+        if: env.IS_RELEASE == 'true' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create '${{ github.ref_name }}' "${{ github.workspace }}/artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" --title "mySmartWorkSpace $env:VERSION" --generate-notes
+        run: gh release create "v$env:VERSION" "${{ github.workspace }}/artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" --target '${{ github.sha }}' --title "mySmartWorkSpace $env:VERSION" --generate-notes
