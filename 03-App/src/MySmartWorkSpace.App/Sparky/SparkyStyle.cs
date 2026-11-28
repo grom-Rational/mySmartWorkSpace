@@ -42,6 +42,9 @@ public static class SparkyStyle
         }
     }
 
+    /// <summary>Writes a single large PNG (e.g. for slides or docs). Used via <c>--render-png &lt;file&gt; [size]</c>.</summary>
+    public static void WritePng(string path, SparkyVariant variant, int size) => File.WriteAllBytes(path, RenderPng(variant, size));
+
     private static byte[] RenderPng(SparkyVariant variant, int size)
     {
         var face = new SparkyFace { Variant = variant, IsAnimated = false, Width = size, Height = size };

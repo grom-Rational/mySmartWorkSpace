@@ -37,6 +37,15 @@ public partial class App : Application
                 return;
             }
 
+            var pngIndex = Array.IndexOf(e.Args, "--render-png");
+            if (pngIndex >= 0 && pngIndex + 1 < e.Args.Length)
+            {
+                var size = pngIndex + 2 < e.Args.Length && int.TryParse(e.Args[pngIndex + 2], out var s) ? s : 1024;
+                Sparky.SparkyStyle.WritePng(e.Args[pngIndex + 1], Sparky.SparkyStyle.Current, size);
+                Shutdown(0);
+                return;
+            }
+
             var iconIndex = Array.IndexOf(e.Args, "--render-icon");
             if (iconIndex >= 0 && iconIndex + 1 < e.Args.Length)
             {
