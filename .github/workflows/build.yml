@@ -1,8 +1,11 @@
-﻿# mySmartWorkSpace CI
-# - Every push to main / PR: tests + zip "<major>.<minor>.<run>" (major.minor from the latest tag vX.Y.Z, default 0.1).
-# - Official release: Actions > build > "Run workflow" with e.g. version 1.0.0
-#   -> builds 1.0.0, creates tag v1.0.0 and a GitHub Release with the zip.
-#   (Pushing a tag v* manually does the same.)
+﻿# mySmartWorkSpace CI – stages: build -> unit -> e2e -> deploy
+# - build:  compiles, determines the version and packages the zip (uploaded as run artifact).
+# - unit:   Core, Skills and App (ViewModel) tests.
+# - e2e:    browser/app end-to-end tests.
+# - deploy: checks that the download package is available; for official releases creates the GitHub Release.
+#           Later: e.g. update documentation.
+# Version: every build "<major>.<minor>.<run>" (major.minor from the latest tag vX.Y.Z, default 0.1).
+# Official release: Actions > build > "Run workflow" with e.g. 1.0.0 (or push tag v1.0.0).
 # Live tests (real Copilot login) are not run in CI.
 name: build
 
@@ -25,33 +28,38 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
 
+defaults:
+  run:
+    shell: pwsh
+    working-directory: 03-App
+
 jobs:
   build:
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: 03-App
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_release: ${{ steps.version.outputs.is_release }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # tags needed for the version
 
       - name: Version
+        id: version
         run: |
           $release = '${{ inputs.release }}'.Trim().TrimStart('v')
           if ('${{ github.ref_type }}' -eq 'tag') { $release = '${{ github.ref_name }}'.TrimStart('v') }
           if ($release) {
-            if ($release -notmatch '^\d+\.\d+\.\d+$') { throw "UngÃ¼ltige Version '$release' (erwartet X.Y.Z)" }
-            if ('${{ github.ref_type }}' -ne 'tag' -and (git tag -l "v$release")) { throw "Tag v$release existiert bereits" }
+            if ($release -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$release' (expected X.Y.Z)" }
+            if ('${{ github.ref_type }}' -ne 'tag' -and (git tag -l "v$release")) { throw "Tag v$release already exists" }
             $version = $release; $isRelease = 'true'
           } else {
             $last = git tag -l 'v*' --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
             $mm = if ($last) { ($last.TrimStart('v') -split '\.')[0..1] -join '.' } else { '0.1' }
             $version = "$mm.${{ github.run_number }}"; $isRelease = 'false'
           }
-          "VERSION=$version" >> $env:GITHUB_ENV
-          "IS_RELEASE=$isRelease" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "is_release=$isRelease" >> $env:GITHUB_OUTPUT
           Write-Host "Version: $version (Release: $isRelease)"
 
       - uses: actions/setup-dotnet@v4
@@ -60,29 +68,99 @@ jobs:
           cache: true
           cache-dependency-path: '03-App/**/*.csproj'
 
-      - name: Test
-        run: dotnet test MySmartWorkSpace.slnx --filter "Category!=Live" --results-directory "${{ github.workspace }}/TestResults" --logger trx
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results
-          path: TestResults/
-          retention-days: 14
+      - name: Build
+        run: dotnet build MySmartWorkSpace.slnx -c Release
 
       - name: Package
-        run: ./build/package.ps1 -Version $env:VERSION -OutDir "${{ github.workspace }}/artifacts"
+        run: ./build/package.ps1 -Version '${{ steps.version.outputs.version }}' -OutDir "${{ github.workspace }}/artifacts"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
-          name: mySmartWorkSpace-${{ env.VERSION }}-win-x64
-          path: artifacts/mySmartWorkSpace-${{ env.VERSION }}-win-x64.zip
+          name: mySmartWorkSpace-${{ steps.version.outputs.version }}-win-x64
+          path: artifacts/mySmartWorkSpace-${{ steps.version.outputs.version }}-win-x64.zip
           retention-days: 30
 
+  unit:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: '03-App/**/*.csproj'
+      - name: Unit tests
+        run: |
+          $failed = $false
+          foreach ($p in 'Core', 'Skills', 'App') {
+            dotnet test "tests/MySmartWorkSpace.$p.Tests" --filter "Category!=Live" --results-directory "${{ github.workspace }}/TestResults" --logger "trx;LogFilePrefix=$p"
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: TestResults/
+          retention-days: 14
+
+  e2e:
+    needs: unit
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: '03-App/**/*.csproj'
+      - name: E2E tests
+        run: dotnet test tests/MySmartWorkSpace.E2E.Tests --filter "Category!=Live" --results-directory "${{ github.workspace }}/TestResults" --logger trx
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: TestResults/
+          retention-days: 14
+
+  deploy:
+    needs: [build, e2e]
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: mySmartWorkSpace-${{ needs.build.outputs.version }}-win-x64
+          path: artifacts
+
+      - name: Check package
+        run: |
+          $zip = "artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip"
+          if (-not (Test-Path $zip)) { throw "Package missing: $zip" }
+          $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+          if ($mb -lt 50) { throw "Package suspiciously small: $mb MB" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          $hasExe = $z.Entries.FullName -match '(^|/)mySmartWorkSpace\.exe$'
+          $z.Dispose()
+          if (-not $hasExe) { throw 'mySmartWorkSpace.exe missing in package' }
+          Write-Host "Package ready: $zip ($mb MB)"
+          "### Download package ready`n`nmySmartWorkSpace $env:VERSION ($mb MB), artifact of this run." >> $env:GITHUB_STEP_SUMMARY
+
       - name: GitHub Release
-        if: env.IS_RELEASE == 'true' && github.event_name != 'pull_request'
+        if: needs.build.outputs.is_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$env:VERSION" "${{ github.workspace }}/artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" --target '${{ github.sha }}' --title "mySmartWorkSpace $env:VERSION" --generate-notes
+        run: gh release create "v$env:VERSION" "artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" --repo '${{ github.repository }}' --target '${{ github.sha }}' --title "mySmartWorkSpace $env:VERSION" --generate-notes
+
+      # Placeholder: later e.g. update documentation.
