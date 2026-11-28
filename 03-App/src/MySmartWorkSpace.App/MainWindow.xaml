@@ -155,7 +155,7 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" MinWidth="460" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="0.9*" MinWidth="420" />
+            <ColumnDefinition x:Name="BrowserColumn" Width="0.9*" MinWidth="420" />
         </Grid.ColumnDefinitions>
 
         <!-- ================= Sidebar ================= -->
@@ -480,14 +480,17 @@
             </StackPanel>
         </Grid>
 
-        <GridSplitter Grid.Column="3" Width="1" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
+        <GridSplitter x:Name="BrowserSplitter" Grid.Column="3" Width="1" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
 
-        <!-- ================= Browser ================= -->
-        <DockPanel Grid.Column="4" Background="{StaticResource SidebarBrush}">
+        <!-- ================= Browser (can be undocked into its own window) ================= -->
+        <Border x:Name="BrowserDock" Grid.Column="4">
+        <DockPanel x:Name="BrowserPane" Background="{StaticResource SidebarBrush}">
             <!-- Toolbar -->
             <DockPanel DockPanel.Dock="Top" Margin="12,12,12,10">
                 <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="Back_Click" ToolTip="Zurück" />
                 <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Reload_Click" ToolTip="Neu laden" Margin="2,0,8,0" />
+                <Button x:Name="DockButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8A7;" Click="DockToggle_Click"
+                        ToolTip="Browser abdocken (eigenes Fenster, z. B. für den zweiten Monitor)" Margin="6,0,0,0" />
                 <Border DockPanel.Dock="Right" Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Padding="10,4" Margin="8,0,0,0"
                         VerticalAlignment="Center" ToolTip="Du und Sparky bedient diesen Browser gemeinsam. Logins bleiben im Projekt gespeichert.">
                     <StackPanel Orientation="Horizontal">
@@ -509,6 +512,7 @@
                 <Border x:Name="BrowserHostBorder" />
             </Border>
         </DockPanel>
+        </Border>
     </Grid>
     </Grid>
 </Window>

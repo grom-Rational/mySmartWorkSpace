@@ -17,6 +17,23 @@ public sealed class BrowserE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UndockAndDock_KeepsPageStateAndStaysUsable()
+    {
+        var snapshot = await _harness.Browser.NavigateAsync(BrowserHarness.TestPage("form.html"));
+        var name = snapshot.Elements.First(e => e.Name == "Name").Ref;
+        await _harness.Browser.TypeAsync(name, "Sparky", submit: false);
+
+        await _harness.MoveHostToNewWindowAndBackAsync();
+
+        // Same page, typed value still there (no reload), and Sparky can keep working.
+        var after = await _harness.Browser.SnapshotAsync();
+        Assert.Contains(after.Elements, e => e is { Name: "Name", Value: "Sparky" });
+        var greet = after.Elements.First(e => e.Name == "Begrüßen").Ref;
+        Assert.StartsWith("Clicked", await _harness.Browser.ClickAsync(greet));
+        Assert.Contains("Hallo, Sparky!", await _harness.Browser.ReadTextAsync());
+    }
+
+    [Fact]
     public async Task Navigate_ReturnsSnapshotWithAddressableElements()
     {
         var snapshot = await _harness.Browser.NavigateAsync(BrowserHarness.TestPage("form.html"));

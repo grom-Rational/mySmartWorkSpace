@@ -72,6 +72,11 @@ public partial class App : Application
             MainWindow = window;
             window.Show();
             await _viewModel.InitializeAsync();
+            if (smokeResultFile is null)
+            {
+                window.BrowserPlacementFile = Path.Combine(layout.Root, "browser-window.json");
+                window.RestoreBrowserPlacement();
+            }
             _ = _viewModel.CheckConnectionAsync();
             await splash;
             window.Activate();

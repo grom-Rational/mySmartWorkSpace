@@ -82,6 +82,124 @@ public partial class MainWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
+    // ---- Browser docking (second monitor) ----
+    private Browser.BrowserWindow? _browserWindow;
+    private GridLength _browserWidth = new(0.9, GridUnitType.Star);
+    private bool _closing;
+
+    /// <summary>File that remembers whether the browser is undocked and where; null = not persisted (tests).</summary>
+    public string? BrowserPlacementFile { get; set; }
+
+    public bool IsBrowserUndocked => _browserWindow is not null;
+
+    private void DockToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsBrowserUndocked)
+        {
+            DockBrowser();
+        }
+        else
+        {
+            UndockBrowser(null);
+        }
+    }
+
+    /// <summary>Restores the remembered placement; stays docked if that monitor is gone.</summary>
+    public void RestoreBrowserPlacement()
+    {
+        var placement = Browser.BrowserPlacement.Load(BrowserPlacementFile);
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        if (placement.Undocked && placement.FitsOn(screen))
+        {
+            UndockBrowser(placement);
+        }
+    }
+
+    public void UndockBrowser(Browser.BrowserPlacement? placement)
+    {
+        if (IsBrowserUndocked)
+        {
+            return;
+        }
+
+        BrowserDock.Child = null;
+        _browserWidth = BrowserColumn.Width;
+        BrowserColumn.MinWidth = 0;
+        BrowserColumn.Width = new GridLength(0);
+        BrowserSplitter.Visibility = Visibility.Collapsed;
+
+        var window = new Browser.BrowserWindow(BrowserPane) { Owner = null };
+        if (placement is { Width: > 0, Height: > 0 })
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = placement.Left;
+            window.Top = placement.Top;
+            window.Width = placement.Width;
+            window.Height = placement.Height;
+        }
+        else
+        {
+            // Next to the main window, i.e. typically on the second monitor's side.
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = Left + 60;
+            window.Top = Top + 60;
+        }
+
+        window.Closing += (_, _) =>
+        {
+            // App closing: stays undocked for the next start. User closes the browser window: docked again.
+            SavePlacement(window, undocked: _closing);
+            if (!_closing)
+            {
+                ReturnBrowser(window);
+            }
+        };
+        _browserWindow = window;
+        DockButton.Content = "\uE944";
+        DockButton.ToolTip = "Browser wieder andocken";
+        window.Show();
+        if (placement?.Maximized == true)
+        {
+            window.WindowState = WindowState.Maximized;
+        }
+
+        SavePlacement(window, undocked: true);
+    }
+
+    public void DockBrowser() => _browserWindow?.Close();
+
+    private void ReturnBrowser(Window window)
+    {
+        window.Content = null;
+        BrowserDock.Child = BrowserPane;
+        BrowserColumn.Width = _browserWidth;
+        BrowserColumn.MinWidth = 420;
+        BrowserSplitter.Visibility = Visibility.Visible;
+        DockButton.Content = "\uE8A7";
+        DockButton.ToolTip = "Browser abdocken (eigenes Fenster, z. B. für den zweiten Monitor)";
+        _browserWindow = null;
+        Activate();
+    }
+
+    private void SavePlacement(Window window, bool undocked)
+    {
+        var r = window.WindowState == WindowState.Normal ? new Rect(window.Left, window.Top, window.Width, window.Height) : window.RestoreBounds;
+        new Browser.BrowserPlacement(undocked, r.Left, r.Top, r.Width, r.Height, window.WindowState == WindowState.Maximized)
+            .Save(BrowserPlacementFile);
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel)
+        {
+            // Keep "undocked" remembered for the next start, then close the browser window with the app.
+            _closing = true;
+            _browserWindow?.Close();
+        }
+    }
+
     // A maximized chrome-less window overhangs the screen by the resize border; pad it so nothing is cut off.
     private GridLength _sidebarWidth = new(280);
 

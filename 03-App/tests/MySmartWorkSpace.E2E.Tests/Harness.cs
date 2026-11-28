@@ -47,6 +47,21 @@ public sealed class BrowserHarness : IAsyncDisposable
 {
     private readonly UiThread _ui = new();
     private Window? _window;
+    private Border? _host;
+
+    /// <summary>Moves the browser host into a new window (like undocking) and back, as the main window does.</summary>
+    public Task MoveHostToNewWindowAndBackAsync() => _ui.InvokeAsync(async () =>
+    {
+        _window!.Content = null;
+        var other = new BrowserWindow(_host!) { Left = 100, Top = 100, Width = 900, Height = 700, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+        other.Show();
+        await Task.Delay(1500);
+        other.Content = null;
+        other.Close();
+        _window.Content = _host;
+        await Task.Delay(1500);
+        return true;
+    });
 
     private BrowserHarness(string profileDirectory) => ProfileDirectory = profileDirectory;
 
@@ -63,6 +78,7 @@ public sealed class BrowserHarness : IAsyncDisposable
         await harness._ui.InvokeAsync(async () =>
         {
             var host = new Border();
+            harness._host = host;
             harness._window = new Window
             {
                 Title = "Sparky E2E",
