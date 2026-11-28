@@ -89,14 +89,6 @@ public sealed class MainViewModelTests : IAsyncLifetime
         Assert.Equal(expected, StartScreen.Greeting(new DateTime(2026, 1, 1, hour, 0, 0), "Anna"));
 
     [Fact]
-    public void StartScreen_SayingChangesDaily()
-    {
-        var day = new DateOnly(2026, 3, 1);
-        Assert.Equal(StartScreen.SayingOfTheDay(day), StartScreen.SayingOfTheDay(day));
-        Assert.NotEqual(StartScreen.SayingOfTheDay(day), StartScreen.SayingOfTheDay(day.AddDays(1)));
-    }
-
-    [Fact]
     public async Task Approval_ShowsCard_WaitsForUser_AndPersistsOutcome()
     {
         bool? answer = null;

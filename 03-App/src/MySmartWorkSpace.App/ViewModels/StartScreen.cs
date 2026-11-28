@@ -3,27 +3,9 @@ using System.Text;
 
 namespace MySmartWorkSpace.App.ViewModels;
 
-/// <summary>Texts of the start screen (greeting, first name, saying of the day).</summary>
+/// <summary>Texts of the start screen (greeting, first name).</summary>
 public static class StartScreen
 {
-    private static readonly string[] Sayings =
-    [
-        "Wer A sagt, muss nicht B sagen. Er kann auch erkennen, dass A falsch war. – Bertolt Brecht",
-        "Einfachheit ist die höchste Stufe der Vollendung. – Leonardo da Vinci",
-        "Der beste Weg, die Zukunft vorauszusagen, ist, sie zu gestalten. – Willy Brandt",
-        "Auch aus Steinen, die einem in den Weg gelegt werden, kann man Schönes bauen. – Goethe",
-        "Es ist nicht wenig Zeit, die wir haben, sondern viel Zeit, die wir nicht nutzen. – Seneca",
-        "Phantasie ist wichtiger als Wissen, denn Wissen ist begrenzt. – Albert Einstein",
-        "Wer immer tut, was er schon kann, bleibt immer das, was er schon ist. – Henry Ford",
-        "Ordnung ist das halbe Leben – die andere Hälfte erledigt Sparky.",
-        "Man muss das Unmögliche versuchen, um das Mögliche zu erreichen. – Hermann Hesse",
-        "Nichts ist so beständig wie der Wandel. – Heraklit",
-        "Kleine Taten, die man ausführt, sind besser als große, die man plant. – George C. Marshall",
-        "Das Geheimnis des Vorankommens besteht darin, den ersten Schritt zu tun. – Mark Twain",
-        "Qualität ist kein Zufall, sie ist immer das Ergebnis angestrengten Denkens. – John Ruskin",
-        "Automatisiere das Langweilige, damit Zeit für das Wichtige bleibt.",
-    ];
-
     public static string Greeting(DateTime now, string? firstName)
     {
         var part = now.Hour switch
@@ -36,8 +18,6 @@ public static class StartScreen
         return string.IsNullOrWhiteSpace(firstName) ? part : $"{part}, {firstName}";
     }
 
-    /// <summary>Changes once per day, stable within a day.</summary>
-    public static string SayingOfTheDay(DateOnly day) => Sayings[day.DayNumber % Sayings.Length];
 
     /// <summary>
     /// First name from a Windows display name: "Groll, Michael" → Michael; "Groll Michael" / "Michael Groll"

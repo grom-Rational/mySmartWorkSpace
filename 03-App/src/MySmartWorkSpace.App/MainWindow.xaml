@@ -354,8 +354,6 @@
                 <sparky:SparkyFace x:Name="StartSparky" Width="96" Height="96" HorizontalAlignment="Center" Cursor="Hand"
                                    Variant="{x:Static sparky:SparkyStyle.Current}" MouseLeftButtonUp="StartSparky_Click" ToolTip="Hallo!" />
                 <TextBlock x:Name="GreetingText" Text="{Binding Greeting, Mode=OneTime}" FontFamily="Georgia" FontSize="30" HorizontalAlignment="Center" Margin="0,18,0,8" />
-                <TextBlock Text="{Binding Saying, Mode=OneTime}" TextWrapping="Wrap" TextAlignment="Center" FontStyle="Italic"
-                           Foreground="{StaticResource MutedBrush}" FontSize="14" LineHeight="21" />
 
                 <!-- Connection status -->
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,22,0,0">

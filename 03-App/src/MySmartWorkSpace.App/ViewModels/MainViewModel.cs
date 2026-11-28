@@ -84,8 +84,6 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     public string Greeting => StartScreen.Greeting(_clock.GetLocalNow().DateTime, _firstName);
 
-    public string Saying => StartScreen.SayingOfTheDay(DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
-
     /// <summary>Null while the first check is running.</summary>
     public AgentConnection? Connection
     {
