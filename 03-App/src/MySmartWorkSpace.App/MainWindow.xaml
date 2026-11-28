@@ -5,7 +5,7 @@
         xmlns:md="clr-namespace:MySmartWorkSpace.App.Markdown"
         xmlns:sparky="clr-namespace:MySmartWorkSpace.App.Sparky"
         xmlns:domain="clr-namespace:MySmartWorkSpace.Core.Domain;assembly=MySmartWorkSpace.Core"
-        Title="mySmartWorkSpace" Icon="Sparky/Sparky.ico" Height="920" Width="1640" MinWidth="1100" MinHeight="640" WindowStartupLocation="CenterScreen"
+        Title="mySmartWorkSpace" Icon="Sparky/Sparky.ico" Height="920" Width="1640" MinWidth="1100" MinHeight="640" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}"
         Background="{StaticResource AppBackgroundBrush}"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" StateChanged="Window_StateChanged">

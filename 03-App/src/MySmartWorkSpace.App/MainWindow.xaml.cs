@@ -15,6 +15,12 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Starts maximized (XAML); StateChanged does not fire for the initial state.
+        Window_StateChanged(this, EventArgs.Empty);
+        // Restore size must fit small/scaled screens too.
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(Width, work.Width * 0.9);
+        Height = Math.Min(Height, work.Height * 0.9);
         Loaded += (_, _) => ((Storyboard)FindResource("Pulse")).Begin(this, true);
     }
 
