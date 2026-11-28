@@ -56,7 +56,7 @@ public sealed class BrowserHarness : IAsyncDisposable
         var other = new BrowserWindow(_host!) { Left = 100, Top = 100, Width = 900, Height = 700, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
         other.Show();
         await Task.Delay(1500);
-        other.Content = null;
+        other.Release();
         other.Close();
         _window.Content = _host;
         await Task.Delay(1500);

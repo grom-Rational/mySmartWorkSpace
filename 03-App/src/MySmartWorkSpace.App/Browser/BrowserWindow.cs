@@ -1,6 +1,9 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shell;
 
 namespace MySmartWorkSpace.App.Browser;
 
@@ -50,9 +53,13 @@ public sealed record BrowserPlacement(bool Undocked, double Left, double Top, do
     }
 }
 
-/// <summary>Own window for the undocked browser. Closing it docks the browser back.</summary>
+/// <summary>Own window for the undocked browser, with the app's title bar. Closing it docks the browser back.</summary>
 public sealed class BrowserWindow : Window
 {
+    private readonly Border _page = new();
+    private readonly Grid _root = new();
+    private readonly Button _maximize;
+
     public BrowserWindow(UIElement content)
     {
         Title = "mySmartWorkSpace – Browser";
@@ -65,14 +72,103 @@ public sealed class BrowserWindow : Window
             // Icon is cosmetic.
         }
 
-        if (Application.Current?.TryFindResource("SidebarBrush") is System.Windows.Media.Brush background)
-        {
-            Background = background;
-        }
+        Background = Brush("SidebarBrush") ?? Brushes.WhiteSmoke;
         MinWidth = 420;
         MinHeight = 300;
         Width = 1200;
         Height = 900;
-        Content = content;
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 40,
+            ResizeBorderThickness = new Thickness(6),
+            GlassFrameThickness = new Thickness(0, 0, 0, 1),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false,
+        });
+
+        // Title bar: Sparky + title left; dock back, minimize, maximize, close right.
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        DockPanel.SetDock(buttons, Dock.Right);
+        buttons.Children.Add(CaptionButton("\uE944", "Wieder andocken", (_, _) => Close(), "CaptionButton"));
+        buttons.Children.Add(CaptionButton("\uE921", "Minimieren", (_, _) => SystemCommands.MinimizeWindow(this), "CaptionButton"));
+        _maximize = CaptionButton("\uE922", "Maximieren", (_, _) => ToggleMaximize(), "CaptionButton");
+        buttons.Children.Add(_maximize);
+        buttons.Children.Add(CaptionButton("\uE8BB", "Schließen (dockt den Browser wieder an)", (_, _) => Close(), "CloseCaptionButton"));
+
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        title.Children.Add(new Sparky.SparkyFace { Width = 24, Height = 24, IsAnimated = false, Variant = Sparky.SparkyStyle.Current });
+        title.Children.Add(new TextBlock
+        {
+            Text = "mySmartWorkSpace · Browser",
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 1),
+            Foreground = Brush("TextBrush") ?? Brushes.Black,
+        });
+
+        var bar = new DockPanel();
+        bar.Children.Add(buttons);
+        bar.Children.Add(title);
+        var titleBar = new Border
+        {
+            Background = Brush("SidebarBrush"),
+            BorderBrush = Brush("BorderBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = bar,
+        };
+
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _root.Children.Add(titleBar);
+        Grid.SetRow(_page, 1);
+        _root.Children.Add(_page);
+        _page.Child = content;
+        Content = _root;
+
+        StateChanged += (_, _) => UpdateMaximized();
     }
+
+    /// <summary>Detaches the browser content so it can be docked back into the main window.</summary>
+    public void Release() => _page.Child = null;
+
+    private void ToggleMaximize()
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            SystemCommands.RestoreWindow(this);
+        }
+        else
+        {
+            SystemCommands.MaximizeWindow(this);
+        }
+    }
+
+    private void UpdateMaximized()
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        // A maximized chrome-less window overhangs the screen by the resize border.
+        _root.Margin = maximized ? new Thickness(7) : new Thickness(0);
+        _maximize.Content = maximized ? "\uE923" : "\uE922";
+        _maximize.ToolTip = maximized ? "Wiederherstellen" : "Maximieren";
+    }
+
+    private static Button CaptionButton(string glyph, string tip, RoutedEventHandler click, string style)
+    {
+        var button = new Button { Content = glyph, ToolTip = tip };
+        if (Application.Current?.TryFindResource(style) is Style s)
+        {
+            button.Style = s;
+        }
+        else
+        {
+            button.Width = 46;
+            WindowChrome.SetIsHitTestVisibleInChrome(button, true);
+        }
+
+        button.Click += click;
+        return button;
+    }
+
+    private static Brush? Brush(string key) => Application.Current?.TryFindResource(key) as Brush;
 }

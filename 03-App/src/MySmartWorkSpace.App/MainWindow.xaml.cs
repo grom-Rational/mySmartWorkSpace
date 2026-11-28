@@ -169,9 +169,9 @@ public partial class MainWindow : Window
 
     public void DockBrowser() => _browserWindow?.Close();
 
-    private void ReturnBrowser(Window window)
+    private void ReturnBrowser(Browser.BrowserWindow window)
     {
-        window.Content = null;
+        window.Release();
         BrowserDock.Child = BrowserPane;
         BrowserColumn.Width = _browserWidth;
         BrowserColumn.MinWidth = 420;
