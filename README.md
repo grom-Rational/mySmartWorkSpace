@@ -2,9 +2,78 @@
 
 [![build](https://github.com/grom-Rational/mySmartWorkSpace/actions/workflows/build.yml/badge.svg)](https://github.com/grom-Rational/mySmartWorkSpace/actions/workflows/build.yml)
 
-Lokale Desktop-App im Stil der Claude-App mit dem Assistenten **Sparky**: Projekte, Chat-Verlauf, dauerhaftes Projektwissen und ein Browser, den du und GitHub Copilot gemeinsam bedient. Die Spezifikation steht in `01-Specifications/specification.md`.
+Windows-Desktop-App mit dem Assistenten **Sparky**. Du chattest mit Sparky, und Sparky bedient für dich einen Browser, den ihr beide gemeinsam nutzt. Abläufe, die einmal funktioniert haben, merkt sich Sparky dauerhaft. Im Hintergrund arbeitet GitHub Copilot.
 
-## Starten
+## Funktionen
+
+- **Chat mit Sparky**: Antworten erscheinen live, Tool-Aufrufe sind im Verlauf sichtbar. Chats bleiben über Neustarts hinweg erhalten.
+- **Gemeinsamer Browser** (WebView2): Sparky navigiert, klickt, füllt Formulare aus und liest Seiten. Du kannst jederzeit selbst eingreifen. Logins bleiben gespeichert, die Anmeldung mit dem Windows-Konto (SSO) läuft automatisch. Der Browser lässt sich abdocken, z. B. auf einen zweiten Monitor.
+- **Wissen**: Mit „Merk dir …“ oder `/remember …` speichert Sparky Wissen dauerhaft. Gespeichertes Wissen siehst du in der Seitenleiste und kannst es dort anzeigen oder löschen.
+- **Website-Skills**: Sparky lernt selbst, wie einzelne Websites bedient werden, und wird dadurch mit der Zeit schneller.
+- **Excel**: Sparky liest Excel-Dateien aus SharePoint/OneDrive, die im Browser geöffnet sind, und durchsucht sie.
+- **Sicherheit**: Vor kritischen Aktionen wie Freigeben, Löschen, Senden, Buchen oder Bezahlen fragt Sparky nach. Du entscheidest mit **Erlauben** oder **Ablehnen**.
+- **Projekte**: „Allgemein“ für die tägliche Arbeit, „Archiv“ für erledigte Chats (dort nur lesbar).
+
+## Installation (für Anwender)
+
+1. Die aktuelle ZIP-Datei unter [Releases](https://github.com/grom-Rational/mySmartWorkSpace/releases) herunterladen und in einen beliebigen Ordner entpacken.
+2. `mySmartWorkSpace.exe` starten. Installation und Administratorrechte sind nicht nötig.
+3. Beim ersten Start **„Mit GitHub anmelden“** wählen und den angezeigten Code auf GitHub eingeben.
+
+Voraussetzungen:
+- Windows 10/11 (x64)
+- Microsoft Edge WebView2 Runtime (in Windows 11 und aktuellem Edge enthalten)
+- GitHub-Konto mit Copilot-Berechtigung
+
+**Update:** App schließen und den Ordner durch die neue Version ersetzen. Deine Daten bleiben erhalten.
+
+## Bedienung
+
+| Bereich | Inhalt |
+|---|---|
+| Links | Projekt („Allgemein“/„Archiv“), Chats, gespeichertes Wissen, Version |
+| Mitte | Chat: **Enter** sendet, **Shift+Enter** fügt eine neue Zeile ein |
+| Rechts | Browser, gemeinsam mit Sparky genutzt (abdockbar) |
+
+Rechtsklick-Menüs:
+- **Chat**: Archivieren, Wiederherstellen (im Archiv) oder Löschen (auch mit **Entf**).
+- **Wissen**: Anzeigen oder Löschen. Gelöschtes Wissen landet 30 Tage lang im Papierkorb `memory\.trash`.
+
+Logins, MFA und Captchas erledigst du selbst im Browser. Passwörter bekommt Sparky nicht zu sehen.
+
+## Eigene Skills (ohne Programmierung)
+
+Ein Skill ist ein Ordner unter `%LOCALAPPDATA%\mySmartWorkSpace\skills\<name>\`:
+
+```
+zeiterfassung/
+  SKILL.md          Kopf mit name, description, url (optional, * als Platzhalter) + Anleitung in Markdown
+  scripts/book.js   JavaScript, läuft im aktuellen Browser-Tab; der Rückgabewert geht an Sparky
+```
+
+Neue oder geänderte Skills gelten ab dem nächsten Chat. Skripte, deren Name ein kritisches Wort enthält oder die in `SKILL.md` unter `confirm:` stehen, laufen erst nach deiner Bestätigung. Details stehen in der [Spezifikation, Abschnitt 6](01-Specifications/specification.md).
+
+## Daten
+
+Alle Daten liegen lokal in `%LOCALAPPDATA%\mySmartWorkSpace`. Der Ordner lässt sich mit der Umgebungsvariablen `MYSMARTWORKSPACE_DATA_DIR` ändern.
+
+```
+projects\<projekt>\memory\*.md        Wissen (lesbares Markdown)
+projects\<projekt>\chats\             Chat-Verläufe
+projects\<projekt>\browser-profile\   Browser-Logins
+skills\                               globale und gelernte Website-Skills
+copilot\                              Sitzungen von GitHub Copilot
+```
+
+## Bekannte Grenzen
+
+- Inhalte in iframes und im Shadow-DOM erkennt Sparky nicht.
+- Sparky kann keine Dateien hochladen.
+- Excel-Dateien kann Sparky nur lesen und sieht dabei den zuletzt gespeicherten Stand.
+
+---
+
+## Entwicklung
 
 Voraussetzungen: .NET 10 SDK (ohne Admin im Benutzerprofil installierbar) und ein Login bei der Copilot CLI (`copilot` einmal starten und anmelden).
 
@@ -13,7 +82,16 @@ cd 03-App
 dotnet run --project src/MySmartWorkSpace.App
 ```
 
-## Tests
+### Repository
+
+| Ordner | Inhalt |
+|---|---|
+| `01-Specifications/` | [Spezifikation](01-Specifications/specification.md) (fachlich und technisch) |
+| `02-Prototype/` | Wegwerf-Spikes |
+| `03-App/src/` | App nach Ports & Adapters: `Core` (Domäne, Ports, Persistenz, Skills, Agent), `Copilot` (Adapter zum Copilot SDK), `Skills.Office` (Excel), `App` (WPF/MVVM, WebView2) |
+| `03-App/tests/` | `Core.Tests`, `Skills.Tests`, `App.Tests`, `E2E.Tests` |
+
+### Tests
 
 ```powershell
 cd 03-App
@@ -21,14 +99,18 @@ dotnet test MySmartWorkSpace.slnx --filter "Category!=Live"   # Unit-, ViewModel
 dotnet test MySmartWorkSpace.slnx --filter "Category=Live"    # echter Copilot (verbraucht Requests)
 ```
 
-## Paket und CI
+### Kommandozeilen-Schalter
 
-- Lokal: `03-App\build\package.ps1 -Version 1.0.0` erzeugt `03-App\artifacts\mySmartWorkSpace-1.0.0-win-x64.zip`.
-- GitHub Actions (`.github/workflows/build.yml`): Tests und ZIP bei jedem Push auf `main` (ZIP als Artefakt des Laufs). Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit dem ZIP.
+| Schalter | Wirkung |
+|---|---|
+| `--smoke-test <datei>` | Startet die App, prüft sie und schreibt das Ergebnis in die Datei (für E2E-Tests) |
+| `--sparky-gallery` | Zeigt alle Sparky-Darstellungen |
+| `--render-png <datei> [größe]` | Speichert Sparky als PNG |
+| `--render-icon` | Erzeugt das App-Icon |
 
-## Bedienung
+Das Modell lässt sich mit der Umgebungsvariablen `GROM_MODEL` überschreiben.
 
-- Links: Projekt wählen oder anlegen, Chats des Projekts, gespeichertes Wissen.
-- Mitte: Chat. Enter sendet, Shift+Enter fügt eine neue Zeile ein. `/remember …` speichert Wissen dauerhaft im Projekt.
-- Rechts: Browser. Logins bleiben pro Projekt erhalten, Windows-SSO funktioniert automatisch.
-- Daten liegen in `%LOCALAPPDATA%\mySmartWorkSpace` (Wissen als lesbare Markdown-Dateien unter `projects\<projekt>\memory`).
+### Paket und Release
+
+- Lokal: `03-App\build\package.ps1 -Version 1.0.0` erzeugt `03-App\artifacts\mySmartWorkSpace-1.0.0-win-x64.zip` (self-contained).
+- GitHub Actions (`.github/workflows/build.yml`): Bei jedem Push auf `main` laufen die Tests, und das ZIP wird als Artefakt des Laufs gebaut. Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit dem ZIP.
