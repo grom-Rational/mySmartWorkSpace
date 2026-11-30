@@ -21,7 +21,18 @@ public sealed record AgentConversationRequest(
     string WorkingDirectory,
     IKnowledgeBase Knowledge,
     IBrowserPort Browser,
-    IActionApproval? Approval = null);
+    IActionApproval? Approval = null,
+    string? Model = null);
+
+/// <summary>A language model the signed-in account can use.</summary>
+public sealed record AgentModel(string? Id, string Name);
+
+/// <summary>Persisted user choices that survive restarts.</summary>
+public interface IUserSettings
+{
+    /// <summary>Id of the chosen language model; null means the runtime default.</summary>
+    string? Model { get; set; }
+}
 
 /// <summary>Port to the LLM agent runtime (implemented with the Copilot SDK).</summary>
 public interface IAgentPort
@@ -33,6 +44,9 @@ public interface IAgentPort
 
     /// <summary>Checks login and Copilot access (never throws; failures become <see cref="AgentConnection.Error"/>).</summary>
     Task<AgentStatus> GetStatusAsync(CancellationToken ct = default) => Task.FromResult(new AgentStatus(AgentConnection.Ready));
+
+    /// <summary>Language models available to the signed-in account (empty when unknown; never throws).</summary>
+    Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AgentModel>>([]);
 
     /// <summary>Starts a GitHub device-code login; <see cref="DeviceLogin.Completion"/> finishes once the user authorized.</summary>
     Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default) => throw new NotSupportedException("Login wird nicht unterstützt.");

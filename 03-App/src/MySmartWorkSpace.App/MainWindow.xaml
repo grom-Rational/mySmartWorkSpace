@@ -419,6 +419,22 @@
                                 </Button>
                             </Grid>
 
+                            <!-- Model -->
+                            <ComboBox DockPanel.Dock="Left" x:Name="ModelSelector" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                                      DisplayMemberPath="Name" IsEnabled="{Binding CanChangeModel}" Width="190" Margin="0,0,12,0" VerticalAlignment="Center"
+                                      ToolTip="Sprachmodell (gilt ab der nächsten Nachricht)" AutomationProperties.AutomationId="ModelSelector">
+                                <ComboBox.Style>
+                                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasModels}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ComboBox.Style>
+                            </ComboBox>
+
                             <!-- Status -->
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <StackPanel x:Name="BusyDots" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,8,0">

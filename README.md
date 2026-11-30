@@ -82,6 +82,10 @@ cd 03-App
 dotnet run --project src/MySmartWorkSpace.App
 ```
 
+Ist die App noch nicht angemeldet, übernimmt sie im Speicher die Anmeldung der Copilot CLI (die Copilot-Runtime im Modus „Empty“ liest den Windows-Anmeldespeicher sonst nicht). Alternativ meldet man sich in der App selbst an.
+
+Liegt der Klon in einem tief verschachtelten Ordner, kann der Build an der Windows-Pfadlänge (260 Zeichen) scheitern (`MSB3030` bei `copilot-voice-assets`). Abhilfe: Klon in einen kürzeren Pfad legen oder per `subst X: <Klon-Ordner>` bauen.
+
 ### Repository
 
 | Ordner | Inhalt |

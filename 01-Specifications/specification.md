@@ -96,7 +96,8 @@ Die Anwendung wird nach dem Ports-&-Adapters-Prinzip strukturiert, um Persistenz
 - Tools: `knowledge_search`, `knowledge_read`, `knowledge_save`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_read_text`. Sie laufen ohne Rückfrage, weil sie von der App kontrolliert werden.
 - **Session-ID = Chat-ID.** Der Session-Zustand liegt unter `%LOCALAPPDATA%\mySmartWorkSpace\copilot`. Beim Öffnen eines bestehenden Chats wird die Session fortgesetzt (`ResumeSessionAsync`); per Live-E2E-Test über einen Neustart hinweg verifiziert.
 - Antworten werden gestreamt; Tool-Aufrufe erscheinen im Chatverlauf.
-- Modell: Standard der Laufzeit, überschreibbar per Umgebungsvariable `GROM_MODEL`.
+- Modell: wählbar im Chat (siehe 9.2), sonst Standard der Laufzeit, überschreibbar per Umgebungsvariable `GROM_MODEL`.
+- Anmeldung: Im Modus `Empty` liest die Laufzeit den Windows-Anmeldespeicher nicht. Ohne eigene Anmeldung der App wird das Token der Copilot CLI / VS Code nur im Speicher übernommen (siehe 9.1).
 
 ### Datenablage
 
@@ -108,7 +109,9 @@ Die Anwendung wird nach dem Ports-&-Adapters-Prinzip strukturiert, um Persistenz
                      memory\<slug>.md       Wissenseinträge (lesbar, editierbar)
                      chats\<id>\thread.json, messages.jsonl
                      browser-profile\       WebView2-Profil (Logins bleiben erhalten)
-  copilot\                                  Session-Zustand des Copilot SDK
+  copilot\                                  Session-Zustand des Copilot SDK, login.log (Diagnose der Anmeldung)
+  settings.json                             Nutzereinstellungen (gewähltes Modell)
+  browser-window.json                       Position des abgedockten Browsers
 ```
 
 ### Persistenter Login-State des Browsers
@@ -195,7 +198,14 @@ zeiterfassung/
    - Später: „Immer erlauben“, im Website-Skill gespeichert.
 8. **Release 1.0.0:** Version klein unten in der Seitenleiste. Abschluss: alle Unit-/E2E-/Live-Tests grün (inkl. Live-Test für die Bestätigung), Durchklicken durch den Nutzer, ZIP `mySmartWorkSpace-1.0.0-win-x64.zip`, Git-Tag `v1.0.0`.
 
-## 9. Bekannte Grenzen
+## 9. Version 1.1 (Beitrag Robert Miller, 30.11.2026)
+
+1. **Anmeldung der Copilot CLI übernehmen:** Ist die App nicht selbst angemeldet, liest sie über einen kurzlebigen Client im Modus `CodingAgent` das Token des CLI-Kontos und startet den `Empty`-Client damit (`ClientGitHubOptions.Token`). Das Token bleibt nur im Speicher; eine eigene Anmeldung der App hat Vorrang. Bei mehreren CLI-Konten wird das erste genommen.
+2. **Modell-Auswahl:** Dropdown unter dem Eingabefeld („Standard“ + alle Modelle des Kontos, alphabetisch, ohne `auto`), sichtbar sobald Modelle geladen sind, gesperrt während einer Antwort. Die Wahl gilt ab der nächsten Nachricht: die Sitzung wird mit `Resume` neu geöffnet und das Modell per `SetModelAsync` gewechselt, der Verlauf bleibt. Gespeichert in `settings.json`; ist das Modell nicht mehr verfügbar, gilt „Standard“.
+
+**Offen:** Anmeldung über „Mit GitHub anmelden“ ohne installierte Copilot CLI wird im Modus `Empty` nicht dauerhaft gespeichert (die Laufzeit verlangt eine Zustimmung zur Klartext-Speicherung, die ein SDK-Host nicht geben kann). Die App meldet das verständlich; Lösung folgt.
+
+## 10. Bekannte Grenzen
 
 - iframes und Shadow-DOM werden im Snapshot nicht durchsucht.
 - Keine Datei-Uploads durch das LLM.

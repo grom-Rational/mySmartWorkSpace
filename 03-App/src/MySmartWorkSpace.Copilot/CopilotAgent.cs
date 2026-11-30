@@ -46,6 +46,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         var toolOptions = new SessionToolOptions { Definitions = [.. tools], AvailableTools = toolSet };
 
         CopilotSession? session = null;
+        var model = string.IsNullOrWhiteSpace(request.Model) ? _model : request.Model;
         if (request.Resume)
         {
             try
@@ -58,6 +59,10 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                     Events = events,
                     WorkingDirectory = request.WorkingDirectory,
                 }).ConfigureAwait(false);
+                if (model is not null)
+                {
+                    await session.SetModelAsync(model, ct).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -69,7 +74,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         session ??= await client.CreateSessionAsync(new CreateSessionOptions
         {
             SessionId = request.ThreadId,
-            Model = _model,
+            Model = model,
             Tools = toolOptions,
             Permissions = permissions,
             SystemMessage = systemMessage,
@@ -122,6 +127,23 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return new AgentStatus(AgentConnection.Error, Message: ex.Message);
+        }
+    }
+
+    public async Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var client = await GetClientAsync(ct).ConfigureAwait(false);
+            var models = await client.ListModelsAsync(ct).ConfigureAwait(false);
+            return [.. models
+                .Where(m => !string.IsNullOrWhiteSpace(m.Id) && !m.Id.Equals("auto", StringComparison.OrdinalIgnoreCase))
+                .Select(m => new AgentModel(m.Id, string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name))
+                .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
         }
     }
 
@@ -305,10 +327,21 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
             if (_client is null)
             {
                 Directory.CreateDirectory(_baseDirectory);
-                var runtime = RuntimeConnection.ForInProcess();
-                runtime.BaseDirectory = _baseDirectory;
-                var client = new CopilotClient(new CopilotClientOptions { Mode = CopilotClientMode.Empty, Runtime = runtime });
-                await client.StartAsync().ConfigureAwait(false);
+                var client = await StartClientAsync(token: null).ConfigureAwait(false);
+
+                // Empty client mode never reads the system credential store, so a sign-in done with the
+                // Copilot CLI / VS Code is invisible here. Without an own login, reuse that one in memory.
+                if (!await IsAuthenticatedAsync(client).ConfigureAwait(false))
+                {
+                    var token = await TryGetSharedLoginTokenAsync().ConfigureAwait(false);
+                    if (token is not null)
+                    {
+                        await client.DisposeAsync().ConfigureAwait(false);
+                        client = await StartClientAsync(token).ConfigureAwait(false);
+                        LogLogin("using the GitHub login of the Copilot CLI");
+                    }
+                }
+
                 _client = client;
             }
 
@@ -317,6 +350,65 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         finally
         {
             _startGate.Release();
+        }
+    }
+
+    private async Task<CopilotClient> StartClientAsync(string? token)
+    {
+        var runtime = RuntimeConnection.ForInProcess();
+        runtime.BaseDirectory = _baseDirectory;
+        var options = new CopilotClientOptions { Mode = CopilotClientMode.Empty, Runtime = runtime };
+        if (token is not null)
+        {
+            options.GitHub = new ClientGitHubOptions { Token = token };
+        }
+
+        var client = new CopilotClient(options);
+        try
+        {
+            await client.StartAsync().ConfigureAwait(false);
+            return client;
+        }
+        catch
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static async Task<bool> IsAuthenticatedAsync(CopilotClient client)
+    {
+        try
+        {
+            return (await client.GetAuthStatusAsync().ConfigureAwait(false)).IsAuthenticated;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the token of the GitHub account signed in with the Copilot CLI (default Copilot home, system
+    /// credential store) through a short-lived client. The token is only kept in memory.
+    /// </summary>
+    private async Task<string?> TryGetSharedLoginTokenAsync()
+    {
+        try
+        {
+            await using var cli = new CopilotClient(new CopilotClientOptions
+            {
+                Mode = CopilotClientMode.CodingAgent,
+                Runtime = RuntimeConnection.ForInProcess(),
+            });
+            await cli.StartAsync().ConfigureAwait(false);
+            var users = await cli.Rpc.Account.GetAllUsersAsync().ConfigureAwait(false);
+            return users.Select(u => u.Token).FirstOrDefault(t => !string.IsNullOrEmpty(t));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogLogin($"no Copilot CLI login available: {ex.GetType().Name}: {ex.Message}");
+            return null;
         }
     }
 

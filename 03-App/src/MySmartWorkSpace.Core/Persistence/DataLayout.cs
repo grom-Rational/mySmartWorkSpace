@@ -25,6 +25,8 @@ public sealed class DataLayout
 
     public string CopilotDirectory => Path.Combine(Root, "copilot");
 
+    public string SettingsFile => Path.Combine(Root, "settings.json");
+
     /// <summary>Global script skills: {root}/skills/{name}/SKILL.md.</summary>
     public string SkillsDirectory => Path.Combine(Root, "skills");
 

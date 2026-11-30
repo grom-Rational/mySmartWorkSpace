@@ -76,6 +76,7 @@ public partial class App : Application
                 _browser,
                 skillReview: new MySmartWorkSpace.Core.Skills.SkillReviewPolicy(),
                 dialogs: new WpfDialogService(window),
+                settings: new FileUserSettings(layout.SettingsFile),
                 userFirstName: ViewModels.StartScreen.FirstName(ViewModels.StartScreen.WindowsDisplayName(), Environment.UserName));
             window.Attach(_viewModel, _browser);
             MainWindow = window;

@@ -71,6 +71,53 @@ public sealed class MainViewModelTests : IAsyncLifetime
         Assert.True(_vm.IsReady);
     }
 
+    [Fact]
+    public async Task ModelSelection_ListsModels_DefaultFirst()
+    {
+        await _vm.CheckConnectionAsync();
+        Assert.Equal(["Standard", "Model A", "Model B"], _vm.Models.Select(m => m.Name));
+        Assert.Null(_vm.SelectedModel!.Id);
+        Assert.True(_vm.HasModels);
+    }
+
+    [Fact]
+    public async Task ModelSelection_IsSentToAgent_ReopensSessionOnChange_AndSurvivesRestart()
+    {
+        await _vm.CheckConnectionAsync();
+        _agent.Enqueue(new AgentMessage("1"), new AgentTurnCompleted());
+        _vm.Input = "a";
+        await _vm.SendAsync();
+        Assert.Null(_agent.Opened[^1].Model);
+
+        _vm.SelectedModel = _vm.Models.Single(m => m.Id == "model-b");
+        _agent.Enqueue(new AgentMessage("2"), new AgentTurnCompleted());
+        _vm.Input = "b";
+        await _vm.SendAsync();
+        Assert.Equal(2, _agent.Opened.Count);
+        Assert.Equal("model-b", _agent.Opened[^1].Model);
+        Assert.True(_agent.Opened[^1].Resume);
+
+        _agent.Enqueue(new AgentMessage("3"), new AgentTurnCompleted());
+        _vm.Input = "c";
+        await _vm.SendAsync();
+        Assert.Equal(2, _agent.Opened.Count);
+
+        await _vm.DisposeAsync();
+        _vm = CreateVm();
+        await _vm.InitializeAsync();
+        await _vm.CheckConnectionAsync();
+        Assert.Equal("model-b", _vm.SelectedModel!.Id);
+    }
+
+    [Fact]
+    public async Task ModelSelection_NoModels_HidesSelector()
+    {
+        _agent.Models.Clear();
+        await _vm.CheckConnectionAsync();
+        Assert.False(_vm.HasModels);
+        Assert.Null(_vm.SelectedModel);
+    }
+
     [Theory]
     [InlineData("Groll, Michael", "mgroll", "Michael")]
     [InlineData("Groll Michael", "groll", "Michael")]
@@ -598,7 +645,8 @@ public sealed class MainViewModelTests : IAsyncLifetime
         new FileKnowledgeBaseFactory(_layout),
         _agent,
         _browser,
-        dialogs: dialogs);
+        dialogs: dialogs,
+        settings: new FileUserSettings(_layout.SettingsFile));
 
     private static async IAsyncEnumerable<AgentEvent> Endless(TaskCompletionSource started, [EnumeratorCancellation] CancellationToken ct)
     {

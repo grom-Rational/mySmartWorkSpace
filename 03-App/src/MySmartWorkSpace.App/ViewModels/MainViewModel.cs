@@ -49,8 +49,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         TimeProvider? clock = null,
         SkillReviewPolicy? skillReview = null,
         IDialogService? dialogs = null,
-        string? userFirstName = null)
+        string? userFirstName = null,
+        IUserSettings? settings = null)
     {
+        _settings = settings;
         _firstName = userFirstName;
         _projects = projects;
         _chats = chats;
@@ -77,6 +79,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     }
 
     private readonly string? _firstName;
+    private readonly IUserSettings? _settings;
+    private AgentModel? _selectedModel;
+    private string? _conversationModel;
     private AgentConnection? _connection;
     private string _connectionText = "Sparky verbindet sich …";
     private string? _loginCode;
@@ -145,6 +150,45 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     public AsyncRelayCommand SignInCommand { get; }
 
+    /// <summary>Models to choose from; the first entry is the runtime default.</summary>
+    public ObservableCollection<AgentModel> Models { get; } = [];
+
+    public bool HasModels => Models.Count > 0;
+
+    public bool CanChangeModel => HasModels && !IsBusy;
+
+    /// <summary>Chosen language model. A change takes effect with the next message (the session is reopened then).</summary>
+    public AgentModel? SelectedModel
+    {
+        get => _selectedModel;
+        set
+        {
+            if (value is not null && SetProperty(ref _selectedModel, value) && _settings is not null)
+            {
+                _settings.Model = value.Id;
+            }
+        }
+    }
+
+    private async Task LoadModelsAsync()
+    {
+        var models = await _agent.ListModelsAsync();
+        Models.Clear();
+        if (models.Count > 0)
+        {
+            Models.Add(new AgentModel(null, "Standard"));
+            foreach (var model in models)
+            {
+                Models.Add(model);
+            }
+        }
+
+        var saved = _settings?.Model;
+        SetProperty(ref _selectedModel, Models.FirstOrDefault(m => m.Id == saved) ?? Models.FirstOrDefault(), nameof(SelectedModel));
+        OnPropertyChanged(nameof(HasModels));
+        OnPropertyChanged(nameof(CanChangeModel));
+    }
+
     /// <summary>Asks the agent runtime for login and Copilot access and updates the start screen.</summary>
     public async Task CheckConnectionAsync()
     {
@@ -153,6 +197,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         try
         {
             ApplyStatus(await _agent.GetStatusAsync());
+            if (IsReady)
+            {
+                await LoadModelsAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -183,6 +231,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             }
 
             ApplyStatus(await login.Completion);
+            if (IsReady)
+            {
+                await LoadModelsAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -390,6 +442,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         {
             if (SetProperty(ref _isBusy, value))
             {
+                OnPropertyChanged(nameof(CanChangeModel));
                 SendCommand.NotifyCanExecuteChanged();
                 CancelCommand.NotifyCanExecuteChanged();
                 NotifyThreadCommands();
@@ -828,7 +881,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     private async Task<IAgentConversation> EnsureConversationAsync(Project project, ChatThread thread, bool resume, CancellationToken ct)
     {
-        if (_conversation is not null && _conversation.ThreadId == thread.Id)
+        var model = SelectedModel?.Id;
+        if (_conversation is not null && _conversation.ThreadId == thread.Id && _conversationModel == model)
         {
             return _conversation;
         }
@@ -840,7 +894,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             await _projects.GetInstructionsAsync(project.Id, ct),
             await knowledge.GetIndexMarkdownAsync(ct));
         _conversation = await _agent.OpenAsync(
-            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this), ct);
+            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this, model), ct);
+        _conversationModel = model;
         return _conversation;
     }
 

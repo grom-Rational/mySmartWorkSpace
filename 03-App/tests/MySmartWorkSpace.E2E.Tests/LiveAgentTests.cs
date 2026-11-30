@@ -68,6 +68,23 @@ public sealed class LiveAgentTests : IDisposable
     }
 
     [Fact]
+    public async Task Agent_ListsModels_AndResumesConversationWithOtherModel()
+    {
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var models = await agent.ListModelsAsync();
+        Assert.True(models.Count >= 2, "need at least two models");
+        var threadId = Guid.NewGuid().ToString();
+
+        await AskAsync(agent, kb, new NoBrowser(), threadId, resume: false,
+            "Merke dir für dieses Gespräch: Mein Lieblingstier ist der Kolibri. Antworte nur mit OK.", model: models[0].Id);
+        var (answer, _) = await AskAsync(agent, kb, new NoBrowser(), threadId, resume: true,
+            "Was ist mein Lieblingstier? Antworte mit einem Wort.", model: models[1].Id);
+
+        Assert.Contains("Kolibri", answer, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Conversation_IsResumedAfterRestart()
     {
         var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
@@ -206,10 +223,10 @@ public sealed class LiveAgentTests : IDisposable
     }
 
     private static async Task<(string Answer, List<string> Tools)> AskAsync(
-        IAgentPort agent, IKnowledgeBase kb, IBrowserPort browser, string threadId, bool resume, string prompt, IActionApproval? approval = null)
+        IAgentPort agent, IKnowledgeBase kb, IBrowserPort browser, string threadId, bool resume, string prompt, IActionApproval? approval = null, string? model = null)
     {
         var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
-        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(threadId, resume, system, Path.GetTempPath(), kb, browser, approval));
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(threadId, resume, system, Path.GetTempPath(), kb, browser, approval, model));
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var answer = new StringBuilder();
         var tools = new List<string>();

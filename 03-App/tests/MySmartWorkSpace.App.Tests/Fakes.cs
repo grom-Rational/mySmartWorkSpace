@@ -93,6 +93,10 @@ internal sealed class FakeAgent : IAgentPort
 
     public AgentStatus Status { get; set; } = new(AgentConnection.Ready, "octocat");
 
+    public List<AgentModel> Models { get; } = [new("model-a", "Model A"), new("model-b", "Model B")];
+
+    public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AgentModel>>([.. Models]);
+
     public TaskCompletionSource<AgentStatus>? PendingLogin { get; private set; }
 
     public Task<AgentStatus> GetStatusAsync(CancellationToken ct = default) => Task.FromResult(Status);
