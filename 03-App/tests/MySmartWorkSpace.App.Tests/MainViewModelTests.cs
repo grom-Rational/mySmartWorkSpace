@@ -188,9 +188,16 @@ public sealed class MainViewModelTests : IAsyncLifetime
     {
         for (var i = 0; i < 200; i++)
         {
-            if (probe() is { } value)
+            try
             {
-                return value;
+                if (probe() is { } value)
+                {
+                    return value;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // The view model may add a message while we enumerate (tests have no UI thread); retry.
             }
 
             await Task.Delay(10);
