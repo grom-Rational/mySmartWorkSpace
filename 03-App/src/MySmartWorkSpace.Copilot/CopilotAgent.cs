@@ -141,6 +141,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         {
             var login = session.Rpc.Accounts.Login;
             var begun = await login.BeginAsync(Microsoft.Copilot.Rpc.LoginProviderKind.GitHub, Microsoft.Copilot.Rpc.AuthLoginMethod.DeviceCode, null, null, ct).ConfigureAwait(false);
+            LogLogin($"begin: first step {begun.Step?.Kind}");
             var step = begun.Step;
             while (step is not Microsoft.Copilot.Rpc.AuthLoginStepDeviceCode)
             {
@@ -172,27 +173,99 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         try
         {
             var login = session.Rpc.Accounts.Login;
+            string? input = null;
             for (var i = 0; i < 10; i++)
             {
-                var step = await login.AdvanceAsync(flowId, null, ct).ConfigureAwait(false);
+                // advance blocks while the runtime polls GitHub until the user has entered the code.
+                var step = await login.AdvanceAsync(flowId, input, ct).ConfigureAwait(false);
+                input = null;
+                LogLogin($"step {step?.Kind}");
                 switch (step)
                 {
                     case Microsoft.Copilot.Rpc.AuthLoginStepError error:
+                        LogLogin($"error: {error.Message}");
                         return new AgentStatus(AgentConnection.NotSignedIn, Message: error.Message);
-                    case Microsoft.Copilot.Rpc.AuthLoginStepCompleted:
-                        return await GetStatusAsync(ct).ConfigureAwait(false);
+
+                    case Microsoft.Copilot.Rpc.AuthLoginStepCompleted { Result: var result }:
+                        LogLogin($"completed: status={result?.Status} login={result?.Login} accounts={result?.Accounts?.Count ?? 0}");
+                        if (result is null || result.Status == Microsoft.Copilot.Rpc.AuthLoginResultStatus.Completed)
+                        {
+                            await DropSessionAsync(client, session).ConfigureAwait(false);
+                            return await VerifyPersistedLoginAsync(ct).ConfigureAwait(false);
+                        }
+
+                        if (result.Status == Microsoft.Copilot.Rpc.AuthLoginResultStatus.NeedsAccountSelection && result.Accounts is [var first, ..])
+                        {
+                            // Credentials are saved; pick the (usually only) GitHub account to finish sign-in.
+                            input = first.SelectionId;
+                            continue;
+                        }
+
+                        if (result.Status == Microsoft.Copilot.Rpc.AuthLoginResultStatus.NeedsPlaintextConsent)
+                        {
+                            return new AgentStatus(AgentConnection.NotSignedIn,
+                                Message: "Die Anmeldung kann auf diesem PC nicht sicher gespeichert werden (Windows-Anmeldeinformationsverwaltung nicht verfügbar).");
+                        }
+
+                        return new AgentStatus(AgentConnection.NotSignedIn, Message: $"Anmeldung nicht abgeschlossen ({result.Status}).");
                 }
             }
 
-            return await GetStatusAsync(ct).ConfigureAwait(false);
+            await DropSessionAsync(client, session).ConfigureAwait(false);
+            return await VerifyPersistedLoginAsync(ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            LogLogin($"exception: {ex.GetType().Name}: {ex.Message}");
             return new AgentStatus(AgentConnection.NotSignedIn, Message: ex.Message);
         }
         finally
         {
             await DropSessionAsync(client, session).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A login must survive a restart: restart the runtime client and ask again, so the start screen
+    /// never reports "connected" for a login that only lived in the helper session.
+    /// </summary>
+    private async Task<AgentStatus> VerifyPersistedLoginAsync(CancellationToken ct)
+    {
+        await RestartClientAsync().ConfigureAwait(false);
+        var status = await GetStatusAsync(ct).ConfigureAwait(false);
+        LogLogin($"after restart: {status.State} {status.Login} {status.Message}");
+        return status.State == AgentConnection.NotSignedIn
+            ? status with { Message = "Die Anmeldung bei GitHub hat geklappt, wurde aber nicht gespeichert. " + status.Message }
+            : status;
+    }
+
+    private async Task RestartClientAsync()
+    {
+        await _startGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_client is not null)
+            {
+                await _client.DisposeAsync().ConfigureAwait(false);
+                _client = null;
+            }
+        }
+        finally
+        {
+            _startGate.Release();
+        }
+    }
+
+    /// <summary>Diagnostics for sign-in problems on user machines (no tokens or codes are written).</summary>
+    private void LogLogin(string message)
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(_baseDirectory, "login.log"), $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // diagnostics only
         }
     }
 
