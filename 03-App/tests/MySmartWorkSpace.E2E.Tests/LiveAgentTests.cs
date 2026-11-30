@@ -28,6 +28,16 @@ public sealed class LiveAgentTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(status.Login));
     }
 
+    /// <summary>Regression: the login helper session must be accepted by the runtime (Empty mode needs an explicit tool set).</summary>
+    [Fact]
+    public async Task Agent_BeginLogin_ReturnsDeviceCode()
+    {
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var login = await agent.BeginLoginAsync();
+        Assert.False(string.IsNullOrWhiteSpace(login.UserCode));
+        Assert.StartsWith("https://", login.VerificationUri, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Agent_UsesKnowledgeBase_ToAnswer()
     {

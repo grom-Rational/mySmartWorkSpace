@@ -133,6 +133,8 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         var session = await client.CreateSessionAsync(new CreateSessionOptions
         {
             SessionId = $"login-{Guid.NewGuid():N}",
+            // Empty client mode requires an explicit tool set per session; the login helper needs none.
+            Tools = new SessionToolOptions { AvailableTools = new ToolSet() },
             Permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll },
         }, ct).ConfigureAwait(false);
         try
