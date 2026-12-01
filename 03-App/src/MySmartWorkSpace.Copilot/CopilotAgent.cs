@@ -32,7 +32,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         var client = await GetClientAsync(ct).ConfigureAwait(false);
         var browser = request.Approval is null ? request.Browser : new GuardedBrowser(request.Browser, request.Approval);
-        var skills = _skills.Create(new SkillContext(request.Knowledge, browser, request.WorkingDirectory, request.Approval));
+        var skills = _skills.Create(new SkillContext(request.Knowledge, browser, request.WorkingDirectory, request.Approval, request.Display));
         var tools = CopilotTools.Create(skills);
         var toolSet = new ToolSet();
         foreach (var tool in tools)

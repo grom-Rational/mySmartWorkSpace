@@ -4,6 +4,11 @@
     <Project Path="src/MySmartWorkSpace.Copilot/MySmartWorkSpace.Copilot.csproj" />
     <Project Path="src/MySmartWorkSpace.App/MySmartWorkSpace.App.csproj" />
     <Project Path="src/MySmartWorkSpace.Skills.Office/MySmartWorkSpace.Skills.Office.csproj" />
+    <Project Path="src/MySmartWorkSpace.Plugin.Abstractions/MySmartWorkSpace.Plugin.Abstractions.csproj" />
+    <Project Path="src/MySmartWorkSpace.PluginHost/MySmartWorkSpace.PluginHost.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/SamplePlugin/SamplePlugin.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/HiddenDesktopHost/HiddenDesktopHost.csproj" />
@@ -13,5 +18,6 @@
     <Project Path="tests/MySmartWorkSpace.App.Tests/MySmartWorkSpace.App.Tests.csproj" />
     <Project Path="tests/MySmartWorkSpace.E2E.Tests/MySmartWorkSpace.E2E.Tests.csproj" />
     <Project Path="tests/MySmartWorkSpace.Skills.Tests/MySmartWorkSpace.Skills.Tests.csproj" />
+    <Project Path="tests/MySmartWorkSpace.PluginHost.Tests/MySmartWorkSpace.PluginHost.Tests.csproj" />
   </Folder>
 </Solution>

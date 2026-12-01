@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>MySmartWorkSpace.PluginHost</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The WPF SDK drops this implicit using (name clash with System.Windows.Shapes.Path). -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MySmartWorkSpace.Core\MySmartWorkSpace.Core.csproj" />
+    <ProjectReference Include="..\MySmartWorkSpace.Plugin.Abstractions\MySmartWorkSpace.Plugin.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MySmartWorkSpace.PluginHost.Tests" />
+  </ItemGroup>
+</Project>

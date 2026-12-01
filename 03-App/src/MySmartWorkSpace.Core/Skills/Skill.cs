@@ -7,8 +7,15 @@ namespace MySmartWorkSpace.Core.Skills;
 /// One tool the agent can call. <see cref="Handler"/> is a delegate whose parameters carry
 /// <see cref="System.ComponentModel.DescriptionAttribute"/>s; the agent adapter derives the JSON schema from it.
 /// It must return <c>Task&lt;string&gt;</c> and may take a trailing <see cref="CancellationToken"/>.
+/// An <see cref="Interceptor"/> wraps every call of the model (approval, error handling, result filtering).
 /// </summary>
-public sealed record AgentTool(string Name, string Description, Delegate Handler);
+public sealed record AgentTool(string Name, string Description, Delegate Handler, IToolInterceptor? Interceptor = null);
+
+/// <summary>Surrounds a tool call made by the model. <paramref name="invoke"/> runs the tool and returns its result text.</summary>
+public interface IToolInterceptor
+{
+    Task<string> InvokeAsync(Func<Task<string>> invoke, CancellationToken ct);
+}
 
 /// <summary>A cohesive capability (browser, knowledge, excel, …) made of tools plus usage guidance for the model.</summary>
 public interface ISkill
@@ -26,7 +33,7 @@ public interface ISkill
 }
 
 /// <summary>Everything a skill may depend on for one conversation. <paramref name="ProjectDirectory"/> is null outside a project.</summary>
-public sealed record SkillContext(IKnowledgeBase Knowledge, IBrowserPort Browser, string? ProjectDirectory = null, IActionApproval? Approval = null);
+public sealed record SkillContext(IKnowledgeBase Knowledge, IBrowserPort Browser, string? ProjectDirectory = null, IActionApproval? Approval = null, IUserDisplay? Display = null);
 
 /// <summary>Creates the skills for a conversation. Skills are registered once at startup and instantiated per conversation.</summary>
 public sealed class SkillRegistry

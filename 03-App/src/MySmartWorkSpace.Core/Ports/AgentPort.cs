@@ -22,7 +22,8 @@ public sealed record AgentConversationRequest(
     IKnowledgeBase Knowledge,
     IBrowserPort Browser,
     IActionApproval? Approval = null,
-    string? Model = null);
+    string? Model = null,
+    IUserDisplay? Display = null);
 
 /// <summary>A language model the signed-in account can use.</summary>
 public sealed record AgentModel(string? Id, string Name);

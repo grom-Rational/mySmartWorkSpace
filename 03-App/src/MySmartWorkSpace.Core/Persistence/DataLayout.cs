@@ -27,6 +27,18 @@ public sealed class DataLayout
 
     public string SettingsFile => Path.Combine(Root, "settings.json");
 
+    /// <summary>Plugins: {root}/plugins/{pluginId}/plugin.json + DLLs (copied in by the user, loaded at app start).</summary>
+    public string PluginsDirectory => Path.Combine(Root, "plugins");
+
+    /// <summary>Own data of a plugin (the plugin folder itself stays read-only): {root}/plugin-data/{pluginId}.</summary>
+    public string PluginData(string pluginId) => Path.Combine(Root, "plugin-data", Validate(pluginId));
+
+    /// <summary>Plugins switched off by the user ({ "disabled": [ids] }).</summary>
+    public string PluginSettingsFile => Path.Combine(Root, "plugins.json");
+
+    /// <summary>Host log of plugin loading and plugin messages.</summary>
+    public string PluginLogFile => Path.Combine(Root, "plugins.log");
+
     /// <summary>Global script skills: {root}/skills/{name}/SKILL.md.</summary>
     public string SkillsDirectory => Path.Combine(Root, "skills");
 

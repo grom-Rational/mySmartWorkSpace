@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MySmartWorkSpace.Samples</RootNamespace>
+    <AssemblyName>SamplePlugin</AssemblyName>
+    <!-- Writes a .deps.json next to the DLL so the host can find the plugin's own dependencies. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The WPF SDK drops this implicit using (name clash with System.Windows.Shapes.Path). -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The host provides the contract assembly: do not ship it in the plugin folder. -->
+    <ProjectReference Include="..\..\src\MySmartWorkSpace.Plugin.Abstractions\MySmartWorkSpace.Plugin.Abstractions.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

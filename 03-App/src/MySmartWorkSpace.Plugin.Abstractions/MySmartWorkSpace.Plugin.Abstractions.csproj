@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- net8: loadable by the net10 host and referenceable by plugins on net8 or newer. -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>MySmartWorkSpace.Plugins</RootNamespace>
+    <Version>1.0.0</Version>
+    <PackageId>MySmartWorkSpace.Plugin.Abstractions</PackageId>
+    <Description>Contract between mySmartWorkSpace and its plugins.</Description>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

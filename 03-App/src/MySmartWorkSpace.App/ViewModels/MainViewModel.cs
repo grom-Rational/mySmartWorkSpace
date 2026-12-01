@@ -894,7 +894,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             await _projects.GetInstructionsAsync(project.Id, ct),
             await knowledge.GetIndexMarkdownAsync(ct));
         _conversation = await _agent.OpenAsync(
-            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this, model), ct);
+            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this, model, this), ct);
         _conversationModel = model;
         return _conversation;
     }
