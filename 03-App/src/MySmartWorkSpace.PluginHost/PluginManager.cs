@@ -29,7 +29,8 @@ public sealed partial class PluginManager
         IPluginSettings settings,
         PluginLog log,
         Dispatcher dispatcher,
-        IPluginBrowserFactory? browsers = null)
+        IPluginBrowserFactory? browsers = null,
+        string? catalogSource = null)
     {
         _pluginsDirectory = pluginsDirectory;
         _dataDirectory = dataDirectory;
@@ -37,12 +38,18 @@ public sealed partial class PluginManager
         _log = log;
         _dispatcher = dispatcher;
         _browsers = browsers;
+        Store = new PluginStore(pluginsDirectory, catalogSource, log);
         Settings.HandlerFailed = ex => _log.Write(PluginLogLevel.Warning, "host", "A plugin failed while handling a settings change.", ex);
         Settings.Changed += (_, _) =>
         {
             foreach (var plugin in Plugins)
             {
                 plugin.RefreshTexts();
+            }
+
+            foreach (var entry in Available)
+            {
+                entry.RefreshTexts();
             }
         };
     }
@@ -66,6 +73,9 @@ public sealed partial class PluginManager
 
     public async Task LoadAllAsync(CancellationToken ct = default)
     {
+        // Prepared installations are swapped in first: no plugin DLL is loaded (and locked) yet.
+        // The caller's context is kept (no ConfigureAwait(false)): plugins are still created where they were before.
+        await Task.Run(Store.ApplyPendingChanges, CancellationToken.None);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var toStart = new List<PluginInfo>();
 
@@ -204,7 +214,7 @@ public sealed partial class PluginManager
 
     private IEnumerable<string> Discover() =>
         Directory.Exists(_pluginsDirectory)
-            ? Directory.EnumerateDirectories(_pluginsDirectory).Order(StringComparer.OrdinalIgnoreCase)
+            ? Directory.EnumerateDirectories(_pluginsDirectory).Where(d => !Path.GetFileName(d).StartsWith('.')).Order(StringComparer.OrdinalIgnoreCase)
             : [];
 
     private async Task StartAsync(PluginInfo info, CancellationToken ct)

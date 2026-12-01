@@ -9,16 +9,22 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,20">
         <StackPanel>
             <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12.5"
-                       Text="{loc:L De='Ein Plugin ist ein Ordner mit plugin.json und DLLs. Installieren, Aktualisieren und Entfernen geschieht durch Kopieren bzw. Löschen des Ordners; das Deaktivieren gilt ebenfalls erst nach einem Neustart der App.', En='A plugin is a folder with plugin.json and DLLs. Install, update and remove by copying or deleting the folder; switching a plugin off also applies after the app is restarted.'}" />
-            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                <Button Content="{loc:L De='Plugin-Ordner öffnen', En='Open plugins folder'}" Style="{StaticResource OutlineButton}" Padding="12,5" Margin="0,0,8,0" Click="OpenPluginsFolder_Click" />
-                <Button Content="{loc:L De='Protokoll öffnen', En='Open log'}" Style="{StaticResource OutlineButton}" Padding="12,5" Click="OpenLog_Click" />
-            </StackPanel>
+                       Text="{loc:L De='Plugins binden andere Anwendungen in mySmartWorkSpace ein. Installieren, Aktualisieren und Entfernen geschieht hier mit einem Klick und gilt nach einem Neustart der App.', En='Plugins connect other applications to mySmartWorkSpace. Install, update and remove with one click here; the change applies after the app is restarted.'}" />
 
-            <TextBlock x:Name="EmptyText" Margin="0,24,0,0" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed"
+            <Border x:Name="RestartPanel" Visibility="Collapsed" Background="{StaticResource AccentSoftBrush}" CornerRadius="10" Padding="16,12" Margin="0,12,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{loc:L De='Jetzt neu starten', En='Restart now'}" Style="{StaticResource OutlineButton}" Padding="12,5" VerticalAlignment="Center"
+                            Click="Restart_Click" AutomationProperties.AutomationId="PluginsRestartButton" />
+                    <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
+                               Text="{loc:L De='Änderungen sind vorbereitet. Sie werden beim nächsten Start der App wirksam.', En='Changes are prepared. They take effect the next time the app starts.'}" />
+                </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,18,0,6" Text="{loc:L De='INSTALLIERT', En='INSTALLED'}" />
+            <TextBlock x:Name="EmptyText" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed"
                        Text="{loc:L De='Es sind keine Plugins installiert.', En='No plugins are installed.'}" />
 
-            <ItemsControl x:Name="PluginItems" Margin="0,12,0,0">
+            <ItemsControl x:Name="PluginItems">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
@@ -39,6 +45,7 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
+                                <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}" />
                                 <Border Background="{StaticResource ErrorBackBrush}" CornerRadius="8" Padding="10,8" Margin="0,8,0,0">
                                     <Border.Style>
                                         <Style TargetType="Border">
@@ -54,8 +61,12 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                     <CheckBox Content="{loc:L De='Aktiv', En='Active'}" IsChecked="{Binding Enabled, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,16,0" Click="Enabled_Click"
                                               ToolTip="{loc:L De='Gilt nach einem Neustart der App', En='Applies after the app is restarted'}" />
+                                    <Button Content="{loc:L De='Aktualisieren', En='Update'}" Style="{StaticResource OutlineButton}" Padding="10,4" Margin="0,0,8,0" Click="Update_Click"
+                                            Visibility="{Binding CanUpdate, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="PluginUpdateButton" />
                                     <Button Content="{loc:L De='Ansicht öffnen', En='Open view'}" Style="{StaticResource OutlineButton}" Padding="10,4" Margin="0,0,8,0" Click="OpenView_Click"
                                             Visibility="{Binding HasView, Converter={StaticResource BoolToVisibility}}" />
+                                    <Button Content="{loc:L De='Entfernen', En='Remove'}" Style="{StaticResource OutlineButton}" Padding="10,4" Margin="0,0,8,0" Click="Remove_Click"
+                                            Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="PluginRemoveButton" />
                                     <Button Content="{loc:L De='Ordner öffnen', En='Open folder'}" Style="{StaticResource OutlineButton}" Padding="10,4" Click="OpenFolder_Click" />
                                 </StackPanel>
                             </StackPanel>
@@ -63,6 +74,37 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <DockPanel Margin="0,18,0,6">
+                <Button DockPanel.Dock="Right" Content="{loc:L De='Erneut prüfen', En='Check again'}" Style="{StaticResource OutlineButton}" Padding="10,3" Click="RefreshCatalog_Click"
+                        AutomationProperties.AutomationId="PluginsRefreshButton" />
+                <TextBlock Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Text="{loc:L De='VERFÜGBAR', En='AVAILABLE'}" />
+            </DockPanel>
+            <TextBlock x:Name="CatalogText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12.5" Margin="0,0,0,8" />
+
+            <ItemsControl x:Name="AvailableItems">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="{loc:L De='Installieren', En='Install'}" Style="{StaticResource OutlineButton}" Padding="12,4" Click="Install_Click"
+                                            Visibility="{Binding CanInstall, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="PluginInstallButton" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding VersionText, StringFormat='Version {0}'}" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button Content="{loc:L De='Plugin-Ordner öffnen', En='Open plugins folder'}" Style="{StaticResource OutlineButton}" Padding="12,5" Margin="0,0,8,0" Click="OpenPluginsFolder_Click" />
+                <Button Content="{loc:L De='Protokoll öffnen', En='Open log'}" Style="{StaticResource OutlineButton}" Padding="12,5" Click="OpenLog_Click" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

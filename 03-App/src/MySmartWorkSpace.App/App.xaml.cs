@@ -76,7 +76,7 @@ public partial class App : Application
             _browser = new WebView2Browser(window.BrowserHost);
             Directory.CreateDirectory(layout.SkillsDirectory);
             _plugins = new PluginManager(layout.PluginsDirectory, layout.PluginData, new FilePluginSettings(layout.PluginSettingsFile), new PluginLog(layout.PluginLogFile),
-                Dispatcher, new WebView2PluginBrowserFactory(() => layout.BrowserProfile("allgemein"), Dispatcher));
+                Dispatcher, new WebView2PluginBrowserFactory(() => layout.BrowserProfile("allgemein"), Dispatcher), PluginSource());
             _plugins.Settings.IsDark = ThemeManager.IsDark;
             _plugins.Settings.Model = settings.Model;
             await _plugins.LoadAllAsync();
@@ -117,6 +117,11 @@ public partial class App : Application
                 window.RestoreBrowserPlacement();
             }
             _ = _viewModel.CheckConnectionAsync();
+            if (smokeResultFile is null || PluginSourceOverride() is not null)
+            {
+                _ = _plugins.RefreshCatalogAsync();
+            }
+
             await splash;
             window.Activate();
 
@@ -145,6 +150,17 @@ public partial class App : Application
             Shutdown(1);
         }
     }
+
+    /// <summary>Plugin share set by MYSMARTWORKSPACE_PLUGIN_SOURCE (tests, other locations), or null.</summary>
+    private static string? PluginSourceOverride()
+    {
+        var configured = Environment.GetEnvironmentVariable("MYSMARTWORKSPACE_PLUGIN_SOURCE");
+        return string.IsNullOrWhiteSpace(configured) ? null : configured;
+    }
+
+    /// <summary>The plugin share: the override, else the "plugins" folder next to the app releases on the Rational share.</summary>
+    private static string PluginSource() =>
+        PluginSourceOverride() ?? Path.Combine(Updates.VelopackUpdateSource.DefaultShare, "plugins");
 
     protected override void OnExit(ExitEventArgs e)
     {

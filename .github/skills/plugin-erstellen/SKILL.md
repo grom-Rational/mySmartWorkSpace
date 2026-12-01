@@ -20,9 +20,11 @@ Quelle der Wahrheit ist `docs/plugins.md` im Repository mySmartWorkSpace. Lies s
 6. **Prüfen:**
    - Bestehende Tests der Anwendung laufen unverändert.
    - Plugin-Ordner bauen und in eine Test-Datenumgebung legen (`MYSMARTWORKSPACE_DATA_DIR`), App mit `--smoke-test <Datei>` starten: Ergebnis `OK`, `plugins.log` enthält `[<id>] Geladen`.
+   - Installationsweg prüfen: mit `build/publish-plugin.ps1 -Share <Temp-Share>` veröffentlichen und mit `MYSMARTWORKSPACE_PLUGIN_SOURCE=<Temp-Share>` testen (Beispiel: `Plugin_IsInstalledAndUpdatedFromTheShare` in `PluginE2ETests.cs`). Nie auf den echten Share veröffentlichen, ohne dass der Nutzer es verlangt.
    - Checkliste „Datenschutz und Sicherheit“ aus `docs/plugins.md` Punkt für Punkt durchgehen und das Ergebnis berichten.
    - Echte folgenreiche Aktionen **nie** in Tests oder Abnahmen ausführen (Trockenlauf-Modus der Anwendung nutzen).
 7. **Anleitung korrigieren:** Stößt du beim Umbau auf Lücken oder Fehler in `docs/plugins.md`, ändere sie im selben Zug im Repo mySmartWorkSpace.
+8. **Veröffentlichen (nur auf Wunsch des Nutzers):** `03-App/build/publish-plugin.ps1` (siehe `docs/plugins.md`, „Veröffentlichen (Autor)“). Anwender installieren das Plugin danach in der App mit einem Klick. Bei Anwendungen mit eigenem Release-Skript das Plugin dort mit der gleichen Version mit veröffentlichen (Vorbild: `build-installer.ps1`/`build-plugin.ps1` in FreigabeHub).
 
 ## Fallstricke
 

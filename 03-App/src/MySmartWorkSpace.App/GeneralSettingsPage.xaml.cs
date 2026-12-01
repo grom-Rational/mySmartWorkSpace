@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using MySmartWorkSpace.Core.Localization;
@@ -50,16 +49,5 @@ public partial class GeneralSettingsPage : UserControl
         RestartPanel.Visibility = theme == _themeAtStart ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void Restart_Click(object sender, RoutedEventArgs e)
-    {
-        var exe = Environment.ProcessPath;
-        if (exe is null)
-        {
-            return;
-        }
-
-        // Starts the new instance a moment after this one has ended, so both do not compete for the browser profile.
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping 127.0.0.1 -n 3 >nul & start \"\" \"{exe}\"") { CreateNoWindow = true, UseShellExecute = false });
-        Application.Current.Shutdown();
-    }
+    private void Restart_Click(object sender, RoutedEventArgs e) => AppRestart.Now();
 }

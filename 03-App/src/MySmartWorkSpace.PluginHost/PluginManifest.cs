@@ -16,7 +16,8 @@ public sealed partial record PluginManifest(
     string? Description,
     string Assembly,
     string? EntryType,
-    Version AbstractionsVersion)
+    Version AbstractionsVersion,
+    bool Dev = false)
 {
     public const string FileName = "plugin.json";
 
@@ -75,15 +76,26 @@ public sealed partial record PluginManifest(
             string.IsNullOrWhiteSpace(raw.Description) ? null : raw.Description.Trim(),
             assembly,
             string.IsNullOrWhiteSpace(raw.EntryType) ? null : raw.EntryType.Trim(),
-            abstractions);
+            abstractions,
+            raw.Dev == true);
+    }
+
+    /// <summary>False if the plugin was built against a contract version this host does not support.</summary>
+    public bool IsCompatible
+    {
+        get
+        {
+            var host = PluginApi.Current;
+            return AbstractionsVersion.Major == host.Major && AbstractionsVersion.Minor <= host.Minor;
+        }
     }
 
     /// <summary>Throws if the plugin was built against a contract version this host does not support.</summary>
     public void EnsureCompatible()
     {
-        var host = PluginApi.Current;
-        if (AbstractionsVersion.Major != host.Major || AbstractionsVersion.Minor > host.Minor)
+        if (!IsCompatible)
         {
+            var host = PluginApi.Current;
             throw new PluginLoadException(Loc.T(
                 $"Das Plugin wurde für die Plugin-Schnittstelle {AbstractionsVersion.Major}.{AbstractionsVersion.Minor} gebaut, diese App unterstützt {host.Major}.{host.Minor}. Bitte Plugin oder App aktualisieren.",
                 $"The plugin was built for plugin interface {AbstractionsVersion.Major}.{AbstractionsVersion.Minor}, this app supports {host.Major}.{host.Minor}. Please update the plugin or the app."));
@@ -102,5 +114,6 @@ public sealed partial record PluginManifest(
         public string? Assembly { get; set; }
         public string? EntryType { get; set; }
         public string? AbstractionsVersion { get; set; }
+        public bool? Dev { get; set; }
     }
 }

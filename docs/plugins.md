@@ -11,11 +11,45 @@ Ein Plugin bringt eine bestehende Anwendung (z. B. FreigabeHub) in mySmartWorkSp
 | Laufzeit | im Prozess der App, jedes Plugin in einem eigenen `AssemblyLoadContext` |
 | Geteilt mit der App | nur `MySmartWorkSpace.Plugin.Abstractions` und das .NET/WPF-Framework |
 | Laden | alles im Plugin-Ordner wird beim App-Start automatisch geladen (Ordner gilt als vertrauenswürdig) |
-| Ändern | Ordner kopieren/ersetzen/löschen, wirksam nach Neustart; Deaktivieren in der Plugin-Übersicht (Zahnrad unten links) |
+| Installieren | Anwender: Zahnrad unten links > Plugins > „Verfügbar“ > „Installieren“, danach „Jetzt neu starten“. Quelle ist der Plugin-Share (siehe „Installieren und aktualisieren“) |
+| Ändern | Aktualisieren und Entfernen ebenfalls per Klick; Deaktivieren in der Plugin-Übersicht. Alles wirkt nach einem Neustart (kein Hot-Reload). Manuell kopierte/gelöschte Ordner funktionieren weiterhin |
 | Fehler | werden pro Plugin abgefangen; ein fehlerhaftes Plugin erscheint mit Meldung in der Übersicht, der Rest läuft weiter |
 | Protokoll | `%LOCALAPPDATA%\mySmartWorkSpace\plugins.log` |
 
-**Vertrauen:** Plugins laufen mit den vollen Rechten der App. Nur Plugins von vertrauenswürdigen Quellen in den Ordner legen.
+**Vertrauen:** Plugins laufen mit den vollen Rechten der App. Nur Plugins von vertrauenswürdigen Quellen installieren. Die Vertrauensgrenze ist der Plugin-Share: wer dort schreiben darf, kann Plugins verteilen. Die App fragt vor jeder Installation nach; die SHA-256-Prüfsumme erkennt beschädigte Dateien, ersetzt aber keine Signierung.
+
+## Installieren und aktualisieren (Anwender)
+
+1. Zahnrad unten links öffnen > **Plugins**. Ein roter Punkt am Zahnrad zeigt, dass es ein neues Plugin oder ein Update gibt.
+2. Unter **Verfügbar** auf **Installieren** klicken und die Rückfrage bestätigen (das Plugin läuft mit den vollen Rechten der App). Bei einem installierten Plugin steht **Aktualisieren** am Eintrag, wenn der Share eine höhere Version hat.
+3. **Jetzt neu starten.** Beim Start tauscht die App den Plugin-Ordner aus, bevor Plugins geladen werden (so sind keine DLLs gesperrt). Wer nicht sofort neu starten will, arbeitet einfach weiter: die Änderung gilt beim nächsten Start.
+4. **Entfernen** löscht den Plugin-Ordner beim nächsten Start. Die Daten des Plugins (`plugin-data\<id>`) bleiben erhalten und sind nach einer Neuinstallation wieder da.
+
+Besonderheiten:
+
+- Ist der Share nicht erreichbar (kein Netzwerk/VPN), steht „Der Plugin-Share ist nicht erreichbar“ in der Übersicht. Installierte Plugins laufen unverändert, der App-Start wird nie gebremst (Prüfung im Hintergrund, Zeitlimit 8 Sekunden). „Erneut prüfen“ wiederholt die Abfrage.
+- Ein Plugin, das eine neuere Plugin-Schnittstelle braucht als die App, wird grau mit „Benötigt neuere App-Version“ angezeigt und lässt sich nicht installieren.
+- Ordner, die von Hand (oder mit `build-plugin.ps1 -Install`) angelegt wurden, zählen als installiert. Steht in deren `plugin.json` `"dev": true`, bietet der Katalog nie ein Update an und überschreibt sie nie.
+- Ist ein ZIP beschädigt (Prüfsumme stimmt nicht) oder passen `id`/`version` in `plugin.json` nicht zum Dateinamen, wird es nicht angeboten bzw. die Installation abgelehnt; Einzelheiten stehen in `plugins.log`.
+
+Der Plugin-Share ist der Ordner `plugins` neben den App-Releases (`\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\plugins`). Für Tests oder einen anderen Ort: Umgebungsvariable `MYSMARTWORKSPACE_PLUGIN_SOURCE`.
+
+## Veröffentlichen (Autor)
+
+```
+<Share>\plugins\<id>\<id>-<version>.zip          plugin.json und die Plugin-Dateien direkt im ZIP
+<Share>\plugins\<id>\<id>-<version>.zip.sha256   "<sha256>  <Dateiname>"
+```
+
+Keine Index-Datei: die App liest `plugin.json` direkt aus den ZIPs und bietet je Plugin die höchste gültige Version an. Ältere Versionen bleiben liegen.
+
+```powershell
+.\build\publish-plugin.ps1 -Project .\samples\SamplePlugin -Version 1.1.0
+```
+
+Das Skript baut das Projekt, entfernt die Abstractions-DLL, schreibt die Version in `plugin.json`, prüft das Manifest (id, Version, Assembly, `.deps.json`), packt ZIP und Prüfsumme und legt beides auf dem Share ab. Die Prüfsumme wird vor dem ZIP geschrieben, die App sieht also nie eine halb kopierte Datei. Eine Version, die nicht höher ist als die vorhandene, wird abgelehnt (`-Force` überschreibt; ein Rollback ist ein älterer Stand mit **neuer, höherer** Version). `-NoPublish` baut nur das ZIP. Gemeinsame Funktionen: `build\plugin-package.ps1` (eine identische Kopie liegt in FreigabeHub). Selbsttest: `.\build\test-publish-plugin.ps1`.
+
+FreigabeHub: `build-installer.ps1 -Version x.y.z -CopyTo <Ordner>` legt bei einem Release neben der MSI auch das Plugin gleicher Version auf den Share (`build-plugin.ps1 -Publish`).
 
 ## Ordner und Manifest
 
@@ -46,6 +80,7 @@ plugins\
 - `assembly`: relativer Dateiname im Plugin-Ordner.
 - `entryType`: voll qualifizierter Name der `IPlugin`-Klasse. Optional, wenn die DLL genau eine öffentliche `IPlugin`-Klasse enthält.
 - `abstractionsVersion`: Version der Schnittstelle, gegen die gebaut wurde. Die Hauptversion muss übereinstimmen, die Nebenversion darf nicht höher sein als die der App.
+- `dev`: optional, `true` für Entwicklungsstände. Der Katalog bietet dafür nie ein Update an und überschreibt den Ordner nie.
 
 ## Projekt einrichten
 
@@ -146,7 +181,7 @@ Ziel: die Anwendung bleibt eigenständig lauffähig, das Plugin ist ein dünner 
 5. **Daten und Parallelbetrieb.** Soll das Plugin dieselben Einstellungen/Protokolle wie die Exe nutzen, den vorhandenen Ordner weiterverwenden und eine **Einzelinstanz-Sperre** (benannter Mutex) in Exe **und** Plugin einbauen, damit beide nie gleichzeitig arbeiten. Neue Plugins nutzen `host.DataDirectory`.
 6. **Badge** über `SetBadge` setzen, z. B. nach jeder Aktualisierung der Liste.
 7. **Tests.** Fachlogik wie bisher testen. Zusätzlich: Plugin-Ordner bauen, in einen Test-Datenordner legen und die App mit `--smoke-test <Ergebnisdatei>` und `MYSMARTWORKSPACE_DATA_DIR` starten (Beispiel: `03-App\tests\MySmartWorkSpace.E2E.Tests\PluginE2ETests.cs`).
-8. **Paketieren.** Ausgabeordner des Plugins (ohne `MySmartWorkSpace.Plugin.Abstractions.dll`) mit `plugin.json` als ZIP weitergeben. Installieren: Ordner nach `%LOCALAPPDATA%\mySmartWorkSpace\plugins\<id>\` entpacken, App neu starten.
+8. **Veröffentlichen.** `build\publish-plugin.ps1 -Project <csproj> -Version x.y.z` (siehe „Veröffentlichen (Autor)“). Anwender installieren und aktualisieren das Plugin danach in der App mit einem Klick; kein Entpacken, kein Ordnerkopieren. Für den lokalen Test genügt es, den Ausgabeordner nach `%LOCALAPPDATA%\mySmartWorkSpace\plugins\<id>\` zu kopieren (mit `"dev": true`, damit der Katalog ihn nicht überschreibt).
 
 ### Checkliste Datenschutz und Sicherheit
 
@@ -166,9 +201,13 @@ Ziel: die Anwendung bleibt eigenständig lauffähig, das Plugin ist ein dünner 
 | `muss Task<string> zurückgeben` | Werkzeug-Delegate hat einen anderen Rückgabetyp (bei `async` ohne Rückgabewert wird `Task` abgeleitet) |
 | `… Typen … lassen sich nicht lesen (fehlt eine Abhängigkeit …)` | eigene Abhängigkeit oder `.deps.json` fehlt im Plugin-Ordner (`EnableDynamicLoading`) |
 | `Die Initialisierung dauerte länger als 30 Sekunden` | `InitializeAsync` zu langsam; Arbeit in den Hintergrund verlagern |
+| „Der Plugin-Share ist nicht erreichbar“ | kein Netzwerk/VPN oder kein Zugriff auf den Share; installierte Plugins laufen trotzdem. „Erneut prüfen“, `plugins.log` zeigt die Ursache |
+| „Die Prüfsumme des Plugins stimmt nicht“ | ZIP beschädigt oder noch im Kopiervorgang; später erneut versuchen oder neu veröffentlichen |
+| Plugin fehlt unter „Verfügbar“ | `.sha256`-Datei fehlt, `id`/`version` in `plugin.json` passen nicht zum Dateinamen, oder das ZIP ist nicht lesbar (steht in `plugins.log`) |
+| „Der Plugin-Ordner ist gesperrt; die Änderung wird beim nächsten Start erneut versucht“ | die alte App-Instanz lief beim Neustart noch; App normal neu starten |
 
 Details und Stack-Traces stehen immer in `plugins.log`.
 
 ## Grenzen von Version 1
 
-Kein Hot-Reload, keine Signierung/Aktivierungsabfrage, keine Plugins in eigenen Prozessen, kein KI-Dienst des Hosts, keine Chat-Karten und kein Tray-Hinweis durch Plugins. Unbehandelte Ausnahmen auf eigenen Threads eines Plugins können die App beenden (gleicher Prozess).
+Kein Hot-Reload (Installieren, Aktualisieren und Entfernen wirken nach einem Neustart), keine Signierung (nur Prüfsumme; Vertrauensgrenze ist der Plugin-Share), kein stilles Auto-Update, keine Aktivierungsabfrage, keine Plugins in eigenen Prozessen, kein KI-Dienst des Hosts, keine Chat-Karten und kein Tray-Hinweis durch Plugins. Unbehandelte Ausnahmen auf eigenen Threads eines Plugins können die App beenden (gleicher Prozess).

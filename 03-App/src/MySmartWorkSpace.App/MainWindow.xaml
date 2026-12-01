@@ -194,8 +194,12 @@
 
             <!-- Version + plugin overview (bottom) -->
             <DockPanel DockPanel.Dock="Bottom" Margin="0,4,8,6">
-                <Button DockPanel.Dock="Right" x:Name="PluginsButton" Style="{StaticResource IconButton}" Content="&#xE713;" Width="28" Height="28"
-                        ToolTip="{loc:L De='Einstellungen', En='Settings'}" Click="Plugins_Click" AutomationProperties.AutomationId="PluginsButton" />
+                <Grid DockPanel.Dock="Right">
+                    <Button x:Name="PluginsButton" Style="{StaticResource IconButton}" Content="&#xE713;" Width="28" Height="28"
+                            ToolTip="{loc:L De='Einstellungen', En='Settings'}" Click="Plugins_Click" AutomationProperties.AutomationId="PluginsButton" />
+                    <Ellipse x:Name="PluginsNewsDot" Width="8" Height="8" Fill="{StaticResource ErrorBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,3,0"
+                             IsHitTestVisible="False" Visibility="Collapsed" AutomationProperties.AutomationId="PluginsNewsDot" />
+                </Grid>
                 <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="20,0,16,0" VerticalAlignment="Center" />
             </DockPanel>
 

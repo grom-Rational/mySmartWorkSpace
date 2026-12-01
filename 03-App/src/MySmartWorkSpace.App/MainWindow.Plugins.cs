@@ -22,7 +22,19 @@ public partial class MainWindow
         PluginList.ItemsSource = plugins.Loaded.Where(p => p.View is not null).ToList();
         PluginNav.Visibility = PluginList.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         plugins.ViewRequested += (plugin, target) => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, target));
+        plugins.CatalogChanged += (_, _) => Dispatcher.InvokeAsync(UpdateNewsDot);
+        UpdateNewsDot();
         ThreadList.PreviewMouseDown += (_, _) => HidePluginView();
+    }
+
+    /// <summary>The dot at the settings button: a new plugin or an update can be installed.</summary>
+    private void UpdateNewsDot()
+    {
+        var news = _plugins?.HasNews == true;
+        PluginsNewsDot.Visibility = news ? Visibility.Visible : Visibility.Collapsed;
+        PluginsButton.ToolTip = news
+            ? Core.Localization.Loc.T("Einstellungen (neue Plugins oder Updates verfügbar)", "Settings (new plugins or updates available)")
+            : Core.Localization.Loc.T("Einstellungen", "Settings");
     }
 
     /// <summary>The plugin whose view is shown; null while the chat is shown.</summary>

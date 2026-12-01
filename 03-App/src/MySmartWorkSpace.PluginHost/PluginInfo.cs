@@ -25,6 +25,9 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
     private int? _badge;
     private bool _enabled = true;
     private bool _restartRequired;
+    private CatalogEntry? _availableUpdate;
+    private bool _updatePending;
+    private bool _removalPending;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -40,6 +43,91 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
     public string Version => Manifest?.Version ?? "?";
 
     public string? Description => Manifest?.Description;
+
+    /// <summary>Name of the plugin's folder below the plugins folder.</summary>
+    public string FolderName => Path.GetFileName(Directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+
+    /// <summary>A development build: the catalog never replaces it.</summary>
+    public bool IsDev => Manifest?.Dev == true;
+
+    /// <summary>A newer version on the share, or null.</summary>
+    public CatalogEntry? AvailableUpdate
+    {
+        get => _availableUpdate;
+        internal set
+        {
+            if (Set(ref _availableUpdate, value))
+            {
+                RaiseCatalogProperties();
+            }
+        }
+    }
+
+    /// <summary>An update was prepared; it is installed at the next start.</summary>
+    public bool UpdatePending
+    {
+        get => _updatePending;
+        internal set
+        {
+            if (Set(ref _updatePending, value))
+            {
+                RaiseCatalogProperties();
+            }
+        }
+    }
+
+    /// <summary>The plugin is deleted at the next start.</summary>
+    public bool RemovalPending
+    {
+        get => _removalPending;
+        internal set
+        {
+            if (Set(ref _removalPending, value))
+            {
+                RaiseCatalogProperties();
+            }
+        }
+    }
+
+    public bool CanUpdate => AvailableUpdate is { Compatible: true } && !IsDev && !UpdatePending && !RemovalPending;
+
+    public bool CanRemove => !RemovalPending;
+
+    /// <summary>One line about updates or pending changes; empty if there is nothing to say.</summary>
+    public string NoticeText
+    {
+        get
+        {
+            if (RemovalPending)
+            {
+                return Loc.T("Wird nach dem Neustart entfernt.", "Will be removed after the restart.");
+            }
+
+            if (UpdatePending)
+            {
+                return Loc.T($"Wird nach dem Neustart auf Version {AvailableUpdate?.VersionText} aktualisiert.", $"Will be updated to version {AvailableUpdate?.VersionText} after the restart.");
+            }
+
+            if (AvailableUpdate is null || IsDev)
+            {
+                return string.Empty;
+            }
+
+            return AvailableUpdate.Compatible
+                ? Loc.T($"Update verfügbar: Version {AvailableUpdate.VersionText}", $"Update available: version {AvailableUpdate.VersionText}")
+                : Loc.T($"Version {AvailableUpdate.VersionText} benötigt eine neuere App-Version.", $"Version {AvailableUpdate.VersionText} needs a newer app version.");
+        }
+    }
+
+    public bool HasNotice => NoticeText.Length > 0;
+
+    private void RaiseCatalogProperties()
+    {
+        Raise(nameof(CanUpdate));
+        Raise(nameof(CanRemove));
+        Raise(nameof(NoticeText));
+        Raise(nameof(HasNotice));
+    }
 
     public PluginStatus Status
     {
@@ -139,7 +227,11 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
     }
 
     /// <summary>Re-reads language-dependent texts (status) after the interface language changed.</summary>
-    public void RefreshTexts() => Raise(nameof(StatusText));
+    public void RefreshTexts()
+    {
+        Raise(nameof(StatusText));
+        Raise(nameof(NoticeText));
+    }
 
     private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
