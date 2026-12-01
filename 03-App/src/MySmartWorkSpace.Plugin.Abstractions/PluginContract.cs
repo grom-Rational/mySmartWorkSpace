@@ -11,7 +11,7 @@ public static class PluginApi
     public const int Major = 1;
 
     /// <summary>Additive changes raise the minor version; the host rejects plugins built against a newer minor version than it knows.</summary>
-    public const int Minor = 0;
+    public const int Minor = 1;
 
     public static Version Current { get; } = new(Major, Minor);
 }
@@ -83,6 +83,25 @@ public interface IPlugin
     Task ShutdownAsync() => Task.CompletedTask;
 }
 
+/// <summary>
+/// Settings the user makes once in the host: interface language, appearance and language model. Plugins in plugin mode follow them
+/// and hide their own versions of these settings. Raised on the UI thread (since interface 1.1).
+/// </summary>
+public interface IPluginHostSettings
+{
+    /// <summary>Interface language: "de" or "en".</summary>
+    string Language { get; }
+
+    /// <summary>True if the host runs with the dark appearance. It is fixed while the app runs (a change applies after a restart).</summary>
+    bool IsDark { get; }
+
+    /// <summary>Id of the language model the user chose in the host; null means "automatic" (the plugin picks its own default).</summary>
+    string? Model { get; }
+
+    /// <summary>Raised when <see cref="Language"/> or <see cref="Model"/> changed.</summary>
+    event EventHandler? Changed;
+}
+
 public enum PluginLogLevel
 {
     Information,
@@ -94,6 +113,9 @@ public enum PluginLogLevel
 public interface IPluginHost
 {
     string PluginId { get; }
+
+    /// <summary>Settings of the host that plugins inherit instead of asking the user again (since interface 1.1).</summary>
+    IPluginHostSettings Settings { get; }
 
     /// <summary>Folder for the plugin's own data (created by the host). Do not write into the plugin folder.</summary>
     string DataDirectory { get; }

@@ -89,11 +89,11 @@ public sealed class BrowserWindow : Window
         // Title bar: Sparky + title left; dock back, minimize, maximize, close right.
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(buttons, Dock.Right);
-        buttons.Children.Add(CaptionButton("\uE944", "Wieder andocken", (_, _) => Close(), "CaptionButton"));
-        buttons.Children.Add(CaptionButton("\uE921", "Minimieren", (_, _) => SystemCommands.MinimizeWindow(this), "CaptionButton"));
-        _maximize = CaptionButton("\uE922", "Maximieren", (_, _) => ToggleMaximize(), "CaptionButton");
+        buttons.Children.Add(CaptionButton("\uE944", Core.Localization.Loc.T("Wieder andocken", "Dock again"), (_, _) => Close(), "CaptionButton"));
+        buttons.Children.Add(CaptionButton("\uE921", Core.Localization.Loc.T("Minimieren", "Minimize"), (_, _) => SystemCommands.MinimizeWindow(this), "CaptionButton"));
+        _maximize = CaptionButton("\uE922", Core.Localization.Loc.T("Maximieren", "Maximize"), (_, _) => ToggleMaximize(), "CaptionButton");
         buttons.Children.Add(_maximize);
-        buttons.Children.Add(CaptionButton("\uE8BB", "Schließen (dockt den Browser wieder an)", (_, _) => Close(), "CloseCaptionButton"));
+        buttons.Children.Add(CaptionButton("\uE8BB", Core.Localization.Loc.T("Schließen (dockt den Browser wieder an)", "Close (docks the browser again)"), (_, _) => Close(), "CloseCaptionButton"));
 
         var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(new Sparky.SparkyFace { Width = 24, Height = 24, IsAnimated = false, Variant = Sparky.SparkyStyle.Current });
@@ -150,7 +150,7 @@ public sealed class BrowserWindow : Window
         // A maximized chrome-less window overhangs the screen by the resize border.
         _root.Margin = maximized ? new Thickness(7) : new Thickness(0);
         _maximize.Content = maximized ? "\uE923" : "\uE922";
-        _maximize.ToolTip = maximized ? "Wiederherstellen" : "Maximieren";
+        _maximize.ToolTip = maximized ? Core.Localization.Loc.T("Wiederherstellen", "Restore") : Core.Localization.Loc.T("Maximieren", "Maximize");
     }
 
     private static Button CaptionButton(string glyph, string tip, RoutedEventHandler click, string style)

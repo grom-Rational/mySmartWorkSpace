@@ -10,13 +10,15 @@ namespace MySmartWorkSpace.App;
 public partial class MainWindow
 {
     private PluginManager? _plugins;
+    private MySmartWorkSpace.Core.Ports.IUserSettings? _settings;
     private Plugin? _activePlugin;
     private readonly Dictionary<string, FrameworkElement> _pluginContent = new(StringComparer.Ordinal);
 
     /// <summary>Call once after the plugins are loaded.</summary>
-    public void AttachPlugins(PluginManager plugins)
+    public void AttachPlugins(PluginManager plugins, MySmartWorkSpace.Core.Ports.IUserSettings settings)
     {
         _plugins = plugins;
+        _settings = settings;
         PluginList.ItemsSource = plugins.Loaded.Where(p => p.View is not null).ToList();
         PluginNav.Visibility = PluginList.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         plugins.ViewRequested += (plugin, target) => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, target));
@@ -86,9 +88,9 @@ public partial class MainWindow
                 Margin = new Thickness(32),
                 Children =
                 {
-                    new TextBlock { Text = $"Die Ansicht von „{plugin.Name}“ konnte nicht geladen werden.", FontWeight = FontWeights.SemiBold, FontSize = 15, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = Core.Localization.Loc.T($"Die Ansicht von „{plugin.Name}“ konnte nicht geladen werden.", $"The view of “{plugin.Name}” could not be loaded."), FontWeight = FontWeights.SemiBold, FontSize = 15, TextWrapping = TextWrapping.Wrap },
                     new TextBlock { Text = ex.Message, Margin = new Thickness(0, 8, 0, 0), Foreground = (System.Windows.Media.Brush)FindResource("ErrorBrush"), TextWrapping = TextWrapping.Wrap },
-                    new TextBlock { Text = "Mit „Neu laden“ oben rechts erneut versuchen. Details stehen im Plugin-Protokoll.", Margin = new Thickness(0, 8, 0, 0), Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = Core.Localization.Loc.T("Mit „Neu laden“ oben rechts erneut versuchen. Details stehen im Plugin-Protokoll.", "Try again with “Reload” at the top right. Details are in the plugin log."), Margin = new Thickness(0, 8, 0, 0), Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap },
                 },
             };
         }
@@ -129,11 +131,6 @@ public partial class MainWindow
 
     private void Plugins_Click(object sender, RoutedEventArgs e)
     {
-        if (_plugins is null)
-        {
-            return;
-        }
-
-        new PluginsWindow(_plugins, plugin => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, null))) { Owner = this }.ShowDialog();
+        new SettingsWindow(_settings!, DataContext, _plugins, plugin => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, null))) { Owner = this }.ShowDialog();
     }
 }

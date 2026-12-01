@@ -289,7 +289,7 @@ public sealed partial class ScriptSkillHost : ISkill
 
             var body = await File.ReadAllTextAsync(Path.Combine(s.Directory, "scripts", name + ".js"), ct).ConfigureAwait(false);
             if (_approval is not null && s.NeedsConfirmation(name)
-                && !await _approval.ApproveAsync(new ActionApprovalRequest($"das Skript „{name}“ ({s.Name}) ausführen", page.Url), ct).ConfigureAwait(false))
+                && !await _approval.ApproveAsync(new ActionApprovalRequest(Localization.Loc.T($"das Skript „{name}“ ({s.Name}) ausführen", $"run the script “{name}” ({s.Name})"), page.Url), ct).ConfigureAwait(false))
             {
                 return CriticalActions.DeniedMessage;
             }

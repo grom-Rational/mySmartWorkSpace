@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Core.Persistence;
 using Velopack;
 
@@ -22,6 +23,7 @@ public static class Program
 
     private static void AskToDeleteUserData()
     {
+        Loc.Language = new FileUserSettings(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataLayout.AppFolderName, "settings.json")).Language;
         var dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataLayout.AppFolderName);
         if (!Directory.Exists(dataDirectory))
         {
@@ -29,8 +31,9 @@ public static class Program
         }
 
         var answer = MessageBox.Show(
-            $"Sollen auch deine Daten (Projekte, Chats, Wissen, Skills, Browser-Login) gelöscht werden?\n\n{dataDirectory}\n\nBei „Nein“ bleiben sie erhalten.",
-            "mySmartWorkSpace deinstallieren",
+            Loc.T($"Sollen auch deine Daten (Projekte, Chats, Wissen, Skills, Browser-Login) gelöscht werden?\n\n{dataDirectory}\n\nBei „Nein“ bleiben sie erhalten.",
+                $"Should your data (projects, chats, knowledge, skills, browser login) be deleted as well?\n\n{dataDirectory}\n\nIf you choose “No”, it is kept."),
+            Loc.T("mySmartWorkSpace deinstallieren", "Uninstall mySmartWorkSpace"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Question,
             MessageBoxResult.No);
@@ -46,8 +49,9 @@ public static class Program
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(
-                $"Die Daten konnten nicht vollständig gelöscht werden:\n{ex.Message}\n\nDu kannst den Ordner manuell löschen:\n{dataDirectory}",
-                "mySmartWorkSpace deinstallieren",
+                Loc.T($"Die Daten konnten nicht vollständig gelöscht werden:\n{ex.Message}\n\nDu kannst den Ordner manuell löschen:\n{dataDirectory}",
+                    $"The data could not be deleted completely:\n{ex.Message}\n\nYou can delete the folder manually:\n{dataDirectory}"),
+                Loc.T("mySmartWorkSpace deinstallieren", "Uninstall mySmartWorkSpace"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }

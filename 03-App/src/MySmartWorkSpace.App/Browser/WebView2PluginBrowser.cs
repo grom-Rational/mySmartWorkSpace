@@ -133,7 +133,7 @@ internal sealed class WebView2PluginBrowser : IPluginBrowser
         cancellationToken.ThrowIfCancellationRequested();
         if (finished != navigation.Task)
         {
-            throw new TimeoutException($"Die Seite wurde nicht innerhalb von {NavigationTimeout.TotalSeconds:0} Sekunden geladen.");
+            throw new TimeoutException(Core.Localization.Loc.T($"Die Seite wurde nicht innerhalb von {NavigationTimeout.TotalSeconds:0} Sekunden geladen.", $"The page did not load within {NavigationTimeout.TotalSeconds:0} seconds."));
         }
 
         return true;
@@ -211,7 +211,7 @@ internal sealed class WebView2PluginBrowser : IPluginBrowser
     }
 
     private Microsoft.Web.WebView2.Core.CoreWebView2 RequireCore() =>
-        _disposed ? throw new ObjectDisposedException(nameof(WebView2PluginBrowser)) : _view.CoreWebView2 ?? throw new InvalidOperationException("Der Browser ist nicht bereit.");
+        _disposed ? throw new ObjectDisposedException(nameof(WebView2PluginBrowser)) : _view.CoreWebView2 ?? throw new InvalidOperationException(Core.Localization.Loc.T("Der Browser ist nicht bereit.", "The browser is not ready."));
 
     private Task<T> OnUi<T>(Func<Task<T>> action) =>
         _dispatcher.CheckAccess() ? action() : _dispatcher.InvokeAsync(action).Task.Unwrap();

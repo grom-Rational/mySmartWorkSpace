@@ -42,7 +42,7 @@ public sealed class SplashWindow : Window
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "Hallo, ich bin Sparky!",
+            Text = Core.Localization.Loc.T("Hallo, ich bin Sparky!", "Hello, I'm Sparky!"),
             FontSize = 14,
             Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,

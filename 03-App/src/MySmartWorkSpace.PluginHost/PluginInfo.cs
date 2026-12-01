@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Plugins;
 
 namespace MySmartWorkSpace.PluginHost;
@@ -55,6 +56,8 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
 
     public bool IsLoaded => Status == PluginStatus.Loaded;
 
+    public bool HasView => IsLoaded && View is not null;
+
     public string? Error
     {
         get => _error;
@@ -104,11 +107,11 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
         {
             var text = Status switch
             {
-                PluginStatus.Loaded => "Aktiv",
-                PluginStatus.Disabled => "Deaktiviert",
-                _ => "Fehlerhaft",
+                PluginStatus.Loaded => Loc.T("Aktiv", "Active"),
+                PluginStatus.Disabled => Loc.T("Deaktiviert", "Disabled"),
+                _ => Loc.T("Fehlerhaft", "Failed"),
             };
-            return RestartRequired ? text + " (Änderung gilt nach Neustart)" : text;
+            return RestartRequired ? text + Loc.T(" (Änderung gilt nach Neustart)", " (change applies after restart)") : text;
         }
     }
 
@@ -134,6 +137,9 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
         Raise(name);
         return true;
     }
+
+    /// <summary>Re-reads language-dependent texts (status) after the interface language changed.</summary>
+    public void RefreshTexts() => Raise(nameof(StatusText));
 
     private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Plugins;
 
 namespace MySmartWorkSpace.PluginHost;
@@ -37,34 +38,34 @@ public sealed partial record PluginManifest(
         }
         catch (JsonException ex)
         {
-            throw new PluginLoadException($"{FileName} ist kein gültiges JSON: {ex.Message}", ex);
+            throw new PluginLoadException(Loc.T($"{FileName} ist kein gültiges JSON: {ex.Message}", $"{FileName} is not valid JSON: {ex.Message}"), ex);
         }
 
         if (raw is null)
         {
-            throw new PluginLoadException($"{FileName} ist leer.");
+            throw new PluginLoadException(Loc.T($"{FileName} ist leer.", $"{FileName} is empty."));
         }
 
         var id = raw.Id?.Trim() ?? string.Empty;
         if (!IdPattern().IsMatch(id))
         {
-            throw new PluginLoadException($"{FileName}: 'id' fehlt oder ist ungültig (erlaubt: Kleinbuchstaben, Ziffern und '-', mit Buchstabe am Anfang, höchstens 32 Zeichen).");
+            throw new PluginLoadException(Loc.T($"{FileName}: 'id' fehlt oder ist ungültig (erlaubt: Kleinbuchstaben, Ziffern und '-', mit Buchstabe am Anfang, höchstens 32 Zeichen).", $"{FileName}: 'id' is missing or invalid (allowed: lowercase letters, digits and '-', starting with a letter, at most 32 characters)."));
         }
 
         if (Reserved.Contains(id))
         {
-            throw new PluginLoadException($"{FileName}: Die id '{id}' ist für den Host reserviert.");
+            throw new PluginLoadException(Loc.T($"{FileName}: Die id '{id}' ist für den Host reserviert.", $"{FileName}: The id '{id}' is reserved for the host."));
         }
 
         var assembly = raw.Assembly?.Trim();
         if (string.IsNullOrEmpty(assembly) || Path.IsPathRooted(assembly) || assembly.Contains("..", StringComparison.Ordinal))
         {
-            throw new PluginLoadException($"{FileName}: 'assembly' muss ein relativer Dateiname innerhalb des Plugin-Ordners sein.");
+            throw new PluginLoadException(Loc.T($"{FileName}: 'assembly' muss ein relativer Dateiname innerhalb des Plugin-Ordners sein.", $"{FileName}: 'assembly' must be a relative file name inside the plugin folder."));
         }
 
         if (!System.Version.TryParse(raw.AbstractionsVersion, out var abstractions))
         {
-            throw new PluginLoadException($"{FileName}: 'abstractionsVersion' fehlt oder ist ungültig (z. B. \"1.0\").");
+            throw new PluginLoadException(Loc.T($"{FileName}: 'abstractionsVersion' fehlt oder ist ungültig (z. B. \"1.0\").", $"{FileName}: 'abstractionsVersion' is missing or invalid (e.g. \"1.0\")."));
         }
 
         return new PluginManifest(
@@ -83,8 +84,9 @@ public sealed partial record PluginManifest(
         var host = PluginApi.Current;
         if (AbstractionsVersion.Major != host.Major || AbstractionsVersion.Minor > host.Minor)
         {
-            throw new PluginLoadException(
-                $"Das Plugin wurde für die Plugin-Schnittstelle {AbstractionsVersion.Major}.{AbstractionsVersion.Minor} gebaut, diese App unterstützt {host.Major}.{host.Minor}. Bitte Plugin oder App aktualisieren.");
+            throw new PluginLoadException(Loc.T(
+                $"Das Plugin wurde für die Plugin-Schnittstelle {AbstractionsVersion.Major}.{AbstractionsVersion.Minor} gebaut, diese App unterstützt {host.Major}.{host.Minor}. Bitte Plugin oder App aktualisieren.",
+                $"The plugin was built for plugin interface {AbstractionsVersion.Major}.{AbstractionsVersion.Minor}, this app supports {host.Major}.{host.Minor}. Please update the plugin or the app."));
         }
     }
 

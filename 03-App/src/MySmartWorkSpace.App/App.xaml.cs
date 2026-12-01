@@ -3,6 +3,7 @@ using System.Windows;
 using MySmartWorkSpace.App.Browser;
 using MySmartWorkSpace.App.ViewModels;
 using MySmartWorkSpace.Copilot;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Core.Persistence;
 using MySmartWorkSpace.PluginHost;
 
@@ -28,12 +29,12 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             // Plugin and app errors end up in the plugin log too, so the cause can be found afterwards.
-            _plugins?.Log.Write(MySmartWorkSpace.Plugins.PluginLogLevel.Error, "app", "Unbehandelter Fehler in der Oberfläche.", args.Exception);
+            _plugins?.Log.Write(MySmartWorkSpace.Plugins.PluginLogLevel.Error, "app", "Unhandled error in the user interface.", args.Exception);
             var now = Environment.TickCount64;
             if (now - _lastErrorDialog > 2000)
             {
                 _lastErrorDialog = now;
-                MessageBox.Show(args.Exception.Message, "mySmartWorkSpace – unerwarteter Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(args.Exception.Message, Loc.T("mySmartWorkSpace – unerwarteter Fehler", "mySmartWorkSpace – unexpected error"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
             args.Handled = true;
@@ -65,8 +66,10 @@ public partial class App : Application
                 return;
             }
 
-            var splash = smokeResultFile is null ? new Sparky.SplashWindow(Sparky.SparkyStyle.Current, "Version " + AppInfo.Version).RunAsync() : Task.CompletedTask;
             var layout = DataLayout.Default();
+            var settings = new FileUserSettings(layout.SettingsFile);
+            Loc.Language = settings.Language;
+            var splash = smokeResultFile is null ? new Sparky.SplashWindow(Sparky.SparkyStyle.Current, Loc.T("Version ", "Version ") + AppInfo.Version).RunAsync() : Task.CompletedTask;
             // Deleted knowledge stays recoverable in memory\.trash for 30 days.
             new FileKnowledgeBase(layout.Memory("allgemein")).PurgeTrash(TimeSpan.FromDays(30), DateTime.UtcNow);
             var window = new MainWindow();
@@ -74,6 +77,8 @@ public partial class App : Application
             Directory.CreateDirectory(layout.SkillsDirectory);
             _plugins = new PluginManager(layout.PluginsDirectory, layout.PluginData, new FilePluginSettings(layout.PluginSettingsFile), new PluginLog(layout.PluginLogFile),
                 Dispatcher, new WebView2PluginBrowserFactory(() => layout.BrowserProfile("allgemein"), Dispatcher));
+            _plugins.Settings.IsDark = ThemeManager.IsDark;
+            _plugins.Settings.Model = settings.Model;
             await _plugins.LoadAllAsync();
             var skills = MySmartWorkSpace.Core.Skills.SkillRegistry.CreateDefault()
                 .Add(ctx => new MySmartWorkSpace.Skills.Office.ExcelSkill(ctx.Browser))
@@ -91,11 +96,19 @@ public partial class App : Application
                 _browser,
                 skillReview: new MySmartWorkSpace.Core.Skills.SkillReviewPolicy(),
                 dialogs: new WpfDialogService(window),
-                settings: new FileUserSettings(layout.SettingsFile),
+                settings: settings,
                 userFirstName: ViewModels.StartScreen.FirstName(ViewModels.StartScreen.WindowsDisplayName(), Environment.UserName));
+            _viewModel.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ViewModels.MainViewModel.SelectedModel))
+                {
+                    _plugins.Settings.Model = _viewModel.SelectedModel?.Id;
+                }
+            };
             window.Attach(_viewModel, _browser);
-            window.AttachPlugins(_plugins);
+            window.AttachPlugins(_plugins, settings);
             MainWindow = window;
+            window.Closing += OnMainWindowClosing;
             window.Show();
             await _viewModel.InitializeAsync();
             if (smokeResultFile is null)
@@ -128,33 +141,75 @@ public partial class App : Application
                 return;
             }
 
-            MessageBox.Show(ex.ToString(), "mySmartWorkSpace konnte nicht starten", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ex.ToString(), Loc.T("mySmartWorkSpace konnte nicht starten", "mySmartWorkSpace could not start"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // Ensure the Copilot runtime flushes session state before the process ends.
-        Task.Run(async () =>
-        {
-            if (_viewModel is not null)
-            {
-                await _viewModel.DisposeAsync();
-            }
-
-            if (_plugins is not null)
-            {
-                await _plugins.ShutdownAsync();
-            }
-
-            if (_agent is not null)
-            {
-                await _agent.DisposeAsync();
-            }
-        }).Wait(TimeSpan.FromSeconds(10));
+        // Normally everything was already shut down while the window closed (see OnMainWindowClosing); this covers the other ways to end the app.
+        Task.Run(DisposeServicesAsync).Wait(TimeSpan.FromSeconds(10));
         _browser?.Dispose();
         base.OnExit(e);
+    }
+
+    private bool _servicesDisposed;
+    private bool _closingStarted;
+    private bool _closeAllowed;
+
+    // Plugins clean up on the UI thread, so they are shut down before the message loop ends (blocking in OnExit would make them time out).
+    private async void OnMainWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closeAllowed)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (_closingStarted)
+        {
+            return;
+        }
+
+        _closingStarted = true;
+        (sender as Window)?.Hide();
+        try
+        {
+            await DisposeServicesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            _plugins?.Log.Write(MySmartWorkSpace.Plugins.PluginLogLevel.Warning, "app", "Shutdown did not finish in time.", ex);
+        }
+
+        _closeAllowed = true;
+        (sender as Window)?.Close();
+    }
+
+    private async Task DisposeServicesAsync()
+    {
+        if (_servicesDisposed)
+        {
+            return;
+        }
+
+        _servicesDisposed = true;
+        // Ensure the Copilot runtime flushes session state before the process ends.
+        if (_viewModel is not null)
+        {
+            await _viewModel.DisposeAsync();
+        }
+
+        if (_plugins is not null)
+        {
+            await _plugins.ShutdownAsync();
+        }
+
+        if (_agent is not null)
+        {
+            await _agent.DisposeAsync();
+        }
     }
 
     private static string? GetSmokeResultFile(string[] args)

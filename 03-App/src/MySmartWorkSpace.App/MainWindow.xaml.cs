@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -31,6 +32,8 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         _browser = browser;
         VersionText.Text = "v" + AppInfo.Version;
+        UpdateDockTooltip();
+        PropertyChangedEventManager.AddHandler(Localization.LocNotifier.Instance, OnLanguageRevision, nameof(Localization.LocNotifier.Revision));
 
         // Links in answers open in the shared browser, so Sparky and the user look at the same page.
         Markdown.MarkdownRenderer.LinkHandler = uri =>
@@ -157,7 +160,7 @@ public partial class MainWindow : Window
         };
         _browserWindow = window;
         DockButton.Content = "\uE944";
-        DockButton.ToolTip = "Browser wieder andocken";
+        UpdateDockTooltip();
         window.Show();
         if (placement?.Maximized == true)
         {
@@ -169,6 +172,13 @@ public partial class MainWindow : Window
 
     public void DockBrowser() => _browserWindow?.Close();
 
+    private void OnLanguageRevision(object? sender, PropertyChangedEventArgs e) => UpdateDockTooltip();
+
+    /// <summary>Tooltip of the dock button in the current language (it depends on whether the browser is docked).</summary>
+    private void UpdateDockTooltip() => DockButton.ToolTip = IsBrowserUndocked
+        ? Core.Localization.Loc.T("Browser wieder andocken", "Dock the browser again")
+        : Core.Localization.Loc.T("Browser abdocken (eigenes Fenster, z. B. für den zweiten Monitor)", "Undock the browser (own window, e.g. for a second monitor)");
+
     private void ReturnBrowser(Browser.BrowserWindow window)
     {
         window.Release();
@@ -177,8 +187,8 @@ public partial class MainWindow : Window
         BrowserColumn.MinWidth = 420;
         BrowserSplitter.Visibility = Visibility.Visible;
         DockButton.Content = "\uE8A7";
-        DockButton.ToolTip = "Browser abdocken (eigenes Fenster, z. B. für den zweiten Monitor)";
         _browserWindow = null;
+        UpdateDockTooltip();
         Activate();
     }
 

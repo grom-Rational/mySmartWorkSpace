@@ -61,10 +61,20 @@ public sealed class SamplePlugin : IPlugin
         File.WriteAllText(Path.Combine(host.DataDirectory, "initialized.txt"), host.PluginId);
         host.SetBadge(3);
         host.Log(PluginLogLevel.Information, "Beispiel-Plugin gestartet.");
+        WriteSettings();
+        host.Settings.Changed += (_, _) => WriteSettings();
         return Task.CompletedTask;
     }
 
-    public FrameworkElement? CreateSettingsView() => new TextBlock { Text = "Keine Einstellungen." };
+    // Shows how a plugin follows the host settings (language, appearance, model) instead of having its own.
+    private void WriteSettings() =>
+        File.WriteAllText(Path.Combine(_host!.DataDirectory, "settings.txt"), $"{_host.Settings.Language};{(_host.Settings.IsDark ? "dark" : "light")};{_host.Settings.Model}");
+
+    public FrameworkElement? CreateSettingsView() => new TextBlock
+    {
+        Text = _host?.Settings.Language == "en" ? "No settings of its own." : "Keine eigenen Einstellungen.",
+        Margin = new Thickness(24),
+    };
 
     public Task ShutdownAsync()
     {

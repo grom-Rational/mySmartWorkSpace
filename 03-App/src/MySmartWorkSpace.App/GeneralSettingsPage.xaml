@@ -1,0 +1,41 @@
+<UserControl x:Class="MySmartWorkSpace.App.GeneralSettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:MySmartWorkSpace.App.Localization"
+             FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,20">
+        <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12.5"
+                       Text="{loc:L De='Diese Einstellungen gelten auch für alle Plugins.', En='These settings also apply to all plugins.'}" />
+
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,18,0,6" Text="{loc:L De='SPRACHE', En='LANGUAGE'}" />
+            <ComboBox x:Name="LanguageBox" SelectedValuePath="Tag" SelectionChanged="Language_SelectionChanged" AutomationProperties.AutomationId="LanguageBox">
+                <ComboBoxItem Tag="de" Content="Deutsch" />
+                <ComboBoxItem Tag="en" Content="English" />
+            </ComboBox>
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,6,0,0"
+                       Text="{loc:L De='Gilt sofort. Auch Sparky antwortet in dieser Sprache; ein laufender Chat wird dafür neu geöffnet.', En='Applies immediately. Sparky also answers in this language; a running chat is reopened for that.'}" />
+
+            <TextBlock Style="{StaticResource SectionHeader}" Margin="0,18,0,6" Text="{loc:L De='DARSTELLUNG', En='APPEARANCE'}" />
+            <ComboBox x:Name="ThemeBox" SelectedValuePath="Tag" SelectionChanged="Theme_SelectionChanged" AutomationProperties.AutomationId="ThemeBox">
+                <ComboBoxItem Tag="system" Content="{loc:L De='Wie Windows', En='Like Windows'}" />
+                <ComboBoxItem Tag="light" Content="{loc:L De='Hell', En='Light'}" />
+                <ComboBoxItem Tag="dark" Content="{loc:L De='Dunkel', En='Dark'}" />
+            </ComboBox>
+            <StackPanel x:Name="RestartPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                           Text="{loc:L De='Die Darstellung gilt nach einem Neustart der App.', En='The appearance applies after the app is restarted.'}" />
+                <Button Content="{loc:L De='Jetzt neu starten', En='Restart now'}" Style="{StaticResource OutlineButton}" Padding="12,5" Margin="0,8,0,0" HorizontalAlignment="Left"
+                        Click="Restart_Click" AutomationProperties.AutomationId="RestartButton" />
+            </StackPanel>
+
+            <StackPanel x:Name="ModelPanel">
+                <TextBlock Style="{StaticResource SectionHeader}" Margin="0,18,0,6" Text="{loc:L De='SPRACHMODELL', En='LANGUAGE MODEL'}" />
+                <ComboBox x:Name="ModelBox" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Name" IsEnabled="{Binding CanChangeModel}"
+                          AutomationProperties.AutomationId="SettingsModelBox" />
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,6,0,0"
+                           Text="{loc:L De='Gilt für Sparky und für Plugins, die eine KI nutzen („Automatisch“ lässt die Anwendung wählen).', En='Applies to Sparky and to plugins that use an AI (“Automatic” lets the app choose).'}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

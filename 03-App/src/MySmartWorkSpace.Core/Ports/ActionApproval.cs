@@ -1,9 +1,10 @@
 using System.Text.RegularExpressions;
+using MySmartWorkSpace.Core.Localization;
 
 namespace MySmartWorkSpace.Core.Ports;
 
 /// <summary>A consequential browser action the user has to allow first.</summary>
-/// <param name="Action">German verb phrase for the card, e.g. "auf „Freigeben“ klicken".</param>
+/// <param name="Action">Verb phrase for the card in the current language, e.g. "auf „Freigeben“ klicken" / "click “Approve”".</param>
 /// <param name="PageUrl">Page the action happens on.</param>
 /// <param name="ElementRef">Element to highlight in the browser; null for scripts.</param>
 public sealed record ActionApprovalRequest(string Action, string? PageUrl, string? ElementRef = null);
@@ -59,7 +60,7 @@ public sealed class GuardedBrowser(IBrowserPort inner, IActionApproval approval)
 
     public async Task<string> ClickAsync(string elementRef, CancellationToken ct = default)
     {
-        if (!await AllowAsync(elementRef, "klicken", ct).ConfigureAwait(false))
+        if (!await AllowAsync(elementRef, ClickVerb, ct).ConfigureAwait(false))
         {
             return CriticalActions.DeniedMessage;
         }
@@ -69,7 +70,7 @@ public sealed class GuardedBrowser(IBrowserPort inner, IActionApproval approval)
 
     public async Task<string> TypeAsync(string elementRef, string text, bool submit, CancellationToken ct = default)
     {
-        if (submit && !await AllowAsync(elementRef, "Enter drücken", ct).ConfigureAwait(false))
+        if (submit && !await AllowAsync(elementRef, EnterVerb, ct).ConfigureAwait(false))
         {
             return CriticalActions.DeniedMessage;
         }
@@ -106,9 +107,14 @@ public sealed class GuardedBrowser(IBrowserPort inner, IActionApproval approval)
             return true;
         }
 
-        var action = verb == "klicken" ? $"auf „{name}“ klicken" : $"in „{name}“ {verb}";
+        var action = verb == ClickVerb
+            ? Loc.T($"auf „{name}“ klicken", $"click “{name}”")
+            : Loc.T($"in „{name}“ Enter drücken", $"press Enter in “{name}”");
         return await approval.ApproveAsync(new ActionApprovalRequest(action, _url, elementRef), ct).ConfigureAwait(false);
     }
+
+    private const string ClickVerb = "click";
+    private const string EnterVerb = "enter";
 
     private PageSnapshot Remember(PageSnapshot snapshot)
     {

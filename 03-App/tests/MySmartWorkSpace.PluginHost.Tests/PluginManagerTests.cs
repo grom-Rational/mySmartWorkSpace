@@ -1,5 +1,9 @@
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Plugins;
 using System.Runtime.Loader;
+
+// Tests switch the global interface language (Loc); they must not run next to others that read texts.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace MySmartWorkSpace.PluginHost.Tests;
 
@@ -46,6 +50,7 @@ public class PluginManifestTests
 
     [Theory]
     [InlineData("1.0", true)]
+    [InlineData("1.1", true)]
     [InlineData("1.5", false)]
     [InlineData("2.0", false)]
     [InlineData("0.9", false)]
@@ -85,6 +90,55 @@ public class PluginManagerTests
         var context = AssemblyLoadContext.GetLoadContext(plugin.Instance!.GetType().Assembly);
         Assert.StartsWith("plugin:", context!.Name);
         Assert.Same(typeof(IPlugin).Assembly, AssemblyLoadContext.Default.Assemblies.Single(a => a.GetName().Name == PluginLoadContext.SharedAssemblyName));
+    }
+
+    [Fact]
+    public async Task Plugins_follow_the_host_settings_and_their_texts_follow_the_language()
+    {
+        using var box = new PluginSandbox();
+        box.AddSample("sample");
+        var manager = box.CreateManager();
+        manager.Settings.IsDark = true;
+        manager.Settings.Model = "m1";
+        await manager.LoadAllAsync();
+        var file = Path.Combine(box.DataRoot, "sample", "settings.txt");
+        var before = Loc.Language;
+        try
+        {
+            Loc.Language = Loc.German;
+            Assert.Equal("de;dark;m1", File.ReadAllText(file));
+
+            manager.Settings.Model = "m2";
+            Assert.Equal("de;dark;m2", File.ReadAllText(file));
+
+            var plugin = manager.Plugins.Single();
+            var refreshed = new List<string?>();
+            plugin.PropertyChanged += (_, e) => refreshed.Add(e.PropertyName);
+            Loc.Language = Loc.English;
+            Assert.Equal("en;dark;m2", File.ReadAllText(file));
+            Assert.Equal("Active", plugin.StatusText);
+            Assert.Contains(nameof(PluginInfo.StatusText), refreshed);
+        }
+        finally
+        {
+            Loc.Language = before;
+        }
+    }
+
+    [Fact]
+    public void A_failing_settings_handler_does_not_stop_the_others()
+    {
+        using var settings = new HostSettings();
+        var failures = new List<Exception>();
+        var called = false;
+        settings.HandlerFailed = failures.Add;
+        settings.Changed += (_, _) => throw new InvalidOperationException("plugin bug");
+        settings.Changed += (_, _) => called = true;
+
+        settings.Model = "x";
+
+        Assert.True(called);
+        Assert.Single(failures);
     }
 
     [Fact]

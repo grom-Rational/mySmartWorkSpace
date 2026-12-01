@@ -1,0 +1,68 @@
+<UserControl x:Class="MySmartWorkSpace.App.PluginsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:MySmartWorkSpace.App.Localization"
+             FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,16,24,20">
+        <StackPanel>
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12.5"
+                       Text="{loc:L De='Ein Plugin ist ein Ordner mit plugin.json und DLLs. Installieren, Aktualisieren und Entfernen geschieht durch Kopieren bzw. Löschen des Ordners; das Deaktivieren gilt ebenfalls erst nach einem Neustart der App.', En='A plugin is a folder with plugin.json and DLLs. Install, update and remove by copying or deleting the folder; switching a plugin off also applies after the app is restarted.'}" />
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                <Button Content="{loc:L De='Plugin-Ordner öffnen', En='Open plugins folder'}" Style="{StaticResource OutlineButton}" Padding="12,5" Margin="0,0,8,0" Click="OpenPluginsFolder_Click" />
+                <Button Content="{loc:L De='Protokoll öffnen', En='Open log'}" Style="{StaticResource OutlineButton}" Padding="12,5" Click="OpenLog_Click" />
+            </StackPanel>
+
+            <TextBlock x:Name="EmptyText" Margin="0,24,0,0" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed"
+                       Text="{loc:L De='Es sind keine Plugins installiert.', En='No plugins are installed.'}" />
+
+            <ItemsControl x:Name="PluginItems" Margin="0,12,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Version, StringFormat='Version {0}'}" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,6,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Description}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Border Background="{StaticResource ErrorBackBrush}" CornerRadius="8" Padding="10,8" Margin="0,8,0,0">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBox Style="{StaticResource BareTextBox}" Text="{Binding Error, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True" Foreground="{StaticResource ErrorBrush}" FontSize="12.5" />
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <CheckBox Content="{loc:L De='Aktiv', En='Active'}" IsChecked="{Binding Enabled, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,16,0" Click="Enabled_Click"
+                                              ToolTip="{loc:L De='Gilt nach einem Neustart der App', En='Applies after the app is restarted'}" />
+                                    <Button Content="{loc:L De='Ansicht öffnen', En='Open view'}" Style="{StaticResource OutlineButton}" Padding="10,4" Margin="0,0,8,0" Click="OpenView_Click"
+                                            Visibility="{Binding HasView, Converter={StaticResource BoolToVisibility}}" />
+                                    <Button Content="{loc:L De='Ordner öffnen', En='Open folder'}" Style="{StaticResource OutlineButton}" Padding="10,4" Click="OpenFolder_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

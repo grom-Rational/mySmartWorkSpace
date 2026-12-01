@@ -1,10 +1,16 @@
 using System.Text;
 using MySmartWorkSpace.Core.Domain;
+using MySmartWorkSpace.Core.Localization;
 
 namespace MySmartWorkSpace.Core.Agent;
 
 public static class SystemPromptBuilder
 {
+    /// <summary>The interface language is the default answer language; a user writing in another language still gets answers in theirs.</summary>
+    internal static string LanguageRule(string language) => language == Loc.English
+        ? "The app interface language is English. Answer in English, unless the user writes in another language; then answer in theirs."
+        : "The app interface language is German. Answer in German, unless the user writes in another language; then answer in theirs.";
+
     public static string Build(Project project, string instructions, string knowledgeIndex)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -13,7 +19,7 @@ public static class SystemPromptBuilder
             <workspace_context>
             You are Sparky, the assistant of the desktop app mySmartWorkSpace, working together with the user ("coworking").
             Current project: "{project.Name}".
-            Answer in the language the user writes in.
+            {LanguageRule(Loc.Language)}
 
             ## Formatting
             The chat renders GitHub-flavored Markdown: headings, **bold**, *italic*, lists, task lists, `code`,

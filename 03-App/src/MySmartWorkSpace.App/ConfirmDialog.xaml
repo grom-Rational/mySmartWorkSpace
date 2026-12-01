@@ -1,6 +1,7 @@
 <Window x:Class="MySmartWorkSpace.App.ConfirmDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:MySmartWorkSpace.App.Localization"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}">
@@ -10,8 +11,8 @@
             <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
             <TextBlock x:Name="MessageText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" LineHeight="20" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                <Button x:Name="CancelButton" Content="Abbrechen" Style="{StaticResource OutlineButton}" IsCancel="True" Padding="14,7" Margin="0,0,8,0" />
-                <Button x:Name="ConfirmButton" Content="Löschen" Style="{StaticResource PrimaryButton}" Background="{StaticResource ErrorBrush}"
+                <Button x:Name="CancelButton" Content="{loc:L De='Abbrechen', En='Cancel'}" Style="{StaticResource OutlineButton}" IsCancel="True" Padding="14,7" Margin="0,0,8,0" />
+                <Button x:Name="ConfirmButton" Content="{loc:L De='Löschen', En='Delete'}" Style="{StaticResource PrimaryButton}" Background="{StaticResource ErrorBrush}"
                         BorderBrush="{StaticResource ErrorBrush}" Padding="14,7" Click="Confirm_Click" />
             </StackPanel>
         </StackPanel>

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using MySmartWorkSpace.Core.Localization;
 
 namespace MySmartWorkSpace.App.ViewModels;
 
@@ -10,10 +11,10 @@ public static class StartScreen
     {
         var part = now.Hour switch
         {
-            < 5 => "Gute Nacht",
-            < 11 => "Guten Morgen",
-            < 18 => "Guten Tag",
-            _ => "Guten Abend",
+            < 5 => Loc.T("Gute Nacht", "Good night"),
+            < 11 => Loc.T("Guten Morgen", "Good morning"),
+            < 18 => Loc.T("Guten Tag", "Good afternoon"),
+            _ => Loc.T("Guten Abend", "Good evening"),
         };
         return string.IsNullOrWhiteSpace(firstName) ? part : $"{part}, {firstName}";
     }

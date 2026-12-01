@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using MySmartWorkSpace.App.Browser;
 using MySmartWorkSpace.Core.Agent;
 using MySmartWorkSpace.Core.Domain;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Core.Ports;
 using MySmartWorkSpace.Core.Skills;
 
@@ -35,7 +36,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private IAgentConversation? _conversation;
     private CancellationTokenSource? _turnCts;
     private string _input = string.Empty;
-    private string _status = "Bereit";
+    private Func<string> _statusText = ReadyText;
     private bool _isBusy;
     private bool _isRenaming;
     private string _renameText = string.Empty;
@@ -76,6 +77,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         DeleteKnowledgeCommand = new AsyncRelayCommand<KnowledgeEntry?>(k => RunSafeAsync(() => DeleteKnowledgeAsync(k ?? SelectedKnowledge)), _ => !IsBusy);
         CheckConnectionCommand = new AsyncRelayCommand(CheckConnectionAsync, () => !IsConnecting);
         SignInCommand = new AsyncRelayCommand(SignInAsync, () => !IsConnecting && Connection == AgentConnection.NotSignedIn);
+        Loc.Changed += OnLanguageChanged;
     }
 
     private readonly string? _firstName;
@@ -83,7 +85,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private AgentModel? _selectedModel;
     private string? _conversationModel;
     private AgentConnection? _connection;
-    private string _connectionText = "Sparky verbindet sich …";
+    private Func<string> _connectionText = ConnectingText;
+    private string? _conversationLanguage;
     private string? _loginCode;
     private bool _isConnecting;
 
@@ -113,9 +116,21 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     public string ConnectionText
     {
-        get => _connectionText;
-        private set => SetProperty(ref _connectionText, value);
+        get => _connectionText();
+        private set
+        {
+            var text = value;
+            SetConnectionText(() => text);
+        }
     }
+
+    private void SetConnectionText(Func<string> text)
+    {
+        _connectionText = text;
+        OnPropertyChanged(nameof(ConnectionText));
+    }
+
+    private static string ConnectingText() => Loc.T("Sparky verbindet sich …", "Sparky is connecting …");
 
     /// <summary>Device code shown while the user authorizes on GitHub.</summary>
     public string? LoginCode
@@ -176,7 +191,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         Models.Clear();
         if (models.Count > 0)
         {
-            Models.Add(new AgentModel(null, "Automatisch"));
+            Models.Add(new AgentModel(null, AutomaticModelName()));
             foreach (var model in models)
             {
                 Models.Add(model);
@@ -193,7 +208,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     public async Task CheckConnectionAsync()
     {
         IsConnecting = true;
-        ConnectionText = "Sparky verbindet sich …";
+        SetConnectionText(ConnectingText);
         try
         {
             ApplyStatus(await _agent.GetStatusAsync());
@@ -220,7 +235,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         {
             var login = await _agent.BeginLoginAsync();
             LoginCode = login.UserCode;
-            ConnectionText = "Code auf GitHub eingeben – die Seite ist rechts im Browser geöffnet.";
+            SetConnectionText(() => Loc.T("Code auf GitHub eingeben – die Seite ist rechts im Browser geöffnet.", "Enter the code on GitHub – the page is open in the browser on the right."));
             try
             {
                 await _browser.NavigateAsync(login.VerificationUri);
@@ -250,13 +265,17 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private void ApplyStatus(AgentStatus status)
     {
         Connection = status.State;
-        ConnectionText = status.State switch
+        SetConnectionText(() => status.State switch
         {
-            AgentConnection.Ready => string.IsNullOrEmpty(status.Login) ? "Bereit" : $"Bereit – angemeldet als {status.Login}",
-            AgentConnection.NotSignedIn => "Nicht bei GitHub angemeldet." + Suffix(status.Message),
-            AgentConnection.NoAccess => $"Das GitHub-Konto {status.Login} hat keinen Zugriff auf GitHub Copilot. Bitte Lizenz beim Admin anfragen.",
-            _ => "Keine Verbindung zu GitHub Copilot." + Suffix(status.Message),
-        };
+            AgentConnection.Ready => string.IsNullOrEmpty(status.Login)
+                ? Loc.T("Bereit", "Ready")
+                : Loc.T($"Bereit – angemeldet als {status.Login}", $"Ready – signed in as {status.Login}"),
+            AgentConnection.NotSignedIn => Loc.T("Nicht bei GitHub angemeldet.", "Not signed in to GitHub.") + Suffix(status.Message),
+            AgentConnection.NoAccess => Loc.T(
+                $"Das GitHub-Konto {status.Login} hat keinen Zugriff auf GitHub Copilot. Bitte Lizenz beim Admin anfragen.",
+                $"The GitHub account {status.Login} has no access to GitHub Copilot. Please ask your admin for a license."),
+            _ => Loc.T("Keine Verbindung zu GitHub Copilot.", "No connection to GitHub Copilot.") + Suffix(status.Message),
+        });
 
         static string Suffix(string? message) => string.IsNullOrWhiteSpace(message) ? string.Empty : $" ({message})";
     }
@@ -274,7 +293,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             return;
         }
 
-        if (!_dialogs.ConfirmDelete("Wissen löschen", $"Wissen „{entry.Title}“ wirklich löschen? Sparky kennt es danach nicht mehr."))
+        if (!_dialogs.ConfirmDelete(Loc.T("Wissen löschen", "Delete knowledge"), Loc.T($"Wissen „{entry.Title}“ wirklich löschen? Sparky kennt es danach nicht mehr.", $"Really delete the knowledge “{entry.Title}”? Sparky will no longer know it.")))
         {
             return;
         }
@@ -282,7 +301,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         await _knowledgeFactory.For(_general.Id).DeleteAsync(entry.Slug);
         await CloseConversationAsync(); // the system prompt contains the knowledge index
         await ReloadKnowledgeAsync(CancellationToken.None);
-        Status = $"Wissen „{entry.Title}“ gelöscht";
+        Status = Loc.T($"Wissen „{entry.Title}“ gelöscht", $"Knowledge “{entry.Title}” deleted");
     }
 
     public ObservableCollection<Project> Projects { get; } = [];
@@ -389,7 +408,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             OnPropertyChanged(nameof(SelectedThread));
         }
 
-        Status = $"Chat umbenannt in „{clean}“";
+        Status = Loc.T($"Chat umbenannt in „{clean}“", $"Chat renamed to “{clean}”");
     }
 
     /// <summary>Bound to the project selector; switching loads threads, knowledge and the browser profile.</summary>
@@ -431,9 +450,32 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     public string Status
     {
-        get => _status;
-        private set => SetProperty(ref _status, value);
+        get => _statusText();
+        private set
+        {
+            var text = value;
+            SetStatus(() => text);
+        }
     }
+
+    /// <summary>Sets a status text that follows the interface language when it is switched.</summary>
+    private void SetStatus(Func<string> text)
+    {
+        _statusText = text;
+        OnPropertyChanged(nameof(Status));
+    }
+
+    private static string ReadyText() => Loc.T("Bereit", "Ready");
+
+    private static string WorkingText() => Loc.T("Sparky arbeitet …", "Sparky is working …");
+
+    /// <summary>Name shown for the fixed projects (stored under their German names).</summary>
+    public static string ProjectDisplayName(string name) => name switch
+    {
+        DefaultProjectName => Loc.T("Allgemein", "General"),
+        ArchiveProjectName => Loc.T("Archiv", "Archive"),
+        _ => name,
+    };
 
     public bool IsBusy
     {
@@ -504,12 +546,12 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             }
             catch (Exception ex)
             {
-                Status = $"Browser konnte nicht gestartet werden: {ex.Message}";
+                Status = Loc.T($"Browser konnte nicht gestartet werden: {ex.Message}", $"The browser could not be started: {ex.Message}");
                 return;
             }
         }
 
-        Status = $"{project.Name} geöffnet";
+        Status = Loc.T($"{ProjectDisplayName(project.Name)} geöffnet", $"{ProjectDisplayName(project.Name)} opened");
     }
 
     /// <summary>The project whose knowledge, skills and browser profile are used (always "Allgemein").</summary>
@@ -526,7 +568,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         var from = SelectedProject.Id;
         await RemoveFromListAsync(thread, () => _chats.MoveThreadAsync(from, thread.Id, _archive.Id));
         _undoArchived = thread;
-        Notice = $"Chat „{thread.Title}“ archiviert";
+        Notice = Loc.T($"Chat „{thread.Title}“ archiviert", $"Chat “{thread.Title}” archived");
         OnPropertyChanged(nameof(CanUndoArchive));
         UndoArchiveCommand.NotifyCanExecuteChanged();
     }
@@ -543,7 +585,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         var restored = await _chats.MoveThreadAsync(_archive.Id, thread.Id, _general.Id);
         InsertByDate(restored);
         await SelectThreadAsync(restored);
-        Status = "Archivieren rückgängig gemacht";
+        Status = Loc.T("Archivieren rückgängig gemacht", "Archiving undone");
     }
 
     public async Task RestoreThreadAsync(ChatThread? thread)
@@ -554,7 +596,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
 
         await RemoveFromListAsync(thread, () => _chats.MoveThreadAsync(_archive.Id, thread.Id, _general.Id));
-        Status = $"Chat „{thread.Title}“ wiederhergestellt (in {DefaultProjectName})";
+        Status = Loc.T($"Chat „{thread.Title}“ wiederhergestellt (in {ProjectDisplayName(DefaultProjectName)})", $"Chat “{thread.Title}” restored (in {ProjectDisplayName(DefaultProjectName)})");
     }
 
     public async Task DeleteThreadAsync(ChatThread? thread)
@@ -564,7 +606,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             return;
         }
 
-        if (!_dialogs.ConfirmDelete("Chat löschen", $"Chat „{thread.Title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden."))
+        if (!_dialogs.ConfirmDelete(Loc.T("Chat löschen", "Delete chat"), Loc.T($"Chat „{thread.Title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.", $"Really delete the chat “{thread.Title}”? This cannot be undone.")))
         {
             return;
         }
@@ -580,7 +622,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             // The chat itself is gone; a leftover agent session only costs disk space.
         }
 
-        Status = $"Chat „{thread.Title}“ gelöscht";
+        Status = Loc.T($"Chat „{thread.Title}“ gelöscht", $"Chat “{thread.Title}” deleted");
     }
 
     /// <summary>
@@ -660,7 +702,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
         ClearUndo();
         IsBusy = true;
-        Status = "Sparky arbeitet …";
+        SetStatus(WorkingText);
         Input = string.Empty;
         _turnCts = new CancellationTokenSource();
         var ct = _turnCts.Token;
@@ -721,12 +763,12 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
                 await ReviewSkillsAsync(project, thread, conversation, ct);
             }
 
-            Status = "Bereit";
+            SetStatus(ReadyText);
         }
         catch (OperationCanceledException)
         {
             current = await FinishLiveMessageAsync(project, SelectedThread, current);
-            Status = "Abgebrochen";
+            Status = Loc.T("Abgebrochen", "Cancelled");
         }
         catch (Exception ex)
         {
@@ -736,7 +778,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
                 await AddMessageAsync(project, SelectedThread, ChatRole.Error, ex.Message);
             }
 
-            Status = "Fehler: " + ex.Message;
+            Status = Loc.T("Fehler: ", "Error: ") + ex.Message;
             await CloseConversationAsync();
         }
         finally
@@ -748,7 +790,35 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
     }
 
-    public async ValueTask DisposeAsync() => await CloseConversationAsync();
+    public async ValueTask DisposeAsync()
+    {
+        Loc.Changed -= OnLanguageChanged;
+        await CloseConversationAsync();
+    }
+
+    private static string AutomaticModelName() => Loc.T("Automatisch", "Automatic");
+
+    /// <summary>Re-evaluates everything that shows language-dependent text computed in code. Raised on the UI thread.</summary>
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(Greeting));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(ConnectionText));
+        foreach (var message in Messages)
+        {
+            message.RefreshLabel();
+        }
+
+        if (Models.Count > 0 && Models[0].Id is null)
+        {
+            var wasAutomatic = SelectedModel?.Id is null;
+            Models[0] = new AgentModel(null, AutomaticModelName());
+            if (wasAutomatic)
+            {
+                SetProperty(ref _selectedModel, Models[0], nameof(SelectedModel));
+            }
+        }
+    }
 
     private SynchronizationContext? _ui;
     private (Project Project, ChatThread Thread)? _turnTarget;
@@ -761,14 +831,14 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     {
         ArgumentNullException.ThrowIfNull(request);
         var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var site = Uri.TryCreate(request.PageUrl, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? $" – auf {uri.Host}" : string.Empty;
-        var text = $"🔒 Sparky möchte {request.Action}{site}";
+        var site = Uri.TryCreate(request.PageUrl, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? Loc.T($" – auf {uri.Host}", $" – on {uri.Host}") : string.Empty;
+        var text = Loc.T($"🔒 Sparky möchte {request.Action}{site}", $"🔒 Sparky wants to {request.Action}{site}");
         MessageViewModel? card = null;
         await OnUiAsync(async () =>
         {
             card = MessageViewModel.ForApproval(text, _clock.GetUtcNow(), decision);
             Messages.Add(card);
-            Status = "Wartet auf deine Freigabe …";
+            Status = Loc.T("Wartet auf deine Freigabe …", "Waiting for your approval …");
             await HighlightAsync(request.ElementRef);
         });
 
@@ -799,7 +869,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     /// </summary>
     public Task ShowAsync(string source, string text, CancellationToken ct = default) => OnUiAsync(() =>
     {
-        Messages.Add(new MessageViewModel(ChatRole.Assistant, $"🔒 **{source}** – nur für dich sichtbar, wurde nicht an die KI übermittelt und wird nicht gespeichert.\n\n{text}", _clock.GetUtcNow()));
+        Messages.Add(new MessageViewModel(ChatRole.Assistant, Loc.T($"🔒 **{source}** – nur für dich sichtbar, wurde nicht an die KI übermittelt und wird nicht gespeichert.\n\n{text}", $"🔒 **{source}** – visible to you only, not sent to the AI and not saved.\n\n{text}"), _clock.GetUtcNow()));
         return Task.CompletedTask;
     });
 
@@ -808,7 +878,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         await OnUiAsync(async () =>
         {
             card.Outcome = outcome;
-            Status = "Sparky arbeitet …";
+            SetStatus(WorkingText);
             await HighlightAsync(null);
         });
         if (_turnTarget is { } target)
@@ -859,7 +929,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     /// </summary>
     private async Task ReviewSkillsAsync(Project project, ChatThread thread, IAgentConversation conversation, CancellationToken ct)
     {
-        Status = "Sparky ergänzt den Website-Skill …";
+        Status = Loc.T("Sparky ergänzt den Website-Skill …", "Sparky is extending the website skill …");
         try
         {
             await foreach (var evt in conversation.SendAsync(SkillReviewPolicy.ReviewPrompt, ct))
@@ -872,7 +942,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Status = "Skill-Prüfung fehlgeschlagen: " + ex.Message;
+            Status = Loc.T("Skill-Prüfung fehlgeschlagen: ", "Skill review failed: ") + ex.Message;
         }
     }
 
@@ -892,7 +962,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private async Task<IAgentConversation> EnsureConversationAsync(Project project, ChatThread thread, bool resume, CancellationToken ct)
     {
         var model = SelectedModel?.Id;
-        if (_conversation is not null && _conversation.ThreadId == thread.Id && _conversationModel == model)
+        if (_conversation is not null && _conversation.ThreadId == thread.Id && _conversationModel == model && _conversationLanguage == Loc.Language)
         {
             return _conversation;
         }
@@ -906,6 +976,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         _conversation = await _agent.OpenAsync(
             new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this, model, this), ct);
         _conversationModel = model;
+        _conversationLanguage = Loc.Language;
         return _conversation;
     }
 
@@ -922,7 +993,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             }
             catch (Exception ex)
             {
-                Status = "Warnung beim Schließen der Sitzung: " + ex.Message;
+                Status = Loc.T("Warnung beim Schließen der Sitzung: ", "Warning while closing the session: ") + ex.Message;
             }
         }
     }
@@ -985,7 +1056,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
         catch (Exception ex)
         {
-            Status = "Fehler: " + ex.Message;
+            Status = Loc.T("Fehler: ", "Error: ") + ex.Message;
         }
     }
 }

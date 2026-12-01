@@ -37,9 +37,11 @@ internal sealed class WpfUpdatePrompt(Window owner) : IUpdatePrompt
 {
     public bool ConfirmUpdate(string newVersion) =>
         new ConfirmDialog(
-            "Neue Version verfügbar",
-            $"mySmartWorkSpace {newVersion} steht bereit (installiert: {AppInfo.Version}). Die App startet dabei neu, deine Daten bleiben erhalten.",
-            "Jetzt aktualisieren",
+            Core.Localization.Loc.T("Neue Version verfügbar", "New version available"),
+            Core.Localization.Loc.T(
+                $"mySmartWorkSpace {newVersion} steht bereit (installiert: {AppInfo.Version}). Die App startet dabei neu, deine Daten bleiben erhalten.",
+                $"mySmartWorkSpace {newVersion} is ready (installed: {AppInfo.Version}). The app restarts for the update, your data is kept."),
+            Core.Localization.Loc.T("Jetzt aktualisieren", "Update now"),
             destructive: false,
-            cancelText: "Später") { Owner = owner }.ShowDialog() == true;
+            cancelText: Core.Localization.Loc.T("Später", "Later")) { Owner = owner }.ShowDialog() == true;
 }

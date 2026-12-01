@@ -33,6 +33,12 @@ public interface IUserSettings
 {
     /// <summary>Id of the chosen language model; null means the runtime default.</summary>
     string? Model { get; set; }
+
+    /// <summary>Interface language: "de" (default) or "en".</summary>
+    string Language { get => "de"; set { } }
+
+    /// <summary>Appearance: "system" (default, follows Windows), "light" or "dark". Applied at the next start.</summary>
+    string Theme { get => "system"; set { } }
 }
 
 /// <summary>Port to the LLM agent runtime (implemented with the Copilot SDK).</summary>

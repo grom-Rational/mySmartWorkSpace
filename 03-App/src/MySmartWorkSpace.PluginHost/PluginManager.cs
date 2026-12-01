@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Threading;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Plugins;
 
 namespace MySmartWorkSpace.PluginHost;
@@ -36,6 +37,14 @@ public sealed partial class PluginManager
         _log = log;
         _dispatcher = dispatcher;
         _browsers = browsers;
+        Settings.HandlerFailed = ex => _log.Write(PluginLogLevel.Warning, "host", "A plugin failed while handling a settings change.", ex);
+        Settings.Changed += (_, _) =>
+        {
+            foreach (var plugin in Plugins)
+            {
+                plugin.RefreshTexts();
+            }
+        };
     }
 
     public TimeSpan InitializeTimeout { get; init; } = DefaultInitializeTimeout;
@@ -49,6 +58,9 @@ public sealed partial class PluginManager
     public event Action<PluginInfo, string?>? ViewRequested;
 
     public PluginLog Log => _log;
+
+    /// <summary>Host settings handed to plugins (language, appearance, model). The app keeps <see cref="HostSettings.IsDark"/> and <see cref="HostSettings.Model"/> up to date.</summary>
+    public HostSettings Settings { get; } = new();
 
     public string PluginsDirectory => _pluginsDirectory;
 
@@ -66,14 +78,14 @@ public sealed partial class PluginManager
                 var manifestFile = Path.Combine(directory, PluginManifest.FileName);
                 if (!File.Exists(manifestFile))
                 {
-                    throw new PluginLoadException($"{PluginManifest.FileName} fehlt im Ordner.");
+                    throw new PluginLoadException(Loc.T($"{PluginManifest.FileName} fehlt im Ordner.", $"{PluginManifest.FileName} is missing in the folder."));
                 }
 
                 info.Manifest = PluginManifest.Parse(await File.ReadAllTextAsync(manifestFile, ct));
                 if (!ids.Add(info.Manifest.Id))
                 {
                     info.Manifest = null;
-                    throw new PluginLoadException($"Die Plugin-id wird schon von einem anderen Ordner verwendet (doppelter Ordner?).");
+                    throw new PluginLoadException(Loc.T("Die Plugin-id wird schon von einem anderen Ordner verwendet (doppelter Ordner?).", "The plugin id is already used by another folder (duplicate folder?)."));
                 }
 
                 info.Enabled = !_settings.IsDisabled(info.Id);
@@ -93,7 +105,7 @@ public sealed partial class PluginManager
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Fail(info, "Der Plugin-Ordner ist nicht lesbar: " + ex.Message, ex);
+                Fail(info, Loc.T("Der Plugin-Ordner ist nicht lesbar: ", "The plugin folder is not readable: ") + ex.Message, ex);
             }
         }
 
@@ -116,7 +128,7 @@ public sealed partial class PluginManager
             if (clash is not null)
             {
                 var instance = info.Instance;
-                Fail(info, $"Der Werkzeugname '{clash}' kollidiert mit einem anderen Plugin.", null);
+                Fail(info, Loc.T($"Der Werkzeugname '{clash}' kollidiert mit einem anderen Plugin.", $"The tool name '{clash}' collides with another plugin."), null);
                 await TryShutdownAsync(instance, info).ConfigureAwait(false);
                 continue;
             }
@@ -139,33 +151,34 @@ public sealed partial class PluginManager
         var plugin = Plugins.FirstOrDefault(p => string.Equals(p.Id, pluginId, StringComparison.OrdinalIgnoreCase));
         if (plugin is null)
         {
-            return $"Error: Es gibt kein Plugin mit der id '{pluginId}'. Bekannte Plugins: {string.Join(", ", Loaded.Select(p => p.Id))}.";
+            return $"Error: There is no plugin with the id '{pluginId}'. Known plugins: {string.Join(", ", Loaded.Select(p => p.Id))}.";
         }
 
         if (!plugin.IsLoaded)
         {
-            return $"Error: Das Plugin '{plugin.Name}' ist nicht aktiv ({plugin.StatusText}{(plugin.Error is null ? string.Empty : ": " + plugin.Error)}).";
+            return $"Error: The plugin '{plugin.Name}' is not active ({plugin.StatusText}{(plugin.Error is null ? string.Empty : ": " + plugin.Error)}).";
         }
 
         if (plugin.View is null)
         {
-            return $"Error: Das Plugin '{plugin.Name}' hat keine Ansicht.";
+            return $"Error: The plugin '{plugin.Name}' has no view.";
         }
 
         var handler = ViewRequested;
         if (handler is null)
         {
-            return "Error: Die Oberfläche ist nicht bereit.";
+            return "Error: The user interface is not ready.";
         }
 
         handler(plugin, target);
         return string.IsNullOrWhiteSpace(target)
-            ? $"Die Ansicht '{plugin.View.Title}' ist für den Nutzer geöffnet."
-            : $"Die Ansicht '{plugin.View.Title}' ist für den Nutzer geöffnet (Ziel: {target}).";
+            ? $"The view '{plugin.View.Title}' is now open for the user."
+            : $"The view '{plugin.View.Title}' is now open for the user (target: {target}).";
     }
 
     public async Task ShutdownAsync()
     {
+        Settings.Dispose();
         foreach (var plugin in Loaded.ToList())
         {
             try
@@ -203,12 +216,12 @@ public sealed partial class PluginManager
             var assemblyPath = Path.GetFullPath(Path.Combine(info.Directory, manifest.Assembly));
             if (!assemblyPath.StartsWith(Path.GetFullPath(info.Directory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
-                throw new PluginLoadException("'assembly' zeigt aus dem Plugin-Ordner heraus.");
+                throw new PluginLoadException(Loc.T("'assembly' zeigt aus dem Plugin-Ordner heraus.", "'assembly' points outside the plugin folder."));
             }
 
             if (!File.Exists(assemblyPath))
             {
-                throw new PluginLoadException($"Die Datei '{manifest.Assembly}' fehlt im Plugin-Ordner.");
+                throw new PluginLoadException(Loc.T($"Die Datei '{manifest.Assembly}' fehlt im Plugin-Ordner.", $"The file '{manifest.Assembly}' is missing in the plugin folder."));
             }
 
             instance = CreateInstance(assemblyPath, manifest);
@@ -222,7 +235,7 @@ public sealed partial class PluginManager
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    throw new PluginLoadException($"Die Initialisierung dauerte länger als {InitializeTimeout.TotalSeconds:0} Sekunden.");
+                    throw new PluginLoadException(Loc.T($"Die Initialisierung dauerte länger als {InitializeTimeout.TotalSeconds:0} Sekunden.", $"Initialization took longer than {InitializeTimeout.TotalSeconds:0} seconds."));
                 }
             }
 
@@ -269,7 +282,7 @@ public sealed partial class PluginManager
         }
         catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException)
         {
-            throw new PluginLoadException($"'{manifest.Assembly}' lässt sich nicht laden: {ex.Message}", ex);
+            throw new PluginLoadException(Loc.T($"'{manifest.Assembly}' lässt sich nicht laden: {ex.Message}", $"'{manifest.Assembly}' cannot be loaded: {ex.Message}"), ex);
         }
 
         Type? type;
@@ -278,7 +291,7 @@ public sealed partial class PluginManager
             type = assembly.GetType(manifest.EntryType, throwOnError: false);
             if (type is null)
             {
-                throw new PluginLoadException($"Der Typ '{manifest.EntryType}' wurde in '{manifest.Assembly}' nicht gefunden.");
+                throw new PluginLoadException(Loc.T($"Der Typ '{manifest.EntryType}' wurde in '{manifest.Assembly}' nicht gefunden.", $"The type '{manifest.EntryType}' was not found in '{manifest.Assembly}'."));
             }
         }
         else
@@ -290,33 +303,33 @@ public sealed partial class PluginManager
             }
             catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or ReflectionTypeLoadException)
             {
-                throw new PluginLoadException($"Typen von '{manifest.Assembly}' lassen sich nicht lesen (fehlt eine Abhängigkeit im Plugin-Ordner?): {ex.Message}", ex);
+                throw new PluginLoadException(Loc.T($"Typen von '{manifest.Assembly}' lassen sich nicht lesen (fehlt eine Abhängigkeit im Plugin-Ordner?): {ex.Message}", $"The types of '{manifest.Assembly}' cannot be read (is a dependency missing in the plugin folder?): {ex.Message}"), ex);
             }
 
             type = candidates.Length switch
             {
                 1 => candidates[0],
-                0 => throw new PluginLoadException($"'{manifest.Assembly}' enthält keine öffentliche Klasse, die IPlugin implementiert."),
-                _ => throw new PluginLoadException($"'{manifest.Assembly}' enthält mehrere IPlugin-Klassen; 'entryType' in {PluginManifest.FileName} festlegen."),
+                0 => throw new PluginLoadException(Loc.T($"'{manifest.Assembly}' enthält keine öffentliche Klasse, die IPlugin implementiert.", $"'{manifest.Assembly}' contains no public class that implements IPlugin.")),
+                _ => throw new PluginLoadException(Loc.T($"'{manifest.Assembly}' enthält mehrere IPlugin-Klassen; 'entryType' in {PluginManifest.FileName} festlegen.", $"'{manifest.Assembly}' contains several IPlugin classes; set 'entryType' in {PluginManifest.FileName}.")),
             };
         }
 
         if (!typeof(IPlugin).IsAssignableFrom(type))
         {
-            throw new PluginLoadException($"Der Typ '{type.FullName}' implementiert IPlugin nicht (andere Version der Schnittstelle im Plugin-Ordner?).");
+            throw new PluginLoadException(Loc.T($"Der Typ '{type.FullName}' implementiert IPlugin nicht (andere Version der Schnittstelle im Plugin-Ordner?).", $"The type '{type.FullName}' does not implement IPlugin (another version of the interface in the plugin folder?)."));
         }
 
         try
         {
-            return (IPlugin)(Activator.CreateInstance(type) ?? throw new PluginLoadException($"'{type.FullName}' konnte nicht erzeugt werden."));
+            return (IPlugin)(Activator.CreateInstance(type) ?? throw new PluginLoadException(Loc.T($"'{type.FullName}' konnte nicht erzeugt werden.", $"'{type.FullName}' could not be created.")));
         }
         catch (TargetInvocationException ex)
         {
-            throw new PluginLoadException($"Der Konstruktor von '{type.FullName}' hat einen Fehler ausgelöst: {ex.InnerException?.Message ?? ex.Message}", ex.InnerException ?? ex);
+            throw new PluginLoadException(Loc.T($"Der Konstruktor von '{type.FullName}' hat einen Fehler ausgelöst: {ex.InnerException?.Message ?? ex.Message}", $"The constructor of '{type.FullName}' failed: {ex.InnerException?.Message ?? ex.Message}"), ex.InnerException ?? ex);
         }
         catch (MissingMethodException ex)
         {
-            throw new PluginLoadException($"'{type.FullName}' braucht einen öffentlichen Konstruktor ohne Parameter.", ex);
+            throw new PluginLoadException(Loc.T($"'{type.FullName}' braucht einen öffentlichen Konstruktor ohne Parameter.", $"'{type.FullName}' needs a public constructor without parameters."), ex);
         }
     }
 
@@ -328,22 +341,22 @@ public sealed partial class PluginManager
         {
             if (!ToolNamePattern().IsMatch(tool.Name ?? string.Empty))
             {
-                throw new PluginLoadException($"Ungültiger Werkzeugname '{tool.Name}' (erlaubt: Kleinbuchstaben, Ziffern, '_'; Buchstabe am Anfang).");
+                throw new PluginLoadException(Loc.T($"Ungültiger Werkzeugname '{tool.Name}' (erlaubt: Kleinbuchstaben, Ziffern, '_'; Buchstabe am Anfang).", $"Invalid tool name '{tool.Name}' (allowed: lowercase letters, digits, '_'; starting with a letter)."));
             }
 
             if (!names.Add(tool.Name!))
             {
-                throw new PluginLoadException($"Der Werkzeugname '{tool.Name}' ist doppelt.");
+                throw new PluginLoadException(Loc.T($"Der Werkzeugname '{tool.Name}' ist doppelt.", $"The tool name '{tool.Name}' is used twice."));
             }
 
             if (string.IsNullOrWhiteSpace(tool.Description))
             {
-                throw new PluginLoadException($"Das Werkzeug '{tool.Name}' hat keine Beschreibung.");
+                throw new PluginLoadException(Loc.T($"Das Werkzeug '{tool.Name}' hat keine Beschreibung.", $"The tool '{tool.Name}' has no description."));
             }
 
             if (tool.Handler is null || tool.Handler.Method.ReturnType != typeof(Task<string>))
             {
-                throw new PluginLoadException($"Das Werkzeug '{tool.Name}' muss Task<string> zurückgeben.");
+                throw new PluginLoadException(Loc.T($"Das Werkzeug '{tool.Name}' muss Task<string> zurückgeben.", $"The tool '{tool.Name}' must return Task<string>."));
             }
         }
 

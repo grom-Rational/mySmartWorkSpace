@@ -24,6 +24,8 @@ internal sealed class PluginHostServices : IPluginHost
 
     public string PluginId => _info.Id;
 
+    public IPluginHostSettings Settings => _manager.Settings;
+
     public string DataDirectory { get; }
 
     public Dispatcher Dispatcher { get; }
@@ -36,11 +38,11 @@ internal sealed class PluginHostServices : IPluginHost
 
     public Task<IPluginBrowser> CreateBackgroundBrowserAsync(WebViewOptions? options = null, CancellationToken cancellationToken = default) =>
         _browsers is null
-            ? throw new NotSupportedException("Diese App stellt keine Hintergrund-Browser bereit.")
+            ? throw new NotSupportedException("This app does not provide background browsers.")
             : _browsers.CreateAsync(PluginId, options, cancellationToken);
 
     public Task<Microsoft.Web.WebView2.Core.CoreWebView2Environment> GetWebViewEnvironmentAsync(WebViewOptions? options = null, CancellationToken cancellationToken = default) =>
         _browsers is null
-            ? throw new NotSupportedException("Diese App stellt keine WebView2-Umgebungen bereit.")
+            ? throw new NotSupportedException("This app does not provide WebView2 environments.")
             : _browsers.GetEnvironmentAsync(PluginId, options, cancellationToken);
 }

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MySmartWorkSpace.Core.Domain;
+using MySmartWorkSpace.Core.Localization;
 
 namespace MySmartWorkSpace.App.ViewModels;
 
@@ -20,12 +21,14 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
 
     public string RoleLabel => Role switch
     {
-        ChatRole.User => "Du",
+        ChatRole.User => Loc.T("Du", "You"),
         ChatRole.Assistant => "Sparky",
-        ChatRole.Tool => "Werkzeug",
-        ChatRole.Approval => "Freigabe",
-        _ => "Fehler",
+        ChatRole.Tool => Loc.T("Werkzeug", "Tool"),
+        ChatRole.Approval => Loc.T("Freigabe", "Approval"),
+        _ => Loc.T("Fehler", "Error"),
     };
+
+    public void RefreshLabel() => OnPropertyChanged(nameof(RoleLabel));
 
     private TaskCompletionSource<bool>? _decision;
     private string? _outcome;

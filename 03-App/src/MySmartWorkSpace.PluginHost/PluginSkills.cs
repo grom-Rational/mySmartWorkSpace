@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text;
+using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Core.Ports;
 using MySmartWorkSpace.Core.Skills;
 using MySmartWorkSpace.Plugins;
@@ -13,14 +14,14 @@ namespace MySmartWorkSpace.PluginHost;
 internal sealed class PluginToolInterceptor(PluginInfo plugin, PluginTool tool, string toolName, IActionApproval? approval, IUserDisplay? display, PluginLog log) : IToolInterceptor
 {
     internal const string DisplayOnlyPlaceholder =
-        "Das Ergebnis wurde dem Nutzer direkt im Chat angezeigt und ist für dich aus Datenschutzgründen nicht sichtbar. " +
-        "Fasse es nicht zusammen und rate den Inhalt nicht. Sage dem Nutzer, dass er das Ergebnis oben sehen kann.";
+        "The result was shown to the user directly in the chat and is not visible to you for privacy reasons. " +
+        "Do not summarize it and do not guess its content. Tell the user that they can see the result above.";
 
     public async Task<string> InvokeAsync(Func<Task<string>> invoke, CancellationToken ct)
     {
         if (tool.Critical)
         {
-            if (approval is null || !await approval.ApproveAsync(new ActionApprovalRequest($"das Werkzeug „{tool.Name}“ des Plugins „{plugin.Name}“ ausführen", null), ct).ConfigureAwait(false))
+            if (approval is null || !await approval.ApproveAsync(new ActionApprovalRequest(Loc.T($"das Werkzeug „{tool.Name}“ des Plugins „{plugin.Name}“ ausführen", $"run the tool “{tool.Name}” of the plugin “{plugin.Name}”"), null), ct).ConfigureAwait(false))
             {
                 return CriticalActions.DeniedMessage;
             }
@@ -42,8 +43,8 @@ internal sealed class PluginToolInterceptor(PluginInfo plugin, PluginTool tool, 
 
             // The message of a display-only tool may contain the protected data.
             return displayOnly
-                ? $"Error: Das Plugin-Werkzeug '{toolName}' ist fehlgeschlagen (Details im Plugin-Protokoll)."
-                : $"Error: Das Plugin-Werkzeug '{toolName}' ist fehlgeschlagen: {ex.Message}";
+                ? $"Error: The plugin tool '{toolName}' failed (details in the plugin log)."
+                : $"Error: The plugin tool '{toolName}' failed: {ex.Message}";
         }
 
         if (!displayOnly)
@@ -53,7 +54,7 @@ internal sealed class PluginToolInterceptor(PluginInfo plugin, PluginTool tool, 
 
         if (display is null)
         {
-            return $"Error: Das Ergebnis von '{toolName}' darf nur dem Nutzer angezeigt werden, hier gibt es dafür keine Anzeige.";
+            return $"Error: The result of '{toolName}' may only be shown to the user and there is no way to show it here.";
         }
 
         try
@@ -63,7 +64,7 @@ internal sealed class PluginToolInterceptor(PluginInfo plugin, PluginTool tool, 
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log.Write(PluginLogLevel.Error, plugin.Id, $"Anzeige des Ergebnisses von '{tool.Name}' fehlgeschlagen.", ex);
-            return $"Error: Das Ergebnis von '{toolName}' konnte dem Nutzer nicht angezeigt werden.";
+            return $"Error: The result of '{toolName}' could not be shown to the user.";
         }
 
         return DisplayOnlyPlaceholder;
@@ -76,7 +77,7 @@ public sealed class PluginSkill : ISkill
     public PluginSkill(PluginInfo plugin, SkillContext context, PluginLog log)
     {
         Name = plugin.Id;
-        Description = $"Plugin „{plugin.Name}“: " + (plugin.Description ?? plugin.Name);
+        Description = $"Plugin \"{plugin.Name}\": " + (plugin.Description ?? plugin.Name);
         Instructions = plugin.Instructions;
         var prefix = plugin.Manifest!.ToolPrefix;
         Tools = [.. plugin.Tools.Select(t => new AgentTool(

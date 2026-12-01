@@ -5,5 +5,5 @@
   "description": "Beispiel für die Plugin-Schnittstelle: ein Werkzeug je Verhalten (normal, nur Anzeige, kritisch, Fehler), eine Ansicht und ein Badge.",
   "assembly": "SamplePlugin.dll",
   "entryType": "MySmartWorkSpace.Samples.SamplePlugin",
-  "abstractionsVersion": "1.0"
+  "abstractionsVersion": "1.1"
 }

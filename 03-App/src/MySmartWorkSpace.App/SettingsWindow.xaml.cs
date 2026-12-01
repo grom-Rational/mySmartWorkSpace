@@ -1,0 +1,117 @@
+using System.Windows;
+using System.Windows.Controls;
+using MySmartWorkSpace.Core.Localization;
+using MySmartWorkSpace.Core.Ports;
+using MySmartWorkSpace.PluginHost;
+using MySmartWorkSpace.Plugins;
+
+namespace MySmartWorkSpace.App;
+
+/// <summary>
+/// The one place for all settings: the host's own ("General"), the plugin overview, and one page per plugin that has settings
+/// (the plugin hides its own settings entry point while it runs inside the host).
+/// </summary>
+public partial class SettingsWindow : Window
+{
+    private readonly PluginManager? _plugins;
+    private readonly Action<PluginInfo> _openView;
+    private readonly IUserSettings _settings;
+    private readonly object? _viewModel;
+    private readonly Dictionary<string, FrameworkElement> _pages = new(StringComparer.Ordinal);
+    private List<NavEntry> _entries = [];
+
+    public SettingsWindow(IUserSettings settings, object? viewModel, PluginManager? plugins, Action<PluginInfo> openView)
+    {
+        InitializeComponent();
+        _settings = settings;
+        _viewModel = viewModel;
+        _plugins = plugins;
+        _openView = openView;
+        BuildNavigation();
+        Navigation.SelectedIndex = 0;
+        Loc.Changed += OnLanguageChanged;
+        Closed += (_, _) => Loc.Changed -= OnLanguageChanged;
+    }
+
+    private sealed record NavEntry(string Key, string Glyph, Func<string> TitleOf, Func<FrameworkElement> Create)
+    {
+        public string Title => TitleOf();
+    }
+
+    private void BuildNavigation()
+    {
+        _entries =
+        [
+            new("general", "\uE713", () => Loc.T("Allgemein", "General"), () => new GeneralSettingsPage(_settings, _viewModel)),
+        ];
+        if (_plugins is not null)
+        {
+            _entries.Add(new("plugins", "\uEA86", () => "Plugins", () => new PluginsPage(_plugins, plugin =>
+            {
+                Close();
+                _openView(plugin);
+            })));
+            foreach (var plugin in _plugins.Loaded)
+            {
+                var captured = plugin;
+                var content = TryCreateSettings(captured);
+                if (content is not null)
+                {
+                    _pages["plugin:" + captured.Id] = content;
+                    _entries.Add(new("plugin:" + captured.Id, "\uE8B7", () => captured.Name, () => content));
+                }
+            }
+        }
+
+        Navigation.ItemsSource = _entries;
+    }
+
+    private FrameworkElement? TryCreateSettings(PluginInfo plugin)
+    {
+        try
+        {
+            return plugin.CreateSettingsView();
+        }
+        catch (Exception ex)
+        {
+            _plugins?.Log.Write(PluginLogLevel.Error, plugin.Id, "The settings could not be created.", ex);
+            return new StackPanel
+            {
+                Margin = new Thickness(24),
+                Children =
+                {
+                    new TextBlock { Text = Loc.T($"Die Einstellungen von „{plugin.Name}“ konnten nicht geladen werden.", $"The settings of “{plugin.Name}” could not be loaded."), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = ex.Message, Margin = new Thickness(0, 8, 0, 0), Foreground = (System.Windows.Media.Brush)FindResource("ErrorBrush"), TextWrapping = TextWrapping.Wrap },
+                },
+            };
+        }
+    }
+
+    private void Navigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Navigation.SelectedItem is not NavEntry entry)
+        {
+            return;
+        }
+
+        if (!_pages.TryGetValue(entry.Key, out var page))
+        {
+            page = entry.Create();
+            _pages[entry.Key] = page;
+        }
+
+        PageHost.Child = null;
+        PageHost.Child = page;
+    }
+
+    // The entries read their titles when they are bound, so the list is bound again to show the new language.
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        var index = Navigation.SelectedIndex;
+        Navigation.ItemsSource = null;
+        Navigation.ItemsSource = _entries;
+        Navigation.SelectedIndex = index;
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+}
