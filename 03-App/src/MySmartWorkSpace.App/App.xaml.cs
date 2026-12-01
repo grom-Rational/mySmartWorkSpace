@@ -4,6 +4,7 @@ using MySmartWorkSpace.App.Browser;
 using MySmartWorkSpace.App.ViewModels;
 using MySmartWorkSpace.Copilot;
 using MySmartWorkSpace.Core.Persistence;
+using MySmartWorkSpace.PluginHost;
 
 namespace MySmartWorkSpace.App;
 
@@ -17,6 +18,7 @@ public partial class App : Application
     private CopilotAgent? _agent;
     private MainViewModel? _viewModel;
     private WebView2Browser? _browser;
+    private PluginManager? _plugins;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -61,12 +63,16 @@ public partial class App : Application
             var window = new MainWindow();
             _browser = new WebView2Browser(window.BrowserHost);
             Directory.CreateDirectory(layout.SkillsDirectory);
+            _plugins = new PluginManager(layout.PluginsDirectory, layout.PluginData, new FilePluginSettings(layout.PluginSettingsFile), new PluginLog(layout.PluginLogFile),
+                Dispatcher, new WebView2PluginBrowserFactory(() => layout.BrowserProfile("allgemein"), Dispatcher));
+            await _plugins.LoadAllAsync();
             var skills = MySmartWorkSpace.Core.Skills.SkillRegistry.CreateDefault()
                 .Add(ctx => new MySmartWorkSpace.Skills.Office.ExcelSkill(ctx.Browser))
                 .Add(ctx => new MySmartWorkSpace.Core.Skills.ScriptSkillHost(ctx.Browser, [
                     layout.SkillsDirectory,
                     ctx.ProjectDirectory is null ? null : Path.Combine(ctx.ProjectDirectory, "skills"),
-                ], learnRoot: layout.SkillsDirectory, approval: ctx.Approval));
+                ], learnRoot: layout.SkillsDirectory, approval: ctx.Approval))
+                .AddPlugins(_plugins);
             _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
             _viewModel = new MainViewModel(
                 new FileProjectRepository(layout),
@@ -79,6 +85,7 @@ public partial class App : Application
                 settings: new FileUserSettings(layout.SettingsFile),
                 userFirstName: ViewModels.StartScreen.FirstName(ViewModels.StartScreen.WindowsDisplayName(), Environment.UserName));
             window.Attach(_viewModel, _browser);
+            window.AttachPlugins(_plugins);
             MainWindow = window;
             window.Show();
             await _viewModel.InitializeAsync();
@@ -125,6 +132,11 @@ public partial class App : Application
             if (_viewModel is not null)
             {
                 await _viewModel.DisposeAsync();
+            }
+
+            if (_plugins is not null)
+            {
+                await _plugins.ShutdownAsync();
             }
 
             if (_agent is not null)

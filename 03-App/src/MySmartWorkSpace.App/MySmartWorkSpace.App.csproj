@@ -30,6 +30,7 @@
     <ProjectReference Include="..\MySmartWorkSpace.Core\MySmartWorkSpace.Core.csproj" />
     <ProjectReference Include="..\MySmartWorkSpace.Copilot\MySmartWorkSpace.Copilot.csproj" />
     <ProjectReference Include="..\MySmartWorkSpace.Skills.Office\MySmartWorkSpace.Skills.Office.csproj" />
+    <ProjectReference Include="..\MySmartWorkSpace.PluginHost\MySmartWorkSpace.PluginHost.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Sparky\Sparky.ico" />

@@ -208,7 +208,20 @@ zeiterfassung/
 3. **iframes und Overlays (Version 1.2):** Der Snapshot durchsucht neben dem Hauptdokument alle sichtbaren iframes (auch fremde Origins, über `CoreWebView2Frame`). Deren Refs tragen ein Frame-Präfix (`f3:e12`); Klick, Eingabe und Markierung werden an den richtigen Frame geleitet, Klicks als echte Mausereignisse mit umgerechneten Koordinaten. Ist ein Dialog/Overlay offen (`.modal`, `.ui-dialog`, `role=dialog`, `aria-modal`, `<dialog open>` oder ein fixiertes Element über ≥ 90 % des Fensters), stehen dessen Elemente und Text zuerst; verdeckte Elemente der Seite dahinter werden ausgeblendet und als Hinweis gezählt.
 4. **Veraltete Refs (Version 1.2):** Findet eine Aktion ihr Element nicht mehr (Seite neu gerendert), nimmt die App einen frischen Snapshot und verwendet das eindeutige Element mit gleicher Rolle und gleichem Namen; die Antwort nennt die neue Ref. Ist das nicht eindeutig, enthält die Fehlermeldung direkt den aktuellen Snapshot.
 
-## 10. Bekannte Grenzen
+## 10. Plugins (Branch PluginConcept)
+
+Plugins binden andere Anwendungen („Brücken zwischen Systemen“) ein. Ausführlich: [docs/plugins.md](../docs/plugins.md).
+
+1. **Beitrag:** KI-Werkzeuge für Sparky plus optional eine WPF-Ansicht (Seitenleisten-Eintrag mit Badge, Hauptansicht, Einstellungen). Chat-Karten und Tray sind nicht Teil von v1.
+2. **Technik:** In-Process-DLL in `{root}/plugins/<ordner>/` mit `plugin.json`; je Plugin ein `AssemblyLoadContext`, geteilt wird nur `MySmartWorkSpace.Plugin.Abstractions` (net8.0-windows, versioniert über `abstractionsVersion`: gleiche Hauptversion, Nebenversion nicht höher als die der App). Projekte: `Plugin.Abstractions`, `PluginHost` (Laden, Isolation, Tool-Anbindung), Beispiel `samples/SamplePlugin`.
+3. **Laden/Verwaltung:** Alles im Ordner wird beim Start geladen (Ordner gilt als vertrauenswürdig), Deaktivieren pro Plugin (`plugins.json`), Installieren/Aktualisieren/Entfernen per Ordner, wirksam nach Neustart. Übersicht mit Name, Version, Status, Fehler; Protokoll `plugins.log`.
+4. **Fehler:** pro Plugin abgefangen (Status „Fehlerhaft“, Rest läuft weiter); Zeitlimit 30 s für `InitializeAsync`; Tool-Fehler gehen als Text an die KI; Ansichtsfehler zeigen einen Platzhalter mit „Neu laden“.
+5. **Schutzregeln des Hosts** gelten nur für Tool-Aufrufe der KI: `Critical` (Bestätigungskarte wie bei kritischen Browser-Aktionen), `DisplayOnly` (Ergebnis nur für den Nutzer sichtbar, nicht gespeichert; die KI erhält einen Platzhalter). Klicks in der Plugin-Ansicht liegen beim Plugin.
+6. **Host-Werkzeuge:** `plugins_list`, `plugins_open_view` (Ansicht öffnen, optional mit Ziel). Werkzeugnamen der Plugins: `<id>_<name>`.
+7. **Hintergrund-Browser:** unsichtbare WebView2-Sitzungen mit dem Profil des Projekts „Allgemein“ (gleiche Logins/SSO), getrennt vom sichtbaren Tab.
+8. Kein KI-Dienst des Hosts für Plugins; Plugins nutzen ihre eigene KI-Anbindung.
+
+## 11. Bekannte Grenzen
 
 - Shadow-DOM wird im Snapshot nicht durchsucht.
 - Keine Datei-Uploads durch das LLM.

@@ -65,6 +65,10 @@ public sealed class BrowserHarness : IAsyncDisposable
 
     private BrowserHarness(string profileDirectory) => ProfileDirectory = profileDirectory;
 
+    public Dispatcher Dispatcher => _ui.Dispatcher;
+
+    public Task<T> UiAsync<T>(Func<T> action) => _ui.InvokeAsync(action);
+
     public WebView2Browser Browser { get; private set; } = null!;
 
     public string ProfileDirectory { get; }

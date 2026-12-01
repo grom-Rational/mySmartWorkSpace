@@ -20,7 +20,15 @@
     <ProjectReference Include="..\..\src\MySmartWorkSpace.App\MySmartWorkSpace.App.csproj" />
     <!-- Only built (not referenced): starts the test host on a hidden desktop, see target below. -->
     <ProjectReference Include="..\..\tools\HiddenDesktopHost\HiddenDesktopHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- Built only to be copied as a ready-made plugin folder (see CopySamplePlugin). -->
+    <ProjectReference Include="..\..\samples\SamplePlugin\SamplePlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Target Name="CopySamplePlugin" AfterTargets="Build">
+    <ItemGroup>
+      <SamplePluginFiles Include="..\..\samples\SamplePlugin\bin\$(Configuration)\net8.0-windows\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SamplePluginFiles)" DestinationFiles="@(SamplePluginFiles->'$(OutDir)TestPlugins\sample\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
   <ItemGroup>
     <None Include="TestPages\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

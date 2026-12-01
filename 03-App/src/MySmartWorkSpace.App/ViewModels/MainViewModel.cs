@@ -9,7 +9,7 @@ using MySmartWorkSpace.Core.Skills;
 
 namespace MySmartWorkSpace.App.ViewModels;
 
-public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionApproval
+public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionApproval, IUserDisplay
 {
     public const string DefaultProjectName = "Allgemein";
     public const string ArchiveProjectName = "Archiv";
@@ -792,6 +792,16 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         await FinishApprovalAsync(card!, outcome);
         return outcome == "Erlaubt";
     }
+
+    /// <summary>
+    /// Shows content only the user may see (display-only plugin results). Not saved in the chat history,
+    /// so it is gone once the chat is reopened and never becomes part of the model's context.
+    /// </summary>
+    public Task ShowAsync(string source, string text, CancellationToken ct = default) => OnUiAsync(() =>
+    {
+        Messages.Add(new MessageViewModel(ChatRole.Assistant, $"🔒 **{source}** – nur für dich sichtbar, wurde nicht an die KI übermittelt und wird nicht gespeichert.\n\n{text}", _clock.GetUtcNow()));
+        return Task.CompletedTask;
+    });
 
     private async Task FinishApprovalAsync(MessageViewModel card, string outcome)
     {

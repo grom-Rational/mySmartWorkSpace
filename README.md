@@ -55,6 +55,10 @@ zeiterfassung/
 
 Neue oder geänderte Skills gelten ab dem nächsten Chat. Skripte, deren Name ein kritisches Wort enthält oder die in `SKILL.md` unter `confirm:` stehen, laufen erst nach deiner Bestätigung. Details stehen in der [Spezifikation, Abschnitt 6](01-Specifications/specification.md).
 
+## Plugins (für Entwickler)
+
+Plugins binden andere Anwendungen ein: Sparky bekommt deren Werkzeuge, und die Anwendung kann eine eigene Ansicht in der App mitbringen. Ein Plugin ist ein Ordner mit `plugin.json` und DLLs unter `%LOCALAPPDATA%\mySmartWorkSpace\plugins\<name>\`; er wird beim Start geladen. Unten links in der Seitenleiste (Zahnrad) zeigt die Plugin-Übersicht Status und Fehler und erlaubt das Deaktivieren. Anleitung für Entwickler: [docs/plugins.md](docs/plugins.md), Beispiel: [03-App/samples/SamplePlugin](03-App/samples/SamplePlugin).
+
 ## Daten
 
 Alle Daten liegen lokal in `%LOCALAPPDATA%\mySmartWorkSpace`. Der Ordner lässt sich mit der Umgebungsvariablen `MYSMARTWORKSPACE_DATA_DIR` ändern.
@@ -64,6 +68,8 @@ projects\<projekt>\memory\*.md        Wissen (lesbares Markdown)
 projects\<projekt>\chats\             Chat-Verläufe
 projects\<projekt>\browser-profile\   Browser-Logins
 skills\                               globale und gelernte Website-Skills
+plugins\<name>\                       Plugins (plugin.json + DLLs), plugins.json = deaktivierte, plugins.log = Protokoll
+plugin-data\<id>\                     eigene Daten der Plugins
 copilot\                              Sitzungen von GitHub Copilot
 ```
 

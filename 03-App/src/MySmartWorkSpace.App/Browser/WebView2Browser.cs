@@ -238,66 +238,12 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
         return root.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v) ? v.GetRawText() : "null";
     }
 
-    public async Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default)
-    {
-        var uri = new Uri(url, UriKind.Absolute);
-        if (uri.IsFile)
-        {
-            return new DownloadedFile(url, Path.GetFileName(uri.LocalPath), null, await File.ReadAllBytesAsync(uri.LocalPath, ct));
-        }
-
-        // Copy the browser's cookies (all domains, so SSO redirects work) into a private HttpClient.
-        var (cookiesJson, userAgent) = await OnUi(async () =>
+    public Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default) =>
+        BrowserDownloads.DownloadAsync(url, () => OnUi(async () =>
         {
             var core = RequireCore();
             return (await core.CallDevToolsProtocolMethodAsync("Network.getAllCookies", "{}"), core.Settings.UserAgent);
-        });
-        var jar = new System.Net.CookieContainer();
-        using (var doc = JsonDocument.Parse(cookiesJson))
-        {
-            foreach (var c in doc.RootElement.GetProperty("cookies").EnumerateArray())
-            {
-                try
-                {
-                    jar.Add(new System.Net.Cookie(
-                        c.GetProperty("name").GetString()!,
-                        c.GetProperty("value").GetString() ?? string.Empty,
-                        c.GetProperty("path").GetString() ?? "/",
-                        c.GetProperty("domain").GetString()!));
-                }
-                catch (System.Net.CookieException)
-                {
-                    // values with characters .NET rejects are irrelevant for downloads
-                }
-            }
-        }
-
-        using var handler = new System.Net.Http.HttpClientHandler { CookieContainer = jar, UseCookies = true, AllowAutoRedirect = true };
-        using var http = new System.Net.Http.HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
-        using var response = await http.GetAsync(uri, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new InvalidOperationException($"Download failed: HTTP {(int)response.StatusCode} {response.ReasonPhrase} ({uri.Host}).");
-        }
-
-        var contentType = response.Content.Headers.ContentType?.MediaType;
-        if (response.Content.Headers.ContentLength > MaxDownloadBytes)
-        {
-            throw new InvalidOperationException($"File is larger than {MaxDownloadBytes / 1024 / 1024} MB.");
-        }
-
-        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
-        if (contentType is "text/html")
-        {
-            throw new InvalidOperationException("The server returned a web page instead of the file (not signed in, or downloads are blocked for this file).");
-        }
-
-        var name = response.Content.Headers.ContentDisposition?.FileNameStar
-            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
-            ?? Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
-        return new DownloadedFile(url, name, contentType, bytes);
-    }
+        }), MaxDownloadBytes, ct);
 
     /// <summary>User-initiated navigation from the address bar (does not wait).</summary>
     public void NavigateFromAddressBar(string url)

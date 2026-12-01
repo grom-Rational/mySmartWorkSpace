@@ -114,6 +114,9 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
 
     internal IPlugin? Instance { get; set; }
 
+    /// <summary>The plugin's settings page, or null if it has none. Call on the UI thread.</summary>
+    public System.Windows.FrameworkElement? CreateSettingsView() => Instance?.CreateSettingsView();
+
     public IPluginView? View { get; internal set; }
 
     public IReadOnlyList<PluginTool> Tools { get; internal set; } = [];

@@ -50,6 +50,8 @@ public sealed partial class PluginManager
 
     public PluginLog Log => _log;
 
+    public string PluginsDirectory => _pluginsDirectory;
+
     public async Task LoadAllAsync(CancellationToken ct = default)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
