@@ -19,6 +19,7 @@ public partial class App : Application
     private MainViewModel? _viewModel;
     private WebView2Browser? _browser;
     private PluginManager? _plugins;
+    private long _lastErrorDialog;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -26,7 +27,15 @@ public partial class App : Application
         var smokeResultFile = GetSmokeResultFile(e.Args);
         DispatcherUnhandledException += (_, args) =>
         {
-            MessageBox.Show(args.Exception.Message, "mySmartWorkSpace – unerwarteter Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            // Plugin and app errors end up in the plugin log too, so the cause can be found afterwards.
+            _plugins?.Log.Write(MySmartWorkSpace.Plugins.PluginLogLevel.Error, "app", "Unbehandelter Fehler in der Oberfläche.", args.Exception);
+            var now = Environment.TickCount64;
+            if (now - _lastErrorDialog > 2000)
+            {
+                _lastErrorDialog = now;
+                MessageBox.Show(args.Exception.Message, "mySmartWorkSpace – unerwarteter Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+
             args.Handled = true;
         };
 

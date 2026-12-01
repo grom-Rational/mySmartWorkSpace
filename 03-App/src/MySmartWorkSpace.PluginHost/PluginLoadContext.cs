@@ -26,9 +26,24 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         var name = assemblyName.Name;
-        if (name is null || name == SharedAssemblyName || FrameworkPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
+        if (name is null || name == SharedAssemblyName || name.StartsWith("Microsoft.Web.WebView2", StringComparison.Ordinal))
         {
             return null; // resolved by the default context, so the types are the host's
+        }
+
+        if (FrameworkPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
+        {
+            // Framework assemblies come from the host, unless a plugin dependency needs a newer version than the host has
+            // (e.g. System.Collections.Immutable 11 required by a package on a net10 host): then the plugin's own copy is used.
+            try
+            {
+                return Default.LoadFromAssemblyName(assemblyName);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or FileLoadException)
+            {
+                var own = _resolver.ResolveAssemblyToPath(assemblyName);
+                return own is null ? null : LoadFromAssemblyPath(own);
+            }
         }
 
         var path = _resolver.ResolveAssemblyToPath(assemblyName);
