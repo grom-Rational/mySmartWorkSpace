@@ -37,6 +37,7 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
     private TaskCompletionSource<bool>? _navigation;
     private readonly List<FrameInfo> _frames = [];
     private int _frameCounter;
+    private readonly Dictionary<string, PageElement> _known = new(StringComparer.Ordinal);
 
     public WebView2Browser(Decorator host)
     {
@@ -97,11 +98,13 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
     public Task<string> ClickAsync(string elementRef, CancellationToken ct = default) => OnUi(async () =>
     {
         var core = RequireCore();
-        if (!TryResolveRef(elementRef, out var frame, out var local))
+        var (resolved, error) = await ResolveStaleRefAsync(core, elementRef);
+        if (error is not null)
         {
-            return $"Error: Element {elementRef} not found. Take a new browser_snapshot.";
+            return error;
         }
 
+        TryResolveRef(resolved, out var frame, out var local);
         var target = await LocateAsync(core, frame, local);
         if (target.Error is not null)
         {
@@ -114,17 +117,19 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
         }
 
         await SettleAsync(ct);
-        return $"Clicked {elementRef} ({target.Label}). Now on: {core.DocumentTitle} ({core.Source})";
+        return $"Clicked {elementRef}{Remapped(elementRef, resolved)} ({target.Label}). Now on: {core.DocumentTitle} ({core.Source})";
     });
 
     public Task<string> TypeAsync(string elementRef, string text, bool submit, CancellationToken ct = default) => OnUi(async () =>
     {
         var core = RequireCore();
-        if (!TryResolveRef(elementRef, out var frame, out var local))
+        var (resolved, error) = await ResolveStaleRefAsync(core, elementRef);
+        if (error is not null)
         {
-            return $"Error: element {elementRef} not found. Take a new browser_snapshot.";
+            return error;
         }
 
+        TryResolveRef(resolved, out var frame, out var local);
         if (frame is not null)
         {
             // Script focus() inside a (cross-origin) iframe is not reliable - a trusted click focuses the frame and the field.
@@ -160,7 +165,7 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
             await SettleAsync(ct);
         }
 
-        return $"Typed into {elementRef}{(submit ? " and pressed Enter" : string.Empty)}. Now on: {core.DocumentTitle} ({core.Source})";
+        return $"Typed into {elementRef}{Remapped(elementRef, resolved)}{(submit ? " and pressed Enter" : string.Empty)}. Now on: {core.DocumentTitle} ({core.Source})";
     });
 
     public Task<string> ReadTextAsync(CancellationToken ct = default) => OnUi(async () =>
@@ -428,7 +433,46 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
 
         var visible = docs.Keys.Select(f => (Frame: f, Place: Place(f))).Where(x => x.Place.Visible)
             .Select(x => (x.Frame.Id, docs[x.Frame], x.Place.Dialog)).ToList();
-        return Combine(main, visible);
+        var snapshot = Combine(main, visible);
+        foreach (var e in snapshot.Elements)
+        {
+            _known[e.Ref] = e;
+        }
+
+        return snapshot;
+    }
+
+    private static string Remapped(string original, string resolved) =>
+        resolved == original ? string.Empty : $" (page re-rendered, same element is now {resolved})";
+
+    /// <summary>
+    /// Stale refs (spec 9.4): if the element is gone because the page re-rendered, a fresh snapshot is taken and the
+    /// unique element with the same role and name is used instead. Otherwise the error carries the fresh snapshot,
+    /// saving the agent a round trip.
+    /// </summary>
+    private async Task<(string Ref, string? Error)> ResolveStaleRefAsync(CoreWebView2 core, string elementRef)
+    {
+        if (TryResolveRef(elementRef, out var frame, out var local)
+            && (await LocateAsync(core, frame, local)).Error is null)
+        {
+            return (elementRef, null);
+        }
+
+        _known.TryGetValue(elementRef, out var previous);
+        var fresh = await SnapshotCoreAsync(core);
+        if (previous is not null)
+        {
+            var matches = fresh.Elements.Where(e => e.Role == previous.Role && e.Name == previous.Name && !string.IsNullOrWhiteSpace(e.Name)).ToList();
+            if (matches.Count == 1)
+            {
+                return (matches[0].Ref, null);
+            }
+        }
+
+        var reason = previous is null
+            ? $"Error: Element {elementRef} not found."
+            : $"Error: Element {elementRef} ({previous.Role} \"{previous.Name}\") not found - the page changed.";
+        return (elementRef, reason + " Here is the current page, use these refs:\n" + SnapshotFormatter.Format(fresh));
     }
 
     private void TrackFrame(CoreWebView2Frame frame, FrameInfo? parent)

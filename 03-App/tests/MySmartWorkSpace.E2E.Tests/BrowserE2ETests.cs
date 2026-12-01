@@ -137,6 +137,34 @@ public sealed class BrowserE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task StaleRef_AfterRerender_IsRemappedByRoleAndName()
+    {
+        var snapshot = await _harness.Browser.NavigateAsync(BrowserHarness.TestPage("rerender.html"));
+        var count = snapshot.Elements.First(e => e.Name == "Zählen").Ref;
+        await _harness.Browser.ClickAsync(snapshot.Elements.First(e => e.Name == "Neu zeichnen").Ref);
+
+        var result = await _harness.Browser.ClickAsync(count); // old ref, element was replaced
+
+        Assert.StartsWith("Clicked", result);
+        Assert.Contains("re-rendered", result);
+        Assert.Contains("Gezählt: 1 trusted=true", await _harness.Browser.ReadTextAsync());
+    }
+
+    [Fact]
+    public async Task StaleRef_Ambiguous_ReturnsErrorWithFreshSnapshot()
+    {
+        var snapshot = await _harness.Browser.NavigateAsync(BrowserHarness.TestPage("rerender.html"));
+        var twice = snapshot.Elements.First(e => e.Name == "Doppelt").Ref;
+        await _harness.Browser.ClickAsync(snapshot.Elements.First(e => e.Name == "Neu zeichnen").Ref);
+
+        var result = await _harness.Browser.ClickAsync(twice);
+
+        Assert.StartsWith("Error", result);
+        Assert.Contains("page changed", result);
+        Assert.Matches(@"\[e\d+\] button ""Zählen""", result);
+    }
+
+    [Fact]
     public async Task ToolboxOverRealBrowser_ProducesModelReadableOutput()
     {
         var box = new AgentToolbox(new Core.Persistence.FileKnowledgeBase(Path.Combine(_dir.Path, "kb")), _harness.Browser);

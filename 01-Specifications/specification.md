@@ -206,6 +206,7 @@ zeiterfassung/
 **Offen:** Anmeldung über „Mit GitHub anmelden“ ohne installierte Copilot CLI wird im Modus `Empty` nicht dauerhaft gespeichert (die Laufzeit verlangt eine Zustimmung zur Klartext-Speicherung, die ein SDK-Host nicht geben kann). Die App meldet das verständlich; Lösung folgt.
 
 3. **iframes und Overlays (Version 1.2):** Der Snapshot durchsucht neben dem Hauptdokument alle sichtbaren iframes (auch fremde Origins, über `CoreWebView2Frame`). Deren Refs tragen ein Frame-Präfix (`f3:e12`); Klick, Eingabe und Markierung werden an den richtigen Frame geleitet, Klicks als echte Mausereignisse mit umgerechneten Koordinaten. Ist ein Dialog/Overlay offen (`.modal`, `.ui-dialog`, `role=dialog`, `aria-modal`, `<dialog open>` oder ein fixiertes Element über ≥ 90 % des Fensters), stehen dessen Elemente und Text zuerst; verdeckte Elemente der Seite dahinter werden ausgeblendet und als Hinweis gezählt.
+4. **Veraltete Refs (Version 1.2):** Findet eine Aktion ihr Element nicht mehr (Seite neu gerendert), nimmt die App einen frischen Snapshot und verwendet das eindeutige Element mit gleicher Rolle und gleichem Namen; die Antwort nennt die neue Ref. Ist das nicht eindeutig, enthält die Fehlermeldung direkt den aktuellen Snapshot.
 
 ## 10. Bekannte Grenzen
 

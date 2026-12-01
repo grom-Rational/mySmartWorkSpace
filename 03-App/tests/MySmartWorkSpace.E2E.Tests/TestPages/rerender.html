@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="utf-8">
+    <title>Rerender Test</title>
+</head>
+
+<body>
+    <div id="app"></div>
+    <p id="out"></p>
+    <script>
+        // Simulates a framework that replaces its DOM on every render (refs get lost).
+        let count = 0;
+        function render() {
+            document.getElementById('app').innerHTML =
+                '<button id="neu">Neu zeichnen</button> <button id="zaehlen">Zählen</button> <button>Doppelt</button> <button>Doppelt</button>';
+            document.getElementById('neu').onclick = render;
+            document.getElementById('zaehlen').onclick = e => { count++; document.getElementById('out').textContent = 'Gezählt: ' + count + ' trusted=' + e.isTrusted; };
+        }
+        render();
+    </script>
+</body>
+
+</html>
