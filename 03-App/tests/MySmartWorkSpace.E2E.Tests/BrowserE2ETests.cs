@@ -115,6 +115,28 @@ public sealed class BrowserE2ETests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ModalIframe_IsVisibleAndUsable_PageBehindIsHidden()
+    {
+        var snapshot = await _harness.Browser.NavigateAsync(BrowserHarness.TestPage("overlay.html"));
+        Assert.Contains(snapshot.Elements, e => e.Name == "Gefordert");
+        Assert.DoesNotContain(snapshot.Elements, e => e.Name == "Menge"); // dialog closed
+
+        await _harness.Browser.ClickAsync(snapshot.Elements.First(e => e.Name == "Dialog öffnen").Ref);
+        await Task.Delay(300);
+        var open = await _harness.Browser.SnapshotAsync();
+
+        var menge = open.Elements.First(e => e.Name == "Menge");
+        Assert.Matches(@"^f\d+:e\d+$", menge.Ref);
+        Assert.Same(menge, open.Elements[0]); // dialog content comes first
+        Assert.DoesNotContain(open.Elements, e => e.Name == "Gefordert"); // covered by the overlay
+        Assert.Contains("Zeile 1 Bearbeiten", open.TextExcerpt);
+
+        Assert.StartsWith("Typed", await _harness.Browser.TypeAsync(menge.Ref, "42", submit: false));
+        Assert.StartsWith("Clicked", await _harness.Browser.ClickAsync(open.Elements.First(e => e.Name == "Speichern").Ref));
+        Assert.Contains("Gespeichert: 42 trusted=true", await _harness.Browser.ReadTextAsync());
+    }
+
+    [Fact]
     public async Task ToolboxOverRealBrowser_ProducesModelReadableOutput()
     {
         var box = new AgentToolbox(new Core.Persistence.FileKnowledgeBase(Path.Combine(_dir.Path, "kb")), _harness.Browser);

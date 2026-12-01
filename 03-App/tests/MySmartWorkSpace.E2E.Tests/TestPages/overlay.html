@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Overlay Test</title>
+  <style>
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; }
+    .modal.show { display: block; }
+    .modal-dialog { position: absolute; left: 80px; top: 60px; width: 500px; height: 300px; background: #fff; }
+    iframe { border: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <h1>Hauptseite</h1>
+  <button onclick="document.getElementById('dlg').classList.add('show')">Dialog öffnen</button>
+  <button>Gefordert</button>
+  <p id="out"></p>
+  <div class="modal fade" id="dlg">
+    <div class="modal-dialog">
+      <iframe name="edit" src="overlay-frame.html"></iframe>
+    </div>
+  </div>
+</body>
+</html>

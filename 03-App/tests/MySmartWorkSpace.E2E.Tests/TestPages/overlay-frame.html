@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Zeile bearbeiten</title></head>
+<body>
+  <h2>Zeile 1 Bearbeiten</h2>
+  <label for="menge">Menge</label> <input id="menge">
+  <button onclick="document.getElementById('out').textContent = 'Gespeichert: ' + document.getElementById('menge').value + ' trusted=' + event.isTrusted">Speichern</button>
+  <p id="out"></p>
+</body>
+</html>
