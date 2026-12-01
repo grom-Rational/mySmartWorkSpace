@@ -4,6 +4,9 @@
         xmlns:loc="clr-namespace:MySmartWorkSpace.App.Localization"
         Title="{loc:L De='Einstellungen', En='Settings'}" Width="900" Height="640" MinWidth="640" MinHeight="420" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}" Background="{StaticResource AppBackgroundBrush}">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
@@ -28,6 +31,9 @@
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
                                        Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Fill="{StaticResource ErrorBrush}" VerticalAlignment="Center" Margin="6,0,2,0"
+                                     ToolTip="{loc:L De='Neue Plugins oder Updates verfügbar', En='New plugins or updates available'}"
+                                     Visibility="{Binding ShowDot, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="NavNewsDot" />
                             <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </DockPanel>
                     </DataTemplate>

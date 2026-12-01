@@ -234,6 +234,27 @@ public class PluginStoreTests
     }
 
     [Fact]
+    public async Task Staging_reports_rising_progress_up_to_one()
+    {
+        using var sb = new StoreSandbox();
+        sb.Publish("demo", "1.0.0");
+        var entry = (await sb.Store.ScanAsync(Timeout))!.Single();
+        var values = new List<double>();
+
+        await sb.Store.StageInstallAsync(entry, "demo", new SyncProgress(values.Add));
+
+        Assert.NotEmpty(values);
+        Assert.All(values, v => Assert.InRange(v, 0.0, 1.0));
+        Assert.Equal(values.Order(), values);
+        Assert.Equal(1.0, values[^1]);
+    }
+
+    private sealed class SyncProgress(Action<double> onReport) : IProgress<double>
+    {
+        public void Report(double value) => onReport(value);
+    }
+
+    [Fact]
     public async Task A_folder_that_became_a_dev_build_after_staging_is_not_replaced()
     {
         using var sb = new StoreSandbox();

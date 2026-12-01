@@ -28,6 +28,8 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
     private CatalogEntry? _availableUpdate;
     private bool _updatePending;
     private bool _removalPending;
+    private bool _busy;
+    private double _progress;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -89,9 +91,38 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
         }
     }
 
-    public bool CanUpdate => AvailableUpdate is { Compatible: true } && !IsDev && !UpdatePending && !RemovalPending;
+    public bool CanUpdate => AvailableUpdate is { Compatible: true } && !IsDev && !UpdatePending && !RemovalPending && !IsBusy;
 
-    public bool CanRemove => !RemovalPending;
+    public bool CanRemove => !RemovalPending && !IsBusy;
+
+    /// <summary>An update is being prepared (copy, checksum, unpack); <see cref="Progress"/> runs from 0 to 1.</summary>
+    public bool IsBusy
+    {
+        get => _busy;
+        internal set
+        {
+            if (Set(ref _busy, value))
+            {
+                Progress = 0;
+                RaiseCatalogProperties();
+                Raise(nameof(BusyText));
+            }
+        }
+    }
+
+    public double Progress
+    {
+        get => _progress;
+        internal set
+        {
+            if (Set(ref _progress, value))
+            {
+                Raise(nameof(BusyText));
+            }
+        }
+    }
+
+    public string BusyText => BusyTexts.For(Progress);
 
     /// <summary>One line about updates or pending changes; empty if there is nothing to say.</summary>
     public string NoticeText
@@ -231,6 +262,7 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
     {
         Raise(nameof(StatusText));
         Raise(nameof(NoticeText));
+        Raise(nameof(BusyText));
     }
 
     private void Raise(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

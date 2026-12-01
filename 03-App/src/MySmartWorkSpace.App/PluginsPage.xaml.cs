@@ -127,6 +127,11 @@ public partial class PluginsPage : UserControl
         try
         {
             await action();
+            if (_manager.RestartPending)
+            {
+                // The restart hint sits at the top of the page.
+                Scroll.ScrollToTop();
+            }
         }
         catch (PluginLoadException ex)
         {

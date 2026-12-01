@@ -19,6 +19,7 @@ public partial class SettingsWindow : Window
     private readonly object? _viewModel;
     private readonly Dictionary<string, FrameworkElement> _pages = new(StringComparer.Ordinal);
     private List<NavEntry> _entries = [];
+    private bool _refreshingNavigation;
 
     public SettingsWindow(IUserSettings settings, object? viewModel, PluginManager? plugins, Action<PluginInfo> openView)
     {
@@ -30,12 +31,27 @@ public partial class SettingsWindow : Window
         BuildNavigation();
         Navigation.SelectedIndex = 0;
         Loc.Changed += OnLanguageChanged;
-        Closed += (_, _) => Loc.Changed -= OnLanguageChanged;
+        if (_plugins is not null)
+        {
+            _plugins.CatalogChanged += OnCatalogChanged;
+        }
+
+        Closed += (_, _) =>
+        {
+            Loc.Changed -= OnLanguageChanged;
+            if (_plugins is not null)
+            {
+                _plugins.CatalogChanged -= OnCatalogChanged;
+            }
+        };
     }
 
-    private sealed record NavEntry(string Key, string Glyph, Func<string> TitleOf, Func<FrameworkElement> Create)
+    private sealed record NavEntry(string Key, string Glyph, Func<string> TitleOf, Func<FrameworkElement> Create, Func<bool>? DotOf = null)
     {
         public string Title => TitleOf();
+
+        /// <summary>A dot after the title: something new to look at on this page.</summary>
+        public bool ShowDot => DotOf?.Invoke() == true;
     }
 
     private void BuildNavigation()
@@ -50,7 +66,7 @@ public partial class SettingsWindow : Window
             {
                 Close();
                 _openView(plugin);
-            })));
+            }), () => _plugins.HasNews));
             foreach (var plugin in _plugins.Loaded)
             {
                 var captured = plugin;
@@ -89,7 +105,7 @@ public partial class SettingsWindow : Window
 
     private void Navigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (Navigation.SelectedItem is not NavEntry entry)
+        if (_refreshingNavigation || Navigation.SelectedItem is not NavEntry entry)
         {
             return;
         }
@@ -104,13 +120,26 @@ public partial class SettingsWindow : Window
         PageHost.Child = page;
     }
 
-    // The entries read their titles when they are bound, so the list is bound again to show the new language.
-    private void OnLanguageChanged(object? sender, EventArgs e)
+    // The entries read their titles and dots when they are bound, so the list is bound again to show a new language or new news.
+    private void OnLanguageChanged(object? sender, EventArgs e) => RefreshNavigation();
+
+    private void OnCatalogChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(RefreshNavigation);
+
+    private void RefreshNavigation()
     {
-        var index = Navigation.SelectedIndex;
-        Navigation.ItemsSource = null;
-        Navigation.ItemsSource = _entries;
-        Navigation.SelectedIndex = index;
+        // Rebinding changes the selection; the page itself must not be swapped (it would reload and check the share again).
+        _refreshingNavigation = true;
+        try
+        {
+            var index = Navigation.SelectedIndex;
+            Navigation.ItemsSource = null;
+            Navigation.ItemsSource = _entries;
+            Navigation.SelectedIndex = index;
+        }
+        finally
+        {
+            _refreshingNavigation = false;
+        }
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

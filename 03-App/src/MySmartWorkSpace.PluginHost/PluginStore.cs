@@ -7,10 +7,20 @@ using MySmartWorkSpace.Plugins;
 
 namespace MySmartWorkSpace.PluginHost;
 
+/// <summary>Text next to the progress bar while an install or update is prepared.</summary>
+internal static class BusyTexts
+{
+    public static string For(double progress) => progress >= 0.99
+        ? Loc.T("Wird abgeschlossen …", "Finishing …")
+        : Loc.T($"Wird vom Share geladen und vorbereitet … {progress * 100:0} %", $"Loading from the share and preparing … {progress * 100:0} %");
+}
+
 /// <summary>One installable plugin version on the share (<c>plugins\&lt;id&gt;\&lt;id&gt;-&lt;version&gt;.zip</c>).</summary>
 public sealed class CatalogEntry(PluginManifest manifest, Version version, string zipFile) : INotifyPropertyChanged
 {
     private bool _pending;
+    private bool _busy;
+    private double _progress;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -49,13 +59,50 @@ public sealed class CatalogEntry(PluginManifest manifest, Version version, strin
         }
     }
 
-    public bool CanInstall => Compatible && !Pending;
+    public bool CanInstall => Compatible && !Pending && !IsBusy;
+
+    /// <summary>An install or update is being prepared (copy, checksum, unpack); <see cref="Progress"/> runs from 0 to 1.</summary>
+    public bool IsBusy
+    {
+        get => _busy;
+        internal set
+        {
+            if (_busy != value)
+            {
+                _busy = value;
+                Progress = 0;
+                Raise(nameof(IsBusy));
+                Raise(nameof(CanInstall));
+                Raise(nameof(BusyText));
+            }
+        }
+    }
+
+    public double Progress
+    {
+        get => _progress;
+        internal set
+        {
+            if (_progress != value)
+            {
+                _progress = value;
+                Raise(nameof(Progress));
+                Raise(nameof(BusyText));
+            }
+        }
+    }
+
+    public string BusyText => BusyTexts.For(Progress);
 
     public string StatusText => !Compatible
         ? Loc.T("Benötigt neuere App-Version", "Needs a newer app version")
         : Pending ? Loc.T("Wird nach dem Neustart installiert", "Will be installed after the restart") : string.Empty;
 
-    public void RefreshTexts() => Raise(nameof(StatusText));
+    public void RefreshTexts()
+    {
+        Raise(nameof(StatusText));
+        Raise(nameof(BusyText));
+    }
 
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
@@ -199,21 +246,20 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
 
     /// <summary>
     /// Downloads the ZIP, checks its SHA-256 against the companion file and unpacks it to <c>.install\&lt;folder&gt;</c>.
+    /// <paramref name="progress"/> reports 0..1 over the three steps (copy, checksum, unpack).
     /// Throws <see cref="PluginLoadException"/> with a user-readable message; nothing is left half-installed.
     /// </summary>
-    public async Task StageInstallAsync(CatalogEntry entry, string folderName, CancellationToken ct = default)
+    public async Task StageInstallAsync(CatalogEntry entry, string folderName, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var localZip = Path.Combine(Path.GetTempPath(), $"msws-plugin-{Guid.NewGuid():N}.zip");
         var part = Path.Combine(InstallDirectory, folderName + PartSuffix);
+        var steps = new ProgressSteps(progress);
         try
         {
-            await Task.Run(() => File.Copy(entry.ZipFile, localZip, overwrite: true), ct).ConfigureAwait(false);
+            steps.Report(0);
+            await CopyWithProgressAsync(entry.ZipFile, localZip, fraction => steps.Report(0.60 * fraction), ct).ConfigureAwait(false);
             var expected = ReadExpectedHash(entry.Sha256File);
-            string actual;
-            await using (var stream = File.OpenRead(localZip))
-            {
-                actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false));
-            }
+            var actual = await HashWithProgressAsync(localZip, fraction => steps.Report(0.60 + 0.15 * fraction), ct).ConfigureAwait(false);
 
             if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
             {
@@ -230,13 +276,14 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
                     throw new PluginLoadException(Loc.T("Der Inhalt des ZIPs passt nicht zu seinem Namen.", "The content of the ZIP does not match its name."));
                 }
 
-                Extract(archive, prefix, part);
+                Extract(archive, prefix, part, fraction => steps.Report(0.75 + 0.25 * fraction));
             }
 
             var final = Path.Combine(InstallDirectory, folderName);
             DeleteQuietly(final);
             Directory.Move(part, final);
             DeleteFileQuietly(Path.Combine(RemoveDirectory, folderName));
+            steps.Report(1);
             log.Write(PluginLogLevel.Information, entry.Id, $"Zur Installation vorbereitet: Version {entry.VersionText} (wirksam nach Neustart).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
@@ -435,17 +482,15 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
             : throw new PluginLoadException(Loc.T("Die Prüfsummen-Datei ist ungültig.", "The checksum file is invalid."));
     }
 
-    private static void Extract(ZipArchive archive, string prefix, string destination)
+    private static void Extract(ZipArchive archive, string prefix, string destination, Action<double>? report = null)
     {
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(destination);
-        foreach (var entry in archive.Entries)
+        var files = archive.Entries.Where(e => !e.FullName.EndsWith('/') && e.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+        var total = Math.Max(1L, files.Sum(e => e.Length));
+        long done = 0;
+        foreach (var entry in files)
         {
-            if (entry.FullName.EndsWith('/') || !entry.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             var target = Path.GetFullPath(Path.Combine(destination, entry.FullName[prefix.Length..]));
             if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             {
@@ -454,6 +499,58 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
 
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             entry.ExtractToFile(target, overwrite: true);
+            done += entry.Length;
+            report?.Invoke((double)done / total);
+        }
+    }
+
+    private static async Task CopyWithProgressAsync(string source, string destination, Action<double> report, CancellationToken ct)
+    {
+        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+        var buffer = new byte[1024 * 1024];
+        var total = Math.Max(1L, input.Length);
+        long done = 0;
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            done += read;
+            report((double)done / total);
+        }
+    }
+
+    private static async Task<string> HashWithProgressAsync(string file, Action<double> report, CancellationToken ct)
+    {
+        await using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1024 * 1024];
+        var total = Math.Max(1L, input.Length);
+        long done = 0;
+        int read;
+        while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            done += read;
+            report((double)done / total);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    /// <summary>Passes on whole percent steps only, so a fast copy does not flood the UI with updates.</summary>
+    private sealed class ProgressSteps(IProgress<double>? target)
+    {
+        private int _last = -1;
+
+        public void Report(double value)
+        {
+            var percent = (int)(Math.Clamp(value, 0, 1) * 100);
+            if (percent != _last)
+            {
+                _last = percent;
+                target?.Report(percent / 100.0);
+            }
         }
     }
 

@@ -120,7 +120,17 @@ public sealed partial class PluginManager
             throw new PluginLoadException(Loc.T("Das Plugin benötigt eine neuere App-Version.", "The plugin needs a newer app version."));
         }
 
-        await Store.StageInstallAsync(entry, entry.Id, ct);
+        entry.IsBusy = true;
+        try
+        {
+            // Progress<T> reports on the caller's context (the UI thread in the app), so bindings can use it directly.
+            await Store.StageInstallAsync(entry, entry.Id, new Progress<double>(value => entry.Progress = value), ct);
+        }
+        finally
+        {
+            entry.IsBusy = false;
+        }
+
         _pendingInstalls.Add(entry.Id);
         entry.Pending = true;
         CatalogChanged?.Invoke(this, EventArgs.Empty);
@@ -134,7 +144,16 @@ public sealed partial class PluginManager
             throw new PluginLoadException(Loc.T("Für dieses Plugin gibt es kein Update.", "There is no update for this plugin."));
         }
 
-        await Store.StageInstallAsync(entry, plugin.FolderName, ct);
+        plugin.IsBusy = true;
+        try
+        {
+            await Store.StageInstallAsync(entry, plugin.FolderName, new Progress<double>(value => plugin.Progress = value), ct);
+        }
+        finally
+        {
+            plugin.IsBusy = false;
+        }
+
         plugin.UpdatePending = true;
         CatalogChanged?.Invoke(this, EventArgs.Empty);
     }
