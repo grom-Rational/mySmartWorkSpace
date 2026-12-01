@@ -18,8 +18,28 @@
     <ProjectReference Include="..\..\src\MySmartWorkSpace.Core\MySmartWorkSpace.Core.csproj" />
     <ProjectReference Include="..\..\src\MySmartWorkSpace.Copilot\MySmartWorkSpace.Copilot.csproj" />
     <ProjectReference Include="..\..\src\MySmartWorkSpace.App\MySmartWorkSpace.App.csproj" />
+    <!-- Only built (not referenced): starts the test host on a hidden desktop, see target below. -->
+    <ProjectReference Include="..\..\tools\HiddenDesktopHost\HiddenDesktopHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Include="TestPages\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!--
+    The E2E tests open real windows (WebView2, the app under test). By default dotnet test runs them on a private,
+    invisible desktop (HiddenDesktopHost), so the user can keep working undisturbed. The tests themselves are unchanged.
+    Opt out: MSWS_E2E_VISIBLE=1 (or pass your own settings file with the dotnet test option for settings). Not used on GitHub Actions.
+  -->
+  <Target Name="UseHiddenDesktopForTests" BeforeTargets="VSTest"
+          Condition="'$(OS)' == 'Windows_NT' and '$(RunSettingsFilePath)' == '' and '$(VSTestSetting)' == '' and '$(MSWS_E2E_VISIBLE)' != '1' and '$(GITHUB_ACTIONS)' != 'true'">
+    <PropertyGroup>
+      <HiddenDesktopHostExe>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', '..', 'tools', 'HiddenDesktopHost', 'bin', '$(Configuration)', 'net10.0', 'HiddenDesktopHost.exe'))</HiddenDesktopHostExe>
+      <HiddenDesktopRunSettings>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'hidden-desktop.runsettings'))</HiddenDesktopRunSettings>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="Exists('$(HiddenDesktopHostExe)')" File="$(HiddenDesktopRunSettings)" Overwrite="true"
+                      Lines="&lt;RunSettings&gt;&lt;RunConfiguration&gt;&lt;DotNetHostPath&gt;$(HiddenDesktopHostExe.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;'))&lt;/DotNetHostPath&gt;&lt;/RunConfiguration&gt;&lt;/RunSettings&gt;" />
+    <PropertyGroup Condition="Exists('$(HiddenDesktopHostExe)')">
+      <RunSettingsFilePath>$(HiddenDesktopRunSettings)</RunSettingsFilePath>
+    </PropertyGroup>
+  </Target>
 </Project>

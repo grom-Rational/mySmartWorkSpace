@@ -94,6 +94,7 @@ Liegt der Klon in einem tief verschachtelten Ordner, kann der Build an der Windo
 | `02-Prototype/` | Wegwerf-Spikes |
 | `03-App/src/` | App nach Ports & Adapters: `Core` (Domäne, Ports, Persistenz, Skills, Agent), `Copilot` (Adapter zum Copilot SDK), `Skills.Office` (Excel), `App` (WPF/MVVM, WebView2) |
 | `03-App/tests/` | `Core.Tests`, `Skills.Tests`, `App.Tests`, `E2E.Tests` |
+| `03-App/tools/` | `HiddenDesktopHost`: startet den Testprozess der E2E-Tests auf einem unsichtbaren Desktop |
 
 ### Tests
 
@@ -102,6 +103,8 @@ cd 03-App
 dotnet test MySmartWorkSpace.slnx --filter "Category!=Live"   # Unit-, ViewModel- und Browser-/App-E2E-Tests
 dotnet test MySmartWorkSpace.slnx --filter "Category=Live"    # echter Copilot (verbraucht Requests)
 ```
+
+**E2E-Tests im Hintergrund:** Die E2E-Tests öffnen echte Fenster (WebView2, die App selbst). Lokal laufen sie deshalb automatisch auf einem eigenen, unsichtbaren Windows-Desktop (`tools/HiddenDesktopHost`, eingebunden über `RunSettingsFilePath` in `E2E.Tests.csproj`). Du kannst währenddessen ungestört weiterarbeiten, die Tests selbst sind unverändert (echter Browser, echte App, echte Eingabeereignisse). Zum Beobachten oder Debuggen: `$env:MSWS_E2E_VISIBLE = '1'` setzen, dann laufen die Fenster sichtbar. Auf GitHub Actions ist der Hintergrundmodus aus. Wird eine eigene Settings-Datei übergeben, hat diese Vorrang.
 
 ### Kommandozeilen-Schalter
 

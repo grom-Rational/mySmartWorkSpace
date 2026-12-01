@@ -5,6 +5,9 @@
     <Project Path="src/MySmartWorkSpace.App/MySmartWorkSpace.App.csproj" />
     <Project Path="src/MySmartWorkSpace.Skills.Office/MySmartWorkSpace.Skills.Office.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/HiddenDesktopHost/HiddenDesktopHost.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MySmartWorkSpace.Core.Tests/MySmartWorkSpace.Core.Tests.csproj" />
     <Project Path="tests/MySmartWorkSpace.App.Tests/MySmartWorkSpace.App.Tests.csproj" />
