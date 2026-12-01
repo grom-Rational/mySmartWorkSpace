@@ -8,7 +8,7 @@ namespace MySmartWorkSpace.App.Updates;
 /// <summary>Velopack release folder on the internal share (or MYSMARTWORKSPACE_UPDATE_SOURCE).</summary>
 internal sealed class VelopackUpdateSource : IUpdateSource
 {
-    public const string DefaultShare = @"\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace";
+    public const string DefaultShare = @"\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest";
     public const string SourceVariable = "MYSMARTWORKSPACE_UPDATE_SOURCE";
 
     private readonly UpdateManager _manager;

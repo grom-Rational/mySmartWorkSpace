@@ -23,7 +23,7 @@
 param(
   [Parameter(Mandatory)][string]$Project,
   [string]$Version,
-  [string]$Share = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\plugins',
+  [string]$Share = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest\plugins',
   [string]$Configuration = 'Release',
   [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) 'msws-plugin-publish'),
   [string[]]$Exclude = @(),

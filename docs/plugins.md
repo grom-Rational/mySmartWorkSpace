@@ -32,14 +32,16 @@ Besonderheiten:
 - Ordner, die von Hand (oder mit `build-plugin.ps1 -Install`) angelegt wurden, zählen als installiert. Steht in deren `plugin.json` `"dev": true`, bietet der Katalog nie ein Update an und überschreibt sie nie.
 - Ist ein ZIP beschädigt (Prüfsumme stimmt nicht) oder passen `id`/`version` in `plugin.json` nicht zum Dateinamen, wird es nicht angeboten bzw. die Installation abgelehnt; Einzelheiten stehen in `plugins.log`.
 
-Der Plugin-Share ist der Ordner `plugins` neben den App-Releases (`\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\plugins`). Für Tests oder einen anderen Ort: Umgebungsvariable `MYSMARTWORKSPACE_PLUGIN_SOURCE`.
+Der Plugin-Share ist der Ordner `plugins` im Release-Ordner der App (`\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest\plugins`). Für Tests oder einen anderen Ort: Umgebungsvariable `MYSMARTWORKSPACE_PLUGIN_SOURCE`.
 
 ## Veröffentlichen (Autor)
 
 ```
-<Share>\plugins\<id>\<id>-<version>.zip          plugin.json und die Plugin-Dateien direkt im ZIP
-<Share>\plugins\<id>\<id>-<version>.zip.sha256   "<sha256>  <Dateiname>"
+<Latest>\plugins\<id>\<id>-<version>.zip          plugin.json und die Plugin-Dateien direkt im ZIP
+<Latest>\plugins\<id>\<id>-<version>.zip.sha256   "<sha256>  <Dateiname>"
 ```
+
+`<Latest>` ist der Release-Ordner `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest`.
 
 Keine Index-Datei: die App liest `plugin.json` direkt aus den ZIPs und bietet je Plugin die höchste gültige Version an. Ältere Versionen bleiben liegen.
 

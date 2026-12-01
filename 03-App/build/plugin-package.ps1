@@ -11,7 +11,7 @@
   becomes visible, so the app never offers a half-copied package.
 #>
 
-$script:DefaultPluginShare = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\plugins'
+$script:DefaultPluginShare = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest\plugins'
 
 # "1.2" and "1.2.0" are the same version (same rule as the app).
 function ConvertTo-PluginVersion([string]$Text) {

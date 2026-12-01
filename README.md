@@ -16,7 +16,7 @@ Windows-Desktop-App mit dem Assistenten **Sparky**. Du chattest mit Sparky, und 
 
 ## Installation (für Anwender)
 
-1. `mySmartWorkSpaceApp-win-Setup.exe` aus dem Ordner `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace` starten. Administratorrechte sind nicht nötig. Die App wird in `%LOCALAPPDATA%\mySmartWorkSpaceApp` installiert, Startmenü und Desktop erhalten eine Verknüpfung. Fehlt die Edge WebView2 Runtime, installiert das Setup sie mit.
+1. `mySmartWorkSpaceApp-win-Setup.exe` aus dem Ordner `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` starten. Administratorrechte sind nicht nötig. Die App wird in `%LOCALAPPDATA%\mySmartWorkSpaceApp` installiert, Startmenü und Desktop erhalten eine Verknüpfung. Fehlt die Edge WebView2 Runtime, installiert das Setup sie mit.
 2. Beim ersten Start **„Mit GitHub anmelden“** wählen und den angezeigten Code auf GitHub eingeben.
 
 Voraussetzungen:
@@ -55,9 +55,13 @@ zeiterfassung/
 
 Neue oder geänderte Skills gelten ab dem nächsten Chat. Skripte, deren Name ein kritisches Wort enthält oder die in `SKILL.md` unter `confirm:` stehen, laufen erst nach deiner Bestätigung. Details stehen in der [Spezifikation, Abschnitt 6](01-Specifications/specification.md).
 
-## Plugins (für Entwickler)
+## Plugins
 
-Plugins binden andere Anwendungen ein: Sparky bekommt deren Werkzeuge, und die Anwendung kann eine eigene Ansicht in der App mitbringen. Ein Plugin ist ein Ordner mit `plugin.json` und DLLs unter `%LOCALAPPDATA%\mySmartWorkSpace\plugins\<name>\`; er wird beim Start geladen. Unten links in der Seitenleiste (Zahnrad) zeigt die Plugin-Übersicht Status und Fehler und erlaubt das Deaktivieren. Anleitung für Entwickler: [docs/plugins.md](docs/plugins.md), Beispiel: [03-App/samples/SamplePlugin](03-App/samples/SamplePlugin).
+Plugins binden andere Anwendungen ein: Sparky bekommt deren Werkzeuge, und die Anwendung kann eine eigene Ansicht in der App mitbringen.
+
+**Für Anwender:** Zahnrad unten links in der Seitenleiste > **Plugins** > unter „Verfügbar“ auf **Installieren** klicken und die App neu starten. Updates und Entfernen gehen genauso (Knöpfe „Aktualisieren“ und „Entfernen“); ein roter Punkt am Zahnrad zeigt Neues an. Die Plugins liegen im Unterordner `plugins` des Release-Ordners auf dem Share (`...\mySmartWorkSpace\Latest\plugins\<id>\<id>-<version>.zip`).
+
+**Für Entwickler:** Veröffentlichen mit `03-App\build\publish-plugin.ps1`. Anleitung: [docs/plugins.md](docs/plugins.md), Beispiel: [03-App/samples/SamplePlugin](03-App/samples/SamplePlugin).
 
 ## Daten
 
@@ -130,7 +134,7 @@ Das Modell lässt sich mit der Umgebungsvariablen `GROM_MODEL` überschreiben.
 - Lokal: `03-App\build\package.ps1 -Version 1.0.0` erzeugt `03-App\artifacts\mySmartWorkSpace-1.0.0-win-x64.zip` (self-contained).
 - Setup: `03-App\build\package-setup.ps1 -Version 1.0.0` ruft `package.ps1` auf und erzeugt mit [Velopack](https://velopack.io) (`dotnet vpk`, als lokales Tool in `03-App\dotnet-tools.json` fest verdrahtet) den Ordner `03-App\artifacts\releases` (Setup.exe, Update-Pakete, Index-Dateien). Mit `-Feed <Share>` werden frühere Releases einbezogen, sodass kleine Delta-Pakete entstehen. Mit `-SignParams '<signtool-Parameter>'` werden die Dateien signiert (derzeit unsigniert, falls AppLocker/SmartScreen blockieren, ein Zertifikat beschaffen).
 - GitHub Actions (`.github/workflows/build.yml`): Bei jedem Push auf `main` laufen die Tests, und ZIP und Setup werden als Artefakte des Laufs gebaut (`mySmartWorkSpace-setup-<Version>`). Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit ZIP und Setup.exe.
-- Veröffentlichen für die Anwender: GitHub Actions erreicht den internen Share nicht. Nach einem erfolgreichen Lauf `03-App\build\publish-to-share.ps1 -Version <Version>` ausführen (lädt das Artefakt mit der GitHub CLI `gh` oder nimmt es mit `-Source <Ordner>` aus einem manuellen Download und kopiert es auf den Share; die Index-Datei kommt zuletzt, ältere Versionen bleiben erhalten). Eine Version, die nicht höher als die aktuelle ist, wird abgelehnt (`-Force` überschreibt das).
+- Veröffentlichen für die Anwender: GitHub Actions erreicht den internen Share nicht. Der Release-Ordner ist `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` (auch Update-Quelle der App). Nach einem erfolgreichen Lauf `03-App\build\publish-to-share.ps1 -Version <Version>` ausführen (lädt das Artefakt mit der GitHub CLI `gh` oder nimmt es mit `-Source <Ordner>` aus einem manuellen Download bzw. aus `03-App\artifacts\releases` eines lokalen `package-setup.ps1`-Laufs und kopiert es auf den Share; die Index-Datei kommt zuletzt, ältere Versionen bleiben erhalten). Eine Version, die nicht höher als die aktuelle ist, wird abgelehnt (`-Force` überschreibt das). Plugins gehören in `Latest\plugins` (`build\publish-plugin.ps1`).
 - Rollback: Den früheren Stand mit einer **neuen, höheren** Version bauen und veröffentlichen (installierte Clients gehen nie auf eine niedrigere Version zurück).
 - Test-Hinweis: Der Update-Ort lässt sich für Tests über die Umgebungsvariable `MYSMARTWORKSPACE_UPDATE_SOURCE` auf einen lokalen Ordner umlenken. Die Update-Prüfung läuft nur in einer per Setup (oder Portable.zip von Velopack) installierten App.
 - Pfadlänge: Der Build scheitert bei sehr tiefen Repo-Pfaden (Windows-Limit 260 Zeichen im `obj`-Ordner des Copilot-Projekts). Abhilfe: Repo-Ordner z. B. mit `subst S: <Repo>` kurz einbinden und von dort bauen.

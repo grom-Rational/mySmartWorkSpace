@@ -24,7 +24,7 @@
 param(
   [Parameter(Mandatory)][string]$Version,
   [string]$Source,
-  [string]$Share = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace',
+  [string]$Share = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest',
   [string]$Repository = 'grom-Rational/mySmartWorkSpace',
   [switch]$Force
 )
