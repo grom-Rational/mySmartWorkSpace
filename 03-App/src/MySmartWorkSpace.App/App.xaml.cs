@@ -91,6 +91,11 @@ public partial class App : Application
             await splash;
             window.Activate();
 
+            if (smokeResultFile is null)
+            {
+                await new Updates.UpdateService(new Updates.VelopackUpdateSource(), new Updates.WpfUpdatePrompt(window), TimeSpan.FromSeconds(10)).RunAsync();
+            }
+
             if (smokeResultFile is not null)
             {
                 var ok = _browser.CurrentUrl is not null && _viewModel.SelectedProject is not null;

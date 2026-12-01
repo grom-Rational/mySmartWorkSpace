@@ -16,16 +16,18 @@ Windows-Desktop-App mit dem Assistenten **Sparky**. Du chattest mit Sparky, und 
 
 ## Installation (für Anwender)
 
-1. Die aktuelle ZIP-Datei unter [Releases](https://github.com/grom-Rational/mySmartWorkSpace/releases) herunterladen und in einen beliebigen Ordner entpacken.
-2. `mySmartWorkSpace.exe` starten. Installation und Administratorrechte sind nicht nötig.
-3. Beim ersten Start **„Mit GitHub anmelden“** wählen und den angezeigten Code auf GitHub eingeben.
+1. `mySmartWorkSpaceApp-win-Setup.exe` aus dem Ordner `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace` starten. Administratorrechte sind nicht nötig. Die App wird in `%LOCALAPPDATA%\mySmartWorkSpaceApp` installiert, Startmenü und Desktop erhalten eine Verknüpfung. Fehlt die Edge WebView2 Runtime, installiert das Setup sie mit.
+2. Beim ersten Start **„Mit GitHub anmelden“** wählen und den angezeigten Code auf GitHub eingeben.
 
 Voraussetzungen:
 - Windows 10/11 (x64)
-- Microsoft Edge WebView2 Runtime (in Windows 11 und aktuellem Edge enthalten)
 - GitHub-Konto mit Copilot-Berechtigung
 
-**Update:** App schließen und den Ordner durch die neue Version ersetzen. Deine Daten bleiben erhalten.
+**Update:** Beim Start prüft die App den Ordner auf dem Share. Gibt es eine neue Version, fragt sie, ob sie jetzt aktualisieren soll („Später“ ist möglich), und startet danach neu. Ist der Share nicht erreichbar, startet die App ohne Meldung. Deine Daten bleiben erhalten.
+
+**Deinstallieren:** Windows-Einstellungen > Apps. Die Deinstallation fragt, ob auch deine Daten (`%LOCALAPPDATA%\mySmartWorkSpace`: Projekte, Chats, Wissen, Skills, Browser-Login) gelöscht werden sollen.
+
+**Portable Alternative:** Die ZIP-Datei (z. B. unter [Releases](https://github.com/grom-Rational/mySmartWorkSpace/releases)) in einen beliebigen Ordner entpacken und `mySmartWorkSpace.exe` starten. Das ZIP aktualisiert sich nicht selbst (Ordner durch die neue Version ersetzen) und nutzt dieselben Daten wie die installierte Version.
 
 ## Bedienung
 
@@ -120,4 +122,9 @@ Das Modell lässt sich mit der Umgebungsvariablen `GROM_MODEL` überschreiben.
 ### Paket und Release
 
 - Lokal: `03-App\build\package.ps1 -Version 1.0.0` erzeugt `03-App\artifacts\mySmartWorkSpace-1.0.0-win-x64.zip` (self-contained).
-- GitHub Actions (`.github/workflows/build.yml`): Bei jedem Push auf `main` laufen die Tests, und das ZIP wird als Artefakt des Laufs gebaut. Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit dem ZIP.
+- Setup: `03-App\build\package-setup.ps1 -Version 1.0.0` ruft `package.ps1` auf und erzeugt mit [Velopack](https://velopack.io) (`dotnet vpk`, als lokales Tool in `03-App\dotnet-tools.json` fest verdrahtet) den Ordner `03-App\artifacts\releases` (Setup.exe, Update-Pakete, Index-Dateien). Mit `-Feed <Share>` werden frühere Releases einbezogen, sodass kleine Delta-Pakete entstehen. Mit `-SignParams '<signtool-Parameter>'` werden die Dateien signiert (derzeit unsigniert, falls AppLocker/SmartScreen blockieren, ein Zertifikat beschaffen).
+- GitHub Actions (`.github/workflows/build.yml`): Bei jedem Push auf `main` laufen die Tests, und ZIP und Setup werden als Artefakte des Laufs gebaut (`mySmartWorkSpace-setup-<Version>`). Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit ZIP und Setup.exe.
+- Veröffentlichen für die Anwender: GitHub Actions erreicht den internen Share nicht. Nach einem erfolgreichen Lauf `03-App\build\publish-to-share.ps1 -Version <Version>` ausführen (lädt das Artefakt mit der GitHub CLI `gh` oder nimmt es mit `-Source <Ordner>` aus einem manuellen Download und kopiert es auf den Share; die Index-Datei kommt zuletzt, ältere Versionen bleiben erhalten). Eine Version, die nicht höher als die aktuelle ist, wird abgelehnt (`-Force` überschreibt das).
+- Rollback: Den früheren Stand mit einer **neuen, höheren** Version bauen und veröffentlichen (installierte Clients gehen nie auf eine niedrigere Version zurück).
+- Test-Hinweis: Der Update-Ort lässt sich für Tests über die Umgebungsvariable `MYSMARTWORKSPACE_UPDATE_SOURCE` auf einen lokalen Ordner umlenken. Die Update-Prüfung läuft nur in einer per Setup (oder Portable.zip von Velopack) installierten App.
+- Pfadlänge: Der Build scheitert bei sehr tiefen Repo-Pfaden (Windows-Limit 260 Zeichen im `obj`-Ordner des Copilot-Projekts). Abhilfe: Repo-Ordner z. B. mit `subst S: <Repo>` kurz einbinden und von dort bauen.

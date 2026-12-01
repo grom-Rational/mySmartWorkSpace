@@ -1,0 +1,86 @@
+<#
+.SYNOPSIS
+  Publishes a mySmartWorkSpace setup build (Velopack release folder) to the internal share.
+  Clients read the share for updates, and users start Setup.exe from there.
+.DESCRIPTION
+  The index files (releases.win.json etc.) are copied last, so a client never sees a version whose
+  packages are not complete yet. Older release files on the share are kept.
+  Rollback: build the old commit again with a NEW, higher version and publish that
+  (clients do not downgrade).
+.PARAMETER Version
+  Version to publish (X.Y.Z), as shown by the CI run (artifact "mySmartWorkSpace-setup-<Version>").
+.PARAMETER Source
+  Folder with the release files (the unzipped CI artifact or artifacts\releases of a local
+  package-setup.ps1 run). Without it, the artifact is downloaded with the GitHub CLI (gh).
+.PARAMETER Share
+  Target folder. Default: the Rational software share.
+.PARAMETER Force
+  Allows publishing a version that is not higher than the latest one on the share.
+.EXAMPLE
+  .\build\publish-to-share.ps1 -Version 1.2.0
+.EXAMPLE
+  .\build\publish-to-share.ps1 -Version 1.2.0 -Source C:\Temp\mySmartWorkSpace-setup-1.2.0
+#>
+param(
+  [Parameter(Mandatory)][string]$Version,
+  [string]$Source,
+  [string]$Share = '\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace',
+  [string]$Repository = 'grom-Rational/mySmartWorkSpace',
+  [switch]$Force
+)
+$ErrorActionPreference = 'Stop'
+
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$Version' (expected X.Y.Z)" }
+
+$tempDir = $null
+if (-not $Source) {
+  if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+    throw 'GitHub CLI (gh) not found. Download the artifact "mySmartWorkSpace-setup-' + $Version + '" from the GitHub Actions run, unzip it and pass the folder with -Source.'
+  }
+  $name = "mySmartWorkSpace-setup-$Version"
+  $runId = gh api "repos/$Repository/actions/artifacts?name=$name" --jq '[.artifacts[] | select(.expired == false)][0].workflow_run.id'
+  if ($LASTEXITCODE -ne 0 -or -not $runId -or $runId -eq 'null') { throw "No CI artifact '$name' found (expired or build not finished?)." }
+  $tempDir = Join-Path ([IO.Path]::GetTempPath()) ("msw-publish-" + [guid]::NewGuid().ToString('N'))
+  gh run download $runId --repo $Repository -n $name -D $tempDir
+  if ($LASTEXITCODE -ne 0) { throw "Download of '$name' failed." }
+  $Source = $tempDir
+}
+
+try {
+  $indexFile = Join-Path $Source 'releases.win.json'
+  if (-not (Test-Path $indexFile)) { throw "releases.win.json not found in '$Source'." }
+  $assets = (Get-Content $indexFile -Raw | ConvertFrom-Json).Assets
+  if (-not ($assets | Where-Object { $_.Type -eq 'Full' -and $_.Version -eq $Version })) { throw "Source does not contain version $Version." }
+  foreach ($a in $assets) {
+    if (-not (Test-Path (Join-Path $Source $a.FileName))) { throw "Package missing in source: $($a.FileName)" }
+  }
+  if (-not (Test-Path (Join-Path $Source 'mySmartWorkSpaceApp-win-Setup.exe'))) { throw 'mySmartWorkSpaceApp-win-Setup.exe missing in source.' }
+
+  if (-not (Test-Path $Share)) { throw "Share not reachable: $Share" }
+  $shareIndex = Join-Path $Share 'releases.win.json'
+  if ((Test-Path $shareIndex) -and -not $Force) {
+    $latest = (Get-Content $shareIndex -Raw | ConvertFrom-Json).Assets | Where-Object { $_.Type -eq 'Full' } |
+      ForEach-Object { [version]($_.Version -split '[-+]')[0] } | Sort-Object -Descending | Select-Object -First 1
+    if ($latest -and [version]$Version -le $latest) { throw "Share already has version $latest (use -Force to publish $Version anyway)." }
+  }
+
+  function Copy-Safely([string]$name) {
+    $target = Join-Path $Share $name
+    $partial = "$target.partial"
+    Copy-Item (Join-Path $Source $name) $partial -Force
+    Move-Item $partial $target -Force
+  }
+
+  # 1) packages, 2) installer files, 3) index files (the clients' entry point) last.
+  $packages = Get-ChildItem $Source -Filter *.nupkg | Select-Object -ExpandProperty Name
+  $installers = 'mySmartWorkSpaceApp-win-Setup.exe', 'mySmartWorkSpaceApp-win-Portable.zip' | Where-Object { Test-Path (Join-Path $Source $_) }
+  $indexes = 'RELEASES', 'assets.win.json', 'releases.win.json' | Where-Object { Test-Path (Join-Path $Source $_) }
+  foreach ($name in @($packages) + @($installers) + @($indexes)) {
+    Write-Host "Copy $name"
+    Copy-Safely $name
+  }
+  Write-Host "Published mySmartWorkSpace $Version to $Share"
+}
+finally {
+  if ($tempDir) { Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue }
+}

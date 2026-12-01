@@ -7,12 +7,20 @@ namespace MySmartWorkSpace.App;
 /// <summary>Confirmation dialog in app style (destructive primary button).</summary>
 public partial class ConfirmDialog : Window
 {
-    public ConfirmDialog(string title, string message, string confirmText)
+    public ConfirmDialog(string title, string message, string confirmText, bool destructive = true, string cancelText = "Abbrechen")
     {
         InitializeComponent();
         TitleText.Text = title;
         MessageText.Text = message;
         ConfirmButton.Content = confirmText;
+        CancelButton.Content = cancelText;
+        if (!destructive)
+        {
+            // Back to the plain primary style (the XAML sets the red error colors for deleting).
+            ConfirmButton.ClearValue(BackgroundProperty);
+            ConfirmButton.ClearValue(BorderBrushProperty);
+        }
+
         MouseLeftButtonDown += (_, e) =>
         {
             if (e.ButtonState == MouseButtonState.Pressed)

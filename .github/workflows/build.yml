@@ -1,5 +1,5 @@
 ﻿# mySmartWorkSpace CI – stages: build -> unit -> e2e -> deploy
-# - build:  compiles, determines the version and packages the zip (uploaded as run artifact).
+# - build:  compiles, determines the version and packages the zip and the Velopack setup (uploaded as run artifacts).
 # - unit:   Core, Skills and App (ViewModel) tests.
 # - e2e:    browser/app end-to-end tests.
 # - deploy: checks that the download package is available; for official releases creates the GitHub Release.
@@ -72,13 +72,23 @@ jobs:
         run: dotnet build MySmartWorkSpace.slnx -c Release
 
       - name: Package
-        run: ./build/package.ps1 -Version '${{ steps.version.outputs.version }}' -OutDir "${{ github.workspace }}/artifacts"
+        run: ./build/package-setup.ps1 -Version '${{ steps.version.outputs.version }}' -OutDir "${{ github.workspace }}/artifacts"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
           name: mySmartWorkSpace-${{ steps.version.outputs.version }}-win-x64
           path: artifacts/mySmartWorkSpace-${{ steps.version.outputs.version }}-win-x64.zip
+          retention-days: 30
+
+      # Setup + update packages; build/publish-to-share.ps1 copies them to the internal share (not reachable from CI).
+      - name: Upload setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: mySmartWorkSpace-setup-${{ steps.version.outputs.version }}
+          path: |
+            artifacts/releases/*
+            !artifacts/releases/*Portable.zip
           retention-days: 30
 
   unit:
@@ -143,8 +153,20 @@ jobs:
           name: mySmartWorkSpace-${{ needs.build.outputs.version }}-win-x64
           path: artifacts
 
+      - name: Download setup
+        uses: actions/download-artifact@v4
+        with:
+          name: mySmartWorkSpace-setup-${{ needs.build.outputs.version }}
+          path: artifacts/releases
+
       - name: Check package
         run: |
+          $setup = "artifacts/releases/mySmartWorkSpaceApp-win-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Setup missing: $setup" }
+          if (-not (Test-Path "artifacts/releases/mySmartWorkSpaceApp-$env:VERSION-full.nupkg")) { throw 'Update package (nupkg) missing' }
+          if (-not (Test-Path 'artifacts/releases/releases.win.json')) { throw 'releases.win.json missing' }
+          $setupMb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
+          if ($setupMb -lt 50) { throw "Setup suspiciously small: $setupMb MB" }
           $zip = "artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip"
           if (-not (Test-Path $zip)) { throw "Package missing: $zip" }
           $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
@@ -154,13 +176,13 @@ jobs:
           $hasExe = $z.Entries.FullName -match '(^|/)mySmartWorkSpace\.exe$'
           $z.Dispose()
           if (-not $hasExe) { throw 'mySmartWorkSpace.exe missing in package' }
-          Write-Host "Package ready: $zip ($mb MB)"
-          "### Download package ready`n`nmySmartWorkSpace $env:VERSION ($mb MB), artifact of this run." >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "Package ready: $zip ($mb MB), setup $setupMb MB"
+          "### Download package ready`n`nmySmartWorkSpace $env:VERSION: setup ($setupMb MB) and portable zip ($mb MB), artifacts of this run.`n`nPublish to the share: ``build\publish-to-share.ps1 -Version $env:VERSION``" >> $env:GITHUB_STEP_SUMMARY
 
       - name: GitHub Release
         if: needs.build.outputs.is_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$env:VERSION" "artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" --repo '${{ github.repository }}' --target '${{ github.sha }}' --title "mySmartWorkSpace $env:VERSION" --generate-notes
+        run: gh release create "v$env:VERSION" "artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip" "artifacts/releases/mySmartWorkSpaceApp-win-Setup.exe" --repo '${{ github.repository }}' --target '${{ github.sha }}' --title "mySmartWorkSpace $env:VERSION" --generate-notes
 
       # Placeholder: later e.g. update documentation.

@@ -23,9 +23,11 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 if (-not (Test-Path (Join-Path $publish 'mySmartWorkSpace.exe'))) { throw 'mySmartWorkSpace.exe missing in publish output' }
 
 $readme = @"
-mySmartWorkSpace $Version
+mySmartWorkSpace $Version (portable)
 
 Start: mySmartWorkSpace.exe (no installation, no admin rights needed).
+This is the portable zip. The recommended way is the setup (mySmartWorkSpaceApp-win-Setup.exe on the Rational share),
+which also updates itself.
 Data (projects, chats, knowledge, skills, browser login): %LOCALAPPDATA%\mySmartWorkSpace
 Requirements: Windows 10/11 x64, Microsoft Edge WebView2 Runtime (part of Windows 11 / current Edge),
 a GitHub account with Copilot (login on first start).
