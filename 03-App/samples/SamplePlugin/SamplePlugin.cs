@@ -26,6 +26,26 @@ public sealed class SamplePlugin : IPlugin
                     await Task.Yield();
                     throw new InvalidOperationException("kaputt");
                 }),
+            new PluginTool("webview", "Evaluates 1+1 in a WebView2 created from the host's shared environment.",
+                async Task<string> () =>
+                {
+                    var environment = await _host!.GetWebViewEnvironmentAsync(new WebViewOptions(Path.Combine(_host.DataDirectory, "webview"), "--auth-server-allowlist=*.example.invalid"));
+                    return await _host.Dispatcher.InvokeAsync(async () =>
+                    {
+                        var web = new Microsoft.Web.WebView2.Wpf.WebView2();
+                        var window = new Window { Width = 400, Height = 300, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false, Content = web };
+                        window.Show();
+                        try
+                        {
+                            await web.EnsureCoreWebView2Async(environment);
+                            return "webview:" + await web.CoreWebView2.ExecuteScriptAsync("1+1");
+                        }
+                        finally
+                        {
+                            window.Close();
+                        }
+                    }).Task.Unwrap();
+                }),
         ];
     }
 
@@ -54,15 +74,15 @@ public sealed class SamplePlugin : IPlugin
 
     private sealed class SampleView : IPluginView
     {
-        private TextBlock? _text;
+        private SampleControl? _control;
 
         public string Title => "Beispiel";
 
         public string Glyph => "\uE8F1";
 
-        public FrameworkElement CreateContent() => _text = new TextBlock { Text = "Beispiel-Ansicht", Margin = new Thickness(24) };
+        public FrameworkElement CreateContent() => _control = new SampleControl();
 
-        public void Navigate(string? target) => _text!.Text = "Ziel: " + target;
+        public void Navigate(string? target) => _control?.ShowTarget(target);
     }
 }
 

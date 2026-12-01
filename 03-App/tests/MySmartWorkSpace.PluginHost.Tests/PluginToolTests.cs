@@ -25,7 +25,7 @@ public class PluginToolTests
 
         var skill = manager.SkillFor("sample");
 
-        Assert.Equal(["sample_echo", "sample_secret", "sample_wipe", "sample_boom"], skill.Tools.Select(t => t.Name));
+        Assert.Equal(["sample_echo", "sample_secret", "sample_wipe", "sample_boom", "sample_webview"], skill.Tools.Select(t => t.Name));
         Assert.Contains("sample_echo", skill.Instructions);
         Assert.Equal("echo: hallo", await Tool(skill, "sample_echo").CallAsync("hallo", CancellationToken.None));
     }

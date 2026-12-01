@@ -1,0 +1,16 @@
+<UserControl x:Class="MySmartWorkSpace.Samples.SampleControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Absolute pack URI with the assembly name: works for a plugin loaded in its own load context. -->
+                <ResourceDictionary Source="pack://application:,,,/SamplePlugin;component/SampleStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel Margin="24">
+        <TextBlock x:Name="Heading" Style="{StaticResource SampleHeading}" Text="Beispiel-Ansicht" />
+        <TextBlock x:Name="TargetText" Margin="0,8,0,0" />
+    </StackPanel>
+</UserControl>

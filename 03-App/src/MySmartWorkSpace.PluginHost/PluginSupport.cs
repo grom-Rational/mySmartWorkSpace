@@ -96,8 +96,10 @@ public sealed class FilePluginSettings(string file) : IPluginSettings
     }
 }
 
-/// <summary>Creates the invisible browser sessions plugins ask for (implemented by the app on top of WebView2).</summary>
+/// <summary>Creates the WebView2 environments and invisible browsers plugins ask for (implemented by the app on top of WebView2).</summary>
 public interface IPluginBrowserFactory
 {
-    Task<IPluginBrowser> CreateAsync(string pluginId, CancellationToken cancellationToken);
+    Task<IPluginBrowser> CreateAsync(string pluginId, WebViewOptions? options, CancellationToken cancellationToken);
+
+    Task<Microsoft.Web.WebView2.Core.CoreWebView2Environment> GetEnvironmentAsync(string pluginId, WebViewOptions? options, CancellationToken cancellationToken);
 }

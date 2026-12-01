@@ -51,7 +51,7 @@ public sealed class PluginE2ETests : IDisposable
         await visible.Browser.NavigateAsync(BrowserHarness.TestPage("form.html"));
 
         var factory = new WebView2PluginBrowserFactory(() => profile, visible.Dispatcher);
-        await using var hidden = await factory.CreateAsync("e2e", CancellationToken.None);
+        await using var hidden = await factory.CreateAsync("e2e", null, CancellationToken.None);
         await hidden.NavigateAsync(BrowserHarness.TestPage("page2.html"));
 
         var title = await hidden.RunScriptAsync("return document.title + ':' + args.n;", """{"n": 7}""");
@@ -70,6 +70,51 @@ public sealed class PluginE2ETests : IDisposable
         var file = await hidden.DownloadAsync(BrowserHarness.TestPage("page2.html"));
         Assert.Equal("page2.html", file.FileName);
         Assert.NotEmpty(file.Content);
+    }
+
+    [Fact]
+    public async Task Plugin_ShowsItsOwnXamlView_AndUsesTheHostsWebViewEnvironment()
+    {
+        var data = Path.Combine(_dir.Path, "data");
+        CopySample(Path.Combine(data, "plugins", "sample"));
+        using var ui = new UiThread();
+
+        var (heading, target, webview) = await ui.InvokeAsync(async () =>
+        {
+            if (System.Windows.Application.Current is null)
+            {
+                _ = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+            }
+
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var manager = new PluginHost.PluginManager(
+                Path.Combine(data, "plugins"),
+                id => Path.Combine(data, "plugin-data", id),
+                new PluginHost.FilePluginSettings(Path.Combine(data, "plugins.json")),
+                new PluginHost.PluginLog(Path.Combine(data, "plugins.log")),
+                dispatcher,
+                new WebView2PluginBrowserFactory(() => Path.Combine(data, "profile"), dispatcher));
+            await manager.LoadAllAsync();
+            var plugin = Assert.Single(manager.Plugins);
+            Assert.True(plugin.IsLoaded, plugin.Error);
+
+            // XAML of the plugin's own assembly, with a resource dictionary loaded by pack URI, inside an isolated load context.
+            var content = (System.Windows.Controls.UserControl)plugin.View!.CreateContent();
+            plugin.View.Navigate("A-17");
+            var panel = (System.Windows.Controls.StackPanel)content.Content;
+            var headingBlock = (System.Windows.Controls.TextBlock)panel.Children[0];
+            var targetBlock = (System.Windows.Controls.TextBlock)panel.Children[1];
+            var accent = ((System.Windows.Media.SolidColorBrush)headingBlock.Foreground).Color;
+
+            var skill = new PluginHost.PluginSkill(plugin, new MySmartWorkSpace.Core.Skills.SkillContext(null!, null!), manager.Log);
+            var tool = skill.Tools.Single(t => t.Name == "sample_webview");
+            var result = await tool.Interceptor!.InvokeAsync(() => (Task<string>)tool.Handler.DynamicInvoke()!, CancellationToken.None);
+            return (accent.ToString(), targetBlock.Text, result);
+        });
+
+        Assert.Equal("#FF6F8FAF", heading);
+        Assert.Equal("Ziel: A-17", target);
+        Assert.Equal("webview:2", webview);
     }
 
     private static void CopySample(string target)

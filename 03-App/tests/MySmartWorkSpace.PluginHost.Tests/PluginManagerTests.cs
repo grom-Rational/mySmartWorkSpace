@@ -79,7 +79,7 @@ public class PluginManagerTests
         Assert.True(plugin.Status == PluginStatus.Loaded, plugin.Error);
         Assert.Equal("Beispiel", plugin.View!.Title);
         Assert.Equal(3, plugin.Badge);
-        Assert.Equal(4, plugin.Tools.Count);
+        Assert.Equal(5, plugin.Tools.Count);
         Assert.True(File.Exists(Path.Combine(box.DataRoot, "sample", "initialized.txt")));
 
         var context = AssemblyLoadContext.GetLoadContext(plugin.Instance!.GetType().Assembly);

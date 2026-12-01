@@ -11,7 +11,7 @@ namespace MySmartWorkSpace.PluginHost;
 internal sealed class PluginLoadContext : AssemblyLoadContext
 {
     private static readonly string[] FrameworkPrefixes =
-        ["System.", "Microsoft.Win32.", "Microsoft.CSharp", "Microsoft.VisualBasic", "Presentation", "WindowsBase", "UIAutomation", "ReachFramework", "netstandard", "mscorlib", "WindowsFormsIntegration"];
+        ["System.", "Microsoft.Win32.", "Microsoft.CSharp", "Microsoft.VisualBasic", "Presentation", "WindowsBase", "UIAutomation", "ReachFramework", "netstandard", "mscorlib", "WindowsFormsIntegration", "Microsoft.Web.WebView2"];
 
     private readonly AssemblyDependencyResolver _resolver;
 

@@ -16,8 +16,35 @@ namespace MySmartWorkSpace.App.Browser;
 /// </summary>
 public sealed class WebView2PluginBrowserFactory(Func<string> profileDirectory, Dispatcher dispatcher) : IPluginBrowserFactory
 {
-    public Task<IPluginBrowser> CreateAsync(string pluginId, CancellationToken cancellationToken) =>
-        dispatcher.InvokeAsync(async () => (IPluginBrowser)await WebView2PluginBrowser.CreateAsync(pluginId, profileDirectory(), cancellationToken)).Task.Unwrap();
+    private readonly Dictionary<(string Profile, string Arguments), Task<CoreWebView2Environment>> _environments = [];
+
+    public Task<IPluginBrowser> CreateAsync(string pluginId, WebViewOptions? options, CancellationToken cancellationToken) =>
+        dispatcher.InvokeAsync(async () =>
+        {
+            var environment = await GetEnvironmentAsync(pluginId, options, cancellationToken);
+            return (IPluginBrowser)await WebView2PluginBrowser.CreateAsync(pluginId, environment, cancellationToken);
+        }).Task.Unwrap();
+
+    /// <summary>One environment per profile folder and argument set; WebView2 requires identical options for the same folder within the process.</summary>
+    public Task<CoreWebView2Environment> GetEnvironmentAsync(string pluginId, WebViewOptions? options, CancellationToken cancellationToken) =>
+        dispatcher.InvokeAsync(() =>
+        {
+            var profile = Path.GetFullPath(options?.ProfileDirectory ?? profileDirectory());
+            var arguments = options?.AdditionalBrowserArguments ?? string.Empty;
+            if (!_environments.TryGetValue((profile, arguments), out var environment))
+            {
+                Directory.CreateDirectory(profile);
+                var environmentOptions = new CoreWebView2EnvironmentOptions { AllowSingleSignOnUsingOSPrimaryAccount = true };
+                if (arguments.Length > 0)
+                {
+                    environmentOptions.AdditionalBrowserArguments = arguments;
+                }
+
+                _environments[(profile, arguments)] = environment = CoreWebView2Environment.CreateAsync(null, profile, environmentOptions);
+            }
+
+            return environment.WaitAsync(cancellationToken);
+        }).Task.Unwrap();
 }
 
 /// <summary>An invisible browser; <see cref="ShowAsync"/> shows it in a window when the user has to act (e.g. sign in).</summary>
@@ -47,9 +74,8 @@ internal sealed class WebView2PluginBrowser : IPluginBrowser
 
     public string? CurrentUrl => _disposed ? null : _currentUrl;
 
-    public static async Task<WebView2PluginBrowser> CreateAsync(string pluginId, string profileDirectory, CancellationToken ct)
+    public static async Task<WebView2PluginBrowser> CreateAsync(string pluginId, CoreWebView2Environment environment, CancellationToken ct)
     {
-        Directory.CreateDirectory(profileDirectory);
         var view = new WebView2();
         var window = new Window
         {
@@ -76,8 +102,6 @@ internal sealed class WebView2PluginBrowser : IPluginBrowser
         try
         {
             window.Show();
-            var options = new CoreWebView2EnvironmentOptions { AllowSingleSignOnUsingOSPrimaryAccount = true };
-            var environment = await CoreWebView2Environment.CreateAsync(null, Path.GetFullPath(profileDirectory), options);
             await view.EnsureCoreWebView2Async(environment).WaitAsync(ct);
         }
         catch

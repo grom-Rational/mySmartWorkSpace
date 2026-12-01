@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
 
 namespace MySmartWorkSpace.Plugins;
 
@@ -110,11 +111,24 @@ public interface IPluginHost
     void OpenView(string? target = null);
 
     /// <summary>
-    /// Creates an invisible browser session with the logins (cookies, Windows/Entra SSO) shared by all plugins and the app,
-    /// separate from the tab the user sees. Dispose it when done.
+    /// Creates an invisible browser session, separate from the tab the user sees. Without <paramref name="options"/> it uses the logins
+    /// (cookies, Windows/Entra SSO) shared by all plugins and the app. Dispose it when done.
     /// </summary>
-    Task<IPluginBrowser> CreateBackgroundBrowserAsync(CancellationToken cancellationToken = default);
+    Task<IPluginBrowser> CreateBackgroundBrowserAsync(WebViewOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// For plugins that run their own WebView2 controls (own windows, downloads, client certificates, PDF viewers): returns the shared
+    /// WebView2 environment for the given profile and browser arguments (created once per combination, Windows/Entra SSO enabled).
+    /// Create <c>WebView2</c> controls with it on the UI thread. <c>Microsoft.Web.WebView2</c> comes from the host; do not ship your own copy.
+    /// Using a profile folder that another environment in this process uses with different arguments fails (a WebView2 restriction).
+    /// </summary>
+    Task<CoreWebView2Environment> GetWebViewEnvironmentAsync(WebViewOptions? options = null, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Where the browser keeps its logins and which extra Chromium arguments it starts with.</summary>
+/// <param name="ProfileDirectory">Absolute profile (user data) folder; null = the profile shared by the app and all plugins.</param>
+/// <param name="AdditionalBrowserArguments">Extra Chromium arguments, e.g. <c>--auth-server-allowlist=*.example.com</c> for single sign-on to intranet hosts.</param>
+public sealed record WebViewOptions(string? ProfileDirectory = null, string? AdditionalBrowserArguments = null);
 
 /// <summary>An invisible browser. All members are thread-safe.</summary>
 public interface IPluginBrowser : IAsyncDisposable
