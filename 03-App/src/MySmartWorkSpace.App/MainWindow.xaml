@@ -446,13 +446,8 @@
 
                             <!-- Model -->
                             <ComboBox DockPanel.Dock="Left" x:Name="ModelSelector" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
-                                      IsEnabled="{Binding CanChangeModel}" Width="190" Margin="0,0,12,0" VerticalAlignment="Center"
+                                      DisplayMemberPath="Name" IsEnabled="{Binding CanChangeModel}" Width="190" Margin="0,0,12,0" VerticalAlignment="Center"
                                       ToolTip="Sprachmodell (gilt ab der nächsten Nachricht)" AutomationProperties.AutomationId="ModelSelector">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
                                 <ComboBox.Style>
                                     <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                                         <Setter Property="Visibility" Value="Collapsed" />
