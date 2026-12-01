@@ -75,7 +75,7 @@ public sealed class MainViewModelTests : IAsyncLifetime
     public async Task ModelSelection_ListsModels_DefaultFirst()
     {
         await _vm.CheckConnectionAsync();
-        Assert.Equal(["Standard", "Model A", "Model B"], _vm.Models.Select(m => m.Name));
+        Assert.Equal(["Automatisch", "Model A", "Model B"], _vm.Models.Select(m => m.Name));
         Assert.Null(_vm.SelectedModel!.Id);
         Assert.True(_vm.HasModels);
     }

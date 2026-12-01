@@ -176,7 +176,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         Models.Clear();
         if (models.Count > 0)
         {
-            Models.Add(new AgentModel(null, "Standard"));
+            Models.Add(new AgentModel(null, "Automatisch"));
             foreach (var model in models)
             {
                 Models.Add(model);

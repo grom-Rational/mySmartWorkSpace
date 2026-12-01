@@ -1,4 +1,4 @@
-# Specifications
+﻿# Specifications
 
 ## 1. Projektziel
 
@@ -201,7 +201,7 @@ zeiterfassung/
 ## 9. Version 1.1 (Beitrag Robert Miller, 30.11.2026)
 
 1. **Anmeldung der Copilot CLI übernehmen:** Ist die App nicht selbst angemeldet, liest sie über einen kurzlebigen Client im Modus `CodingAgent` das Token des CLI-Kontos und startet den `Empty`-Client damit (`ClientGitHubOptions.Token`). Das Token bleibt nur im Speicher; eine eigene Anmeldung der App hat Vorrang. Bei mehreren CLI-Konten wird das erste genommen.
-2. **Modell-Auswahl:** Dropdown unter dem Eingabefeld („Standard“ + alle Modelle des Kontos, alphabetisch, ohne `auto`), sichtbar sobald Modelle geladen sind, gesperrt während einer Antwort. Die Wahl gilt ab der nächsten Nachricht: die Sitzung wird mit `Resume` neu geöffnet und das Modell per `SetModelAsync` gewechselt, der Verlauf bleibt. Gespeichert in `settings.json`; ist das Modell nicht mehr verfügbar, gilt „Standard“.
+2. **Modell-Auswahl:** Dropdown unter dem Eingabefeld („Automatisch“ + alle Modelle des Kontos, alphabetisch, ohne `auto`), sichtbar sobald Modelle geladen sind, gesperrt während einer Antwort. Die Wahl gilt ab der nächsten Nachricht: die Sitzung wird mit `Resume` neu geöffnet und das Modell per `SetModelAsync` gewechselt, der Verlauf bleibt. Gespeichert in `settings.json`; ist das Modell nicht mehr verfügbar, gilt „Automatisch“.
 
 **Offen:** Anmeldung über „Mit GitHub anmelden“ ohne installierte Copilot CLI wird im Modus `Empty` nicht dauerhaft gespeichert (die Laufzeit verlangt eine Zustimmung zur Klartext-Speicherung, die ein SDK-Host nicht geben kann). Die App meldet das verständlich; Lösung folgt.
 
