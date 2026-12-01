@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<!-- Throwaway mockup: plugins ("Tools") next to chat, in the look of the real app
+     (palette, styles and layout taken from 03-App/src/MySmartWorkSpace.App/App.xaml + MainWindow.xaml).
+     Open in a browser on Windows (Segoe Fluent Icons); no build, no backend. -->
+<html lang="de">
+
+<head>
+    <meta charset="utf-8">
+    <title>mySmartWorkSpace – Mockup Tools</title>
+    <style>
+        /* ===== Palette (App.xaml) ===== */
+        :root {
+            --bg: #F7F9FB;          /* AppBackgroundBrush */
+            --sidebar: #EBEFF4;     /* SidebarBrush */
+            --surface: #FFFFFF;     /* SurfaceBrush */
+            --border: #DDE3EA;      /* BorderBrush */
+            --hover: #E1E7EE;       /* HoverBrush */
+            --selected: #D6E0EB;    /* SelectedBrush */
+            --text: #1E2630;        /* TextBrush */
+            --muted: #6B7684;       /* MutedBrush */
+            --accent: #6F8FAF;      /* AccentColor */
+            --accent-hover: #5C7C9C;/* AccentHoverBrush */
+            --accent-soft: #E3EBF4; /* AccentSoftBrush */
+            --user-bubble: #E6EDF5; /* UserBubbleBrush */
+            --tool-chip: #EEF2F6;   /* ToolChipBrush */
+            --error-back: #FCEBE8;  /* ErrorBackBrush */
+            --error: #B3261E;       /* ErrorBrush */
+            --ok: #2E9E5B;          /* connection status ready */
+            --pending: #C9A227;     /* connection status pending */
+            --warn: #E8A317;        /* approval card border */
+            --warn-soft: #FFF8E6;   /* approval card */
+            --ui: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+            --mono: "Cascadia Code", Consolas, monospace;
+            --icons: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font: 14px var(--ui);
+            color: var(--text);
+            background: var(--bg);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .i { font-family: var(--icons); font-style: normal; line-height: 1; }
+        .muted { color: var(--muted); }
+        .hidden { display: none !important; }
+
+        /* ===== Title bar (40 px, CaptionButton 46x40) ===== */
+        .titlebar {
+            height: 40px; flex: none;
+            background: var(--sidebar);
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center;
+        }
+        .titlebar .brand { display: flex; align-items: center; margin-left: 6px; }
+        .titlebar .brand img { width: 24px; height: 24px; margin-left: 6px; }
+        .titlebar .brand b { font-size: 13.5px; font-weight: 600; margin-left: 10px; }
+        .caption {
+            width: 46px; height: 40px; border: 0; background: transparent; color: var(--text);
+            font: 10px var(--icons); cursor: default;
+        }
+        .caption.wide { width: 40px; font-size: 14px; }
+        .caption:hover { background: var(--hover); }
+        .caption.close:hover { background: #C42B1C; color: #fff; }
+        .caps { margin-left: auto; display: flex; }
+
+        /* ===== Main grid: 280 | 1 | * | 1 | 0.9* ===== */
+        .main {
+            flex: 1; min-height: 0;
+            display: grid;
+            grid-template-columns: 280px 1px minmax(460px, 1fr) 1px minmax(420px, 0.9fr);
+        }
+        .split { background: var(--border); }
+
+        /* ===== Controls ===== */
+        button { font: inherit; color: inherit; }
+        .btn {
+            border: 0; background: transparent; border-radius: 8px; padding: 7px 12px; cursor: pointer;
+        }
+        .btn:hover { background: var(--hover); }
+        .btn.outline { background: var(--surface); border: 1px solid var(--border); }
+        .btn.outline:hover { background: var(--hover); }
+        .btn.primary {
+            background: var(--accent); color: #fff; font-weight: 600; border-radius: 10px;
+        }
+        .btn.primary:hover { background: var(--accent-hover); }
+        .btn:disabled { opacity: .4; cursor: default; }
+        .icon-btn {
+            width: 32px; height: 32px; padding: 0; border: 0; background: transparent; border-radius: 8px;
+            font: 13px var(--icons); color: var(--muted); cursor: pointer; flex: none;
+        }
+        .icon-btn:hover { background: var(--hover); }
+        .icon-btn:disabled { opacity: .4; cursor: default; }
+
+        input, select, textarea {
+            font: inherit; color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border); border-radius: 10px;
+            padding: 7px 10px; width: 100%; outline: none;
+        }
+        input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+        /* ComboBox look: semibold, min height 38, chevron E70D */
+        .combo {
+            appearance: none; -webkit-appearance: none;
+            min-height: 38px; font-weight: 600; padding: 0 32px 0 12px; cursor: pointer;
+            background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236B7684' stroke-width='1.3'/%3E%3C/svg%3E") no-repeat right 12px center;
+        }
+        .combo:hover { border-color: #C5CFDA; }
+
+        /* ===== Sidebar ===== */
+        aside {
+            background: var(--sidebar);
+            display: flex; flex-direction: column; min-height: 0;
+        }
+        .side-top { padding: 16px 16px 0; }
+        .row { display: flex; align-items: center; gap: 6px; }
+        .project { position: relative; flex: 1; }
+        .project .i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: 13px; pointer-events: none; }
+        .project select { padding-left: 34px; }
+
+        /* Chats | Tools switch (new) */
+        .seg {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 2px;
+            background: var(--hover); border-radius: 10px; padding: 3px; margin-top: 12px;
+        }
+        .seg button {
+            border: 0; background: transparent; border-radius: 8px; padding: 6px; cursor: pointer;
+            color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .seg button .i { font-size: 12px; }
+        .seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0000000f; }
+
+        .new {
+            display: flex; align-items: center; gap: 10px; width: 100%;
+            margin-top: 16px; padding: 9px 10px; text-align: left;
+        }
+        .new .plus {
+            width: 22px; height: 22px; border-radius: 11px; background: var(--accent); color: #fff;
+            display: grid; place-items: center; font: 10px var(--icons); flex: none;
+        }
+        .new span:last-child { font-weight: 600; color: var(--accent-hover); }
+
+        .section { font-size: 11px; font-weight: 600; color: var(--muted); margin: 18px 0 6px 4px; }
+
+        .nav { padding: 0 16px 8px; overflow: auto; flex: 1; min-height: 0; }
+        .item {
+            padding: 7px 10px; margin: 1px 0; border-radius: 8px; cursor: pointer;
+            display: flex; align-items: center; gap: 10px; font-size: 13.5px;
+        }
+        .item:hover { background: var(--hover); }
+        .item.on { background: var(--selected); font-weight: 600; }
+        .item .ti { color: var(--accent); font-size: 14px; width: 16px; text-align: center; flex: none; }
+        .item .txt { flex: 1; min-width: 0; }
+        .item .txt div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .item small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+        .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+        .dot.run { background: var(--pending); }
+        .dot.ok { background: var(--ok); }
+        .dot.err { background: var(--error); }
+
+        .search { position: relative; margin-top: 12px; }
+        .search .i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; }
+        .search input { padding-left: 34px; font-size: 13px; }
+
+        .knowledge { padding: 0 16px 8px; }
+        .badge {
+            background: var(--accent-soft); color: var(--accent-hover); border-radius: 9px; padding: 1px 7px;
+            font-size: 11px; font-weight: 600; margin-left: auto;
+        }
+        .version { font-size: 11px; color: var(--muted); margin: 4px 16px 10px 20px; }
+
+        /* ===== Center ===== */
+        .center { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+        .head {
+            margin: 16px 28px 8px; display: flex; align-items: center; gap: 12px;
+            font-size: 15px; font-weight: 600;
+        }
+        .head .ti {
+            width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent);
+            display: grid; place-items: center; font: 14px var(--icons); flex: none;
+        }
+        .head .actions { margin-left: auto; display: flex; gap: 6px; font-size: 14px; font-weight: 400; }
+        .scroll { flex: 1; overflow: auto; padding: 12px 20px 24px 28px; }
+        .content { max-width: 780px; margin: 0 auto; }
+
+        .lead { color: var(--muted); margin: 0 0 6px; line-height: 1.45; }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+        .chip {
+            font-size: 11.5px; padding: 3px 10px; border-radius: 10px;
+            background: var(--accent-soft); color: var(--accent-hover); font-weight: 600;
+        }
+
+        /* Tool chip exactly like the chat's tool-call line */
+        .toolchip {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: var(--tool-chip); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px;
+            font: 11.5px var(--mono); color: var(--muted); max-width: 100%;
+        }
+        .toolchip .i { color: var(--accent); font-size: 11px; }
+
+        .card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+            padding: 16px; margin-top: 14px;
+        }
+        .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+        .card h2 .i { color: var(--muted); font-size: 13px; }
+
+        .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        label { font-size: 12px; color: var(--muted); display: block; margin: 0 0 4px 2px; }
+
+        .steps { list-style: none; padding: 0; margin: 0; }
+        .steps li {
+            display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); align-items: baseline;
+        }
+        .steps li:last-child { border: 0; }
+        .steps .s { font: 13px var(--icons); width: 16px; flex: none; text-align: center; }
+        .s.ok { color: var(--ok); }
+        .s.run { color: var(--pending); }
+        .s.todo { color: #C3CCD6; }
+        .s.lock { color: var(--warn); }
+        code { font: 12px var(--mono); color: var(--muted); }
+
+        /* Approval card (MainWindow: #FFF8E6 / #E8A317, radius 10, padding 14,10) */
+        .approval {
+            background: var(--warn-soft); border: 1px solid var(--warn); border-radius: 10px;
+            padding: 10px 14px; margin-top: 14px;
+        }
+        .approval b { display: block; font-weight: 600; }
+        .approval .row { margin-top: 10px; gap: 8px; }
+        .approval .btn { padding: 6px 16px; }
+
+        .log {
+            margin-top: 12px; background: var(--tool-chip); border: 1px solid var(--border); border-radius: 8px;
+            padding: 10px 12px; font: 11.5px/1.6 var(--mono); color: var(--muted);
+            white-space: pre-wrap; max-height: 170px; overflow: auto;
+        }
+
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+        tr:last-child td { border: 0; }
+        th { color: var(--muted); font-weight: 600; font-size: 12px; }
+        a { color: var(--accent-hover); text-decoration: none; font-weight: 600; }
+        a:hover { text-decoration: underline; }
+
+        details.card summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 10px; }
+        details.card summary::before { content: "\E70E"; font: 10px var(--icons); color: var(--muted); }
+        details[open].card summary::before { content: "\E70D"; }
+        pre.manifest {
+            background: var(--tool-chip); border: 1px solid var(--border); border-radius: 8px;
+            padding: 10px 12px; font: 12px/1.5 var(--mono); margin: 12px 0 0; overflow: auto;
+        }
+
+        /* ===== Chat (MessageTemplate) ===== */
+        .msg { margin-bottom: 18px; }
+        .msg.assistant { display: flex; gap: 12px; align-items: flex-start; }
+        .msg.assistant img { width: 30px; height: 30px; flex: none; }
+        .msg.assistant .md { margin-top: 3px; line-height: 1.5; }
+        .msg.assistant .md p { margin: 0 0 8px; }
+        .msg.user { display: flex; justify-content: flex-end; }
+        .msg.user div {
+            max-width: 560px; background: var(--user-bubble); border-radius: 16px 16px 4px 16px;
+            padding: 10px 16px; font-size: 15px;
+        }
+        .msg.tool { margin: -8px 0 18px 42px; }
+        .tool-card {
+            margin: 8px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+            padding: 10px 12px; display: flex; align-items: center; gap: 12px;
+        }
+        .tool-card .ti {
+            width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent);
+            display: grid; place-items: center; font: 14px var(--icons); flex: none;
+        }
+        .tool-card small { display: block; color: var(--muted); font-size: 12px; }
+        .tool-card .btn { margin-left: auto; }
+
+        /* Composer (radius 18, CardShadow) */
+        .composer { margin: 4px 28px 18px; }
+        .composer .box {
+            max-width: 820px; margin: 0 auto;
+            background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+            padding: 12px 10px 10px 16px; box-shadow: 0 2px 24px #00000014;
+        }
+        .composer textarea {
+            border: 0; padding: 0 0 0 2px; resize: none; min-height: 44px; font-size: 15px; background: transparent;
+        }
+        .composer textarea::placeholder { color: var(--muted); }
+        .composer .bar { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+        .composer .model { width: 190px; }
+        .composer .status { font-size: 12px; color: var(--muted); flex: 1; }
+        .send {
+            width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px;
+            background: var(--accent); color: #fff; font: 14px var(--icons); cursor: pointer;
+        }
+        .send:hover { background: var(--accent-hover); }
+        .hint { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+        /* ===== Browser pane ===== */
+        .browser { background: var(--sidebar); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+        .browser .toolbar { display: flex; align-items: center; margin: 12px 12px 10px; }
+        .address { position: relative; flex: 1; margin-left: 8px; }
+        .address .i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--muted); }
+        .address input { padding-left: 34px; font-size: 13px; }
+        .shared {
+            display: flex; align-items: center; gap: 6px; margin-left: 8px;
+            background: var(--accent-soft); border-radius: 10px; padding: 4px 10px;
+            font-size: 11.5px; font-weight: 600; color: var(--accent-hover); white-space: nowrap;
+        }
+        .shared::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+        .page {
+            flex: 1; margin: 0 12px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+            display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; line-height: 1.5;
+        }
+
+        /* Mockup hint, styled like the app's ToolTip */
+        .note {
+            position: fixed; right: 16px; bottom: 16px; max-width: 360px;
+            background: #2A323C; color: #fff; border-radius: 6px; padding: 8px 12px; font-size: 12.5px; line-height: 1.45;
+            box-shadow: 0 4px 16px #0003;
+        }
+        .note b { font-weight: 600; }
+    </style>
+</head>
+
+<body>
+    <!-- ================= Title bar ================= -->
+    <div class="titlebar">
+        <div class="brand">
+            <button class="caption wide" title="Chat-Übersicht ein-/ausklappen (Strg+B)">&#xE700;</button>
+            <img src="../../03-App/src/MySmartWorkSpace.App/Sparky/Sparky.ico" alt="Sparky">
+            <b>mySmartWorkSpace</b>
+        </div>
+        <div class="caps">
+            <button class="caption" title="Minimieren">&#xE921;</button>
+            <button class="caption" title="Maximieren">&#xE922;</button>
+            <button class="caption close" title="Schließen">&#xE8BB;</button>
+        </div>
+    </div>
+
+    <div class="main">
+        <!-- ================= Sidebar ================= -->
+        <aside>
+            <div class="side-top">
+                <div class="row">
+                    <div class="project">
+                        <span class="i">&#xE8B7;</span>
+                        <select class="combo">
+                            <option>Allgemein</option>
+                            <option>Archiv</option>
+                        </select>
+                    </div>
+                    <button class="icon-btn" style="width:30px;height:30px" disabled title="Eigene Projekte kommen in einer späteren Version">&#xE710;</button>
+                </div>
+
+                <!-- NEW: switch between chats and tools -->
+                <div class="seg">
+                    <button id="tabChats" onclick="show('chats')"><span class="i">&#xE8BD;</span>Chats</button>
+                    <button id="tabTools" class="on" onclick="show('tools')"><span class="i">&#xE943;</span>Tools</button>
+                </div>
+            </div>
+
+            <!-- Chats list -->
+            <div id="sideChats" class="nav hidden">
+                <button class="btn new"><span class="plus">&#xE710;</span><span>Neuer Chat</span></button>
+                <div class="section">Chats</div>
+                <div class="item on">Monatsabschluss November</div>
+                <div class="item">Rechnungen von letzter Woche</div>
+                <div class="item">Urlaubsantrag Mai</div>
+                <div class="item">BANF Jaggaer Laptop</div>
+            </div>
+
+            <!-- Tools list -->
+            <div id="sideTools" class="nav">
+                <button class="btn new"><span class="plus">&#xE710;</span><span>Tool hinzufügen</span></button>
+                <div class="search"><span class="i">&#xE721;</span><input placeholder="Tool suchen …"></div>
+                <div class="section">Meine Tools</div>
+                <div id="toolList">
+                    <div class="item on"><span class="ti i">&#xE9D2;</span>
+                        <div class="txt"><div>Monatsabschluss Zeiterfassung</div><small>vor 2 Std. · läuft</small></div>
+                        <span class="dot run" title="läuft"></span>
+                    </div>
+                    <div class="item"><span class="ti i">&#xE8BD;</span>
+                        <div class="txt"><div>Ticket-Zusammenfassung</div><small>gestern · erfolgreich</small></div>
+                        <span class="dot ok" title="erfolgreich"></span>
+                    </div>
+                    <div class="item"><span class="ti i">&#xE943;</span>
+                        <div class="txt"><div>Release-Notes aus Git</div><small>nutzt Copilot CLI</small></div>
+                        <span class="dot ok" title="erfolgreich"></span>
+                    </div>
+                    <div class="item"><span class="ti i">&#xE7BF;</span>
+                        <div class="txt"><div>Bestellstatus SAP</div><small>Anmeldung abgelaufen</small></div>
+                        <span class="dot err" title="Fehler"></span>
+                    </div>
+                </div>
+                <div class="section">Katalog</div>
+                <div class="item"><span class="ti i">&#xE8F1;</span>
+                    <div class="txt"><div>Firmenkatalog durchsuchen</div><small>geprüfte Tools der IT</small></div>
+                </div>
+                <div class="item"><span class="ti i">&#xE945;</span>
+                    <div class="txt"><div>Von Sparky erstellen lassen</div><small>aus einem Chat-Ablauf</small></div>
+                </div>
+            </div>
+
+            <!-- Knowledge (bottom) -->
+            <div class="knowledge">
+                <div class="row"><div class="section" style="margin-bottom:6px">Wissen</div><span class="badge">3</span></div>
+                <div class="item" style="font-size:13px"><span class="i muted" style="font-size:12px">&#xE82D;</span>Jaggaer BANF anlegen</div>
+                <div class="item" style="font-size:13px"><span class="i muted" style="font-size:12px">&#xE82D;</span>Kostenstellen Entwicklung</div>
+            </div>
+            <div class="version">Version 1.2.0 · Mockup</div>
+        </aside>
+
+        <div class="split"></div>
+
+        <!-- ================= Center: tool detail ================= -->
+        <section class="center" id="centerTools">
+            <div class="head">
+                <span class="ti">&#xE9D2;</span>
+                Monatsabschluss Zeiterfassung
+                <div class="actions">
+                    <button class="btn outline" style="display:flex;align-items:center;gap:8px"><span class="i" style="font-size:12px">&#xE8BD;</span>Im Chat besprechen</button>
+                    <button class="icon-btn" title="Einstellungen">&#xE713;</button>
+                </div>
+            </div>
+
+            <div class="scroll">
+                <div class="content">
+                    <p class="lead">Holt die Buchungen aller Teammitglieder per API, prüft Lücken und erstellt den Abschlussbericht als Excel.</p>
+                    <div class="chips">
+                        <span class="chip">REST-API Zeiterfassung</span>
+                        <span class="chip">Microsoft Graph</span>
+                        <span class="chip">Excel</span>
+                        <span class="toolchip"><span class="i">&#xE90F;</span>copilot -p</span>
+                    </div>
+
+                    <div class="card">
+                        <h2><span class="i">&#xE768;</span>Ausführen</h2>
+                        <div class="grid2">
+                            <div><label>Monat</label><select class="combo" style="font-weight:400"><option>November 2026</option><option>Oktober 2026</option></select></div>
+                            <div><label>Team</label><select class="combo" style="font-weight:400"><option>Entwicklung Software</option><option>Service</option></select></div>
+                            <div><label>Bericht speichern in</label><input value="SharePoint › Teamablage › Abschlüsse"></div>
+                            <div><label>Zusätzliche Anweisung für Copilot (optional)</label><input placeholder="z. B. Überstunden über 20 h hervorheben"></div>
+                        </div>
+                        <div class="row" style="margin-top:16px;gap:8px">
+                            <button class="btn primary" style="padding:8px 18px;display:flex;align-items:center;gap:8px"><span class="i" style="font-size:11px">&#xE768;</span>Ausführen</button>
+                            <button class="btn outline" style="display:flex;align-items:center;gap:8px"><span class="i muted" style="font-size:12px">&#xE823;</span>Jeden 1. Werktag 07:00</button>
+                            <span class="muted" style="margin-left:auto;font-size:12px">Dauer zuletzt: 3 min 12 s</span>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h2><span class="i">&#xE9F5;</span>Aktueller Lauf <span class="muted" style="font-weight:400">· gestartet 09:41</span></h2>
+                        <ul class="steps">
+                            <li><span class="s ok">&#xE73E;</span>
+                                <div>Buchungen abrufen <code>GET /api/v2/timesheets?month=2026-11</code> <span class="muted">– 412 Einträge, 14 Personen</span></div></li>
+                            <li><span class="s ok">&#xE73E;</span>
+                                <div>Lücken prüfen <span class="muted">– 3 fehlende Tage (2 Personen)</span></div></li>
+                            <li><span class="s run">&#xE916;</span>
+                                <div>Auffälligkeiten mit Copilot bewerten <code>copilot -p "…" --model claude-sonnet</code></div></li>
+                            <li><span class="s todo">&#xEA3A;</span>
+                                <div class="muted">Excel-Bericht erzeugen</div></li>
+                            <li><span class="s lock">&#xE72E;</span>
+                                <div>Erinnerung an 2 Personen senden <span class="muted">– braucht deine Freigabe</span></div></li>
+                        </ul>
+
+                        <div class="approval">
+                            <b>Das Tool möchte 2 E-Mails senden (Erinnerung Zeiterfassung) an A. Huber, M. Kaya. Auf „Freigeben“ klicken?</b>
+                            <div class="row">
+                                <button class="btn">Erlauben</button>
+                                <button class="btn">Ablehnen</button>
+                                <button class="btn">Vorschau</button>
+                            </div>
+                        </div>
+
+                        <div class="log">09:41:02  auth   token from Windows credential store (Zeiterfassung)
+09:41:03  api    GET /api/v2/timesheets?month=2026-11 → 200 (412)
+09:41:05  check  missing: Huber 2026-11-12, 2026-11-13; Kaya 2026-11-27
+09:41:06  cli    copilot -p --allow-tool none --model claude-sonnet (stdin: 14 summaries)
+09:41:31  cli    … streaming</div>
+                    </div>
+
+                    <div class="card">
+                        <h2><span class="i">&#xE81C;</span>Letzte Läufe</h2>
+                        <table>
+                            <tr><th>Gestartet</th><th>Parameter</th><th>Ergebnis</th><th></th></tr>
+                            <tr>
+                                <td>01.11. 07:00 <span class="i muted" style="font-size:11px" title="Zeitplan">&#xE823;</span></td>
+                                <td>Oktober · Entwicklung</td>
+                                <td><span class="dot ok" style="display:inline-block;margin-right:6px"></span>Bericht, 0 Lücken</td>
+                                <td><a href="#">Öffnen</a> · <a href="#" onclick="show('chats');return false">Im Chat besprechen</a></td>
+                            </tr>
+                            <tr>
+                                <td>01.10. 07:00 <span class="i muted" style="font-size:11px" title="Zeitplan">&#xE823;</span></td>
+                                <td>September · Entwicklung</td>
+                                <td><span class="dot ok" style="display:inline-block;margin-right:6px"></span>Bericht, 1 Lücke</td>
+                                <td><a href="#">Öffnen</a> · <a href="#" onclick="show('chats');return false">Im Chat besprechen</a></td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <details class="card">
+                        <summary>So ist das Tool aufgebaut <span class="muted" style="font-weight:400">(für Entwickler)</span></summary>
+                        <pre class="manifest">tools/monatsabschluss/
+  tool.json            Name, Icon, Eingaben, Rechte, Zeitplan
+  run.ps1 | Tool.dll   Implementierung (PowerShell-Skript oder .NET-Plugin)
+  README.md            Beschreibung für Nutzer und für Sparky
+
+tool.json
+{
+  "name": "Monatsabschluss Zeiterfassung",
+  "inputs": [ { "id": "month", "type": "month" }, { "id": "team", "type": "choice", "source": "api:/teams" } ],
+  "connections": [ "zeiterfassung-api", "graph:Mail.Send", "copilot-cli" ],
+  "confirm": [ "send-reminders" ],          // wie Spec 8.7: kritische Schritte brauchen „Erlauben“
+  "chat": true                               // Sparky darf das Tool im Chat aufrufen
+}</pre>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= Center: chat (link chat ↔ tools) ================= -->
+        <section class="center hidden" id="centerChats">
+            <div class="head">Monatsabschluss November</div>
+            <div class="scroll">
+                <div class="content">
+                    <div class="msg user"><div>Wie sieht der Monatsabschluss für November aus?</div></div>
+
+                    <div class="msg assistant">
+                        <img src="../../03-App/src/MySmartWorkSpace.App/Sparky/Sparky.ico" alt="Sparky">
+                        <div class="md"><p>Ich starte dafür das Tool <b>Monatsabschluss Zeiterfassung</b> für November / Entwicklung.</p></div>
+                    </div>
+                    <div class="msg tool">
+                        <span class="toolchip"><span class="i">&#xE90F;</span>tool_run monatsabschluss {"month":"2026-11","team":"Entwicklung"}</span>
+                    </div>
+
+                    <div class="msg assistant">
+                        <img src="../../03-App/src/MySmartWorkSpace.App/Sparky/Sparky.ico" alt="Sparky">
+                        <div class="md">
+                            <p>Fertig: <b>412 Buchungen</b>, 3 fehlende Tage bei 2 Personen (A. Huber, M. Kaya).</p>
+                            <div class="tool-card">
+                                <span class="ti">&#xE9D2;</span>
+                                <div>Monatsabschluss Zeiterfassung<small>Lauf 09:41 · Bericht als Excel gespeichert</small></div>
+                                <button class="btn outline" onclick="show('tools')">Lauf öffnen</button>
+                            </div>
+                            <p>Soll ich den beiden eine Erinnerung schicken?</p>
+                        </div>
+                    </div>
+
+                    <div class="msg user"><div>Ja, bitte.</div></div>
+
+                    <div class="msg tool" style="margin-top:0">
+                        <div class="approval" style="margin:0;max-width:620px">
+                            <b>2 E-Mails senden (Erinnerung Zeiterfassung) an A. Huber, M. Kaya – erlauben?</b>
+                            <div class="row"><button class="btn">Erlauben</button><button class="btn">Ablehnen</button></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="composer">
+                <div class="box">
+                    <textarea rows="2" placeholder="Schreib Sparky eine Nachricht …"></textarea>
+                    <div class="bar">
+                        <select class="combo model"><option>Standard</option><option>Claude Sonnet 4.5</option><option>GPT-5</option></select>
+                        <span class="status">Wartet auf deine Freigabe</span>
+                        <button class="send" title="Senden (Enter)">&#xE724;</button>
+                    </div>
+                </div>
+                <div class="hint">Enter senden · Shift+Enter neue Zeile · /remember speichert Wissen</div>
+            </div>
+        </section>
+
+        <div class="split"></div>
+
+        <!-- ================= Browser (unchanged; tools don't need it) ================= -->
+        <section class="browser">
+            <div class="toolbar">
+                <button class="icon-btn" title="Zurück">&#xE72B;</button>
+                <button class="icon-btn" title="Neu laden" style="margin-left:2px">&#xE72C;</button>
+                <div class="address"><span class="i">&#xE72E;</span><input value="https://zeiterfassung.example.com" readonly></div>
+                <span class="shared" title="Du und Sparky bedient diesen Browser gemeinsam. Logins bleiben im Projekt gespeichert.">Geteilt</span>
+                <button class="icon-btn" title="Browser abdocken" style="margin-left:6px">&#xE8A7;</button>
+            </div>
+            <div class="page">Der Browser bleibt für Chat und Websites.<br><br>
+                Tools arbeiten im Hintergrund über APIs und die Copilot CLI –<br>
+                sie brauchen den Browser nicht, können aber z. B. den Bericht hier öffnen.</div>
+        </section>
+    </div>
+
+    <div class="note"><b>Mockup:</b> Links „Chats | Tools“ umschalten. Tools laufen ohne UI-Automatisierung über
+        APIs/CLI; Ergebnisse lassen sich im Chat weiterbesprechen, und Sparky kann Tools selbst starten.</div>
+
+    <script>
+        function show(which) {
+            const tools = which === 'tools';
+            document.getElementById('tabTools').classList.toggle('on', tools);
+            document.getElementById('tabChats').classList.toggle('on', !tools);
+            document.getElementById('sideTools').classList.toggle('hidden', !tools);
+            document.getElementById('sideChats').classList.toggle('hidden', tools);
+            document.getElementById('centerTools').classList.toggle('hidden', !tools);
+            document.getElementById('centerChats').classList.toggle('hidden', tools);
+        }
+        document.querySelectorAll('#toolList .item').forEach(i => i.onclick = () => {
+            document.querySelectorAll('#toolList .item').forEach(x => x.classList.remove('on'));
+            i.classList.add('on');
+        });
+    </script>
+</body>
+
+</html>
