@@ -185,6 +185,67 @@
             </Style.Triggers>
         </Style>
 
+        <!-- ===== Splitter grip: 12 px hit area, ridged dots, tinted on hover, accent while dragging ===== -->
+        <DrawingBrush x:Key="GripDotsBrush" TileMode="Tile" Viewport="0,0,4,6" ViewportUnits="Absolute" Viewbox="0,0,4,6" ViewboxUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing Brush="{StaticResource MutedBrush}">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="2,3" RadiusX="1.4" RadiusY="1.4" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <DrawingBrush x:Key="GripDotsLightBrush" TileMode="Tile" Viewport="0,0,4,6" ViewportUnits="Absolute" Viewbox="0,0,4,6" ViewboxUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing Brush="White">
+                    <GeometryDrawing.Geometry>
+                        <EllipseGeometry Center="2,3" RadiusX="1.2" RadiusY="1.2" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <Style x:Key="SplitterGrip" TargetType="GridSplitter">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="ResizeDirection" Value="Columns" />
+            <Setter Property="ResizeBehavior" Value="PreviousAndNext" />
+            <Setter Property="ShowsPreview" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="SizeWE" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border x:Name="Band" Background="{StaticResource MutedBrush}" Opacity="0.12" />
+                            <Border x:Name="Line" Width="1" HorizontalAlignment="Center" Background="{StaticResource BorderBrush}" />
+                            <Rectangle x:Name="Dots" Width="4" Height="48" Fill="{StaticResource GripDotsBrush}" Opacity="0.9" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Band" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                <Setter TargetName="Band" Property="Opacity" Value="1" />
+                                <Setter TargetName="Line" Property="Visibility" Value="Hidden" />
+                                <Setter TargetName="Dots" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Band" Property="Background" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Band" Property="Opacity" Value="1" />
+                                <Setter TargetName="Line" Property="Visibility" Value="Hidden" />
+                                <Setter TargetName="Dots" Property="Fill" Value="{StaticResource GripDotsLightBrush}" />
+                                <Setter TargetName="Dots" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Dots" Property="Visibility" Value="Hidden" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- ===== Sidebar list items ===== -->
         <Style x:Key="NavListBox" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent" />

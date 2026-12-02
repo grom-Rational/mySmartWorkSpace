@@ -126,11 +126,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        SetBrowserCollapsed(false);
         BrowserDock.Child = null;
         _browserWidth = BrowserColumn.Width;
         BrowserColumn.MinWidth = 0;
         BrowserColumn.Width = new GridLength(0);
-        BrowserSplitter.Visibility = Visibility.Collapsed;
+        SetBrowserSplitterVisible(false);
 
         var window = new Browser.BrowserWindow(BrowserPane) { Owner = null };
         if (placement is { Width: > 0, Height: > 0 })
@@ -172,7 +173,11 @@ public partial class MainWindow : Window
 
     public void DockBrowser() => _browserWindow?.Close();
 
-    private void OnLanguageRevision(object? sender, PropertyChangedEventArgs e) => UpdateDockTooltip();
+    private void OnLanguageRevision(object? sender, PropertyChangedEventArgs e)
+    {
+        UpdateDockTooltip();
+        UpdateCollapseTooltip();
+    }
 
     /// <summary>Tooltip of the dock button in the current language (it depends on whether the browser is docked).</summary>
     private void UpdateDockTooltip() => DockButton.ToolTip = IsBrowserUndocked
@@ -185,11 +190,77 @@ public partial class MainWindow : Window
         BrowserDock.Child = BrowserPane;
         BrowserColumn.Width = _browserWidth;
         BrowserColumn.MinWidth = 420;
-        BrowserSplitter.Visibility = Visibility.Visible;
+        SetBrowserSplitterVisible(true);
         DockButton.Content = "\uE8A7";
         _browserWindow = null;
         UpdateDockTooltip();
         Activate();
+    }
+
+    private void SetBrowserSplitterVisible(bool visible)
+    {
+        var v = visible ? Visibility.Visible : Visibility.Collapsed;
+        BrowserSplitter.Visibility = v;
+        BrowserCollapseButton.Visibility = v;
+    }
+
+    private bool _browserCollapsed;
+
+    public bool IsBrowserCollapsed => _browserCollapsed;
+
+    private void BrowserCollapse_Click(object sender, RoutedEventArgs e) => ToggleBrowserCollapsed();
+
+    public void ToggleBrowserCollapsed() => SetBrowserCollapsed(!_browserCollapsed);
+
+    /// <summary>
+    /// Folds the docked browser away to the right edge. It keeps its size and is only pushed out of view (clipped by the grid), so the page
+    /// keeps rendering and Sparky's screenshots and clicks keep working while it is folded away.
+    /// </summary>
+    private void SetBrowserCollapsed(bool collapsed)
+    {
+        if (collapsed == _browserCollapsed || IsBrowserUndocked)
+        {
+            return;
+        }
+
+        _browserCollapsed = collapsed;
+        if (collapsed)
+        {
+            _browserWidth = BrowserColumn.Width;
+            BrowserDock.Width = BrowserDock.ActualWidth;
+            BrowserDock.HorizontalAlignment = HorizontalAlignment.Left;
+            BrowserColumn.MinWidth = 0;
+            BrowserColumn.Width = new GridLength(0);
+        }
+        else
+        {
+            BrowserDock.ClearValue(WidthProperty);
+            BrowserDock.ClearValue(HorizontalAlignmentProperty);
+            BrowserColumn.Width = _browserWidth;
+            BrowserColumn.MinWidth = 420;
+        }
+
+        BrowserSplitter.IsEnabled = !collapsed;
+        BrowserCollapseButton.Content = collapsed ? "\uE76B" : "\uE76C";
+        UpdateCollapseTooltip();
+    }
+
+    private void UpdateCollapseTooltip() => BrowserCollapseButton.ToolTip = _browserCollapsed
+        ? Core.Localization.Loc.T("Browser ausklappen (Strg+Umschalt+B)", "Expand browser (Ctrl+Shift+B)")
+        : Core.Localization.Loc.T("Browser einklappen (Strg+Umschalt+B)", "Collapse browser (Ctrl+Shift+B)");
+
+    // Double-click on a grip restores the default width.
+    private void SidebarSplitter_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        SidebarColumn.Width = new GridLength(280);
+        e.Handled = true;
+    }
+
+    private void BrowserSplitter_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        ChatColumn.Width = new GridLength(1, GridUnitType.Star);
+        BrowserColumn.Width = new GridLength(0.9, GridUnitType.Star);
+        e.Handled = true;
     }
 
     private void SavePlacement(Window window, bool undocked)
@@ -240,6 +311,13 @@ public partial class MainWindow : Window
         if (e.Key == System.Windows.Input.Key.B && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
         {
             ToggleSidebar();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == System.Windows.Input.Key.B && System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift))
+        {
+            ToggleBrowserCollapsed();
             e.Handled = true;
             return;
         }
