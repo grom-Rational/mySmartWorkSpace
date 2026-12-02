@@ -68,6 +68,11 @@ try {
     $target = Join-Path $Share $name
     $partial = "$target.partial"
     Copy-Item (Join-Path $Source $name) $partial -Force
+    # Never make a damaged copy visible: compare the hash before the file gets its final name.
+    if ((Get-FileHash $partial -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $Source $name) -Algorithm SHA256).Hash) {
+      Remove-Item $partial -Force -ErrorAction SilentlyContinue
+      throw "Hash check failed after copying $name to the share."
+    }
     Move-Item $partial $target -Force
   }
 
