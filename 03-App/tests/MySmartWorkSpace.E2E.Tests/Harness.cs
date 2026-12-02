@@ -76,6 +76,32 @@ public sealed class BrowserHarness : IAsyncDisposable
     public static string TestPage(string name) =>
         new Uri(Path.Combine(AppContext.BaseDirectory, "TestPages", name)).AbsoluteUri;
 
+    /// <summary>
+    /// Waits until the browser process has finished writing and released the profile (Chromium holds "lockfile" while it runs),
+    /// so a restart really starts from what was persisted. Replaces a fixed delay that was too short on a busy machine.
+    /// </summary>
+    public static async Task WaitForProfileReleaseAsync(string profileDirectory, TimeSpan? timeout = null)
+    {
+        var lockfile = Path.Combine(profileDirectory, "EBWebView", "lockfile");
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
+        while (File.Exists(lockfile))
+        {
+            try
+            {
+                using var _ = File.Open(lockfile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return;
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(50);
+            }
+            catch (FileNotFoundException)
+            {
+                return;
+            }
+        }
+    }
+
     public static async Task<BrowserHarness> StartAsync(string profileDirectory)
     {
         var harness = new BrowserHarness(profileDirectory);
@@ -127,8 +153,8 @@ public sealed class TempDir : IDisposable
 
     public void Dispose()
     {
-        // WebView2 may still hold profile files for a moment after closing.
-        for (var attempt = 0; attempt < 5; attempt++)
+        // WebView2 may still hold profile files for a moment after closing: poll briefly instead of waiting long.
+        for (var attempt = 0; attempt < 50; attempt++)
         {
             try
             {
@@ -137,11 +163,11 @@ public sealed class TempDir : IDisposable
             }
             catch (IOException)
             {
-                Thread.Sleep(500);
+                Thread.Sleep(100);
             }
             catch (UnauthorizedAccessException)
             {
-                Thread.Sleep(500);
+                Thread.Sleep(100);
             }
         }
     }

@@ -4,6 +4,7 @@ using MySmartWorkSpace.App.Browser;
 namespace MySmartWorkSpace.E2E.Tests;
 
 /// <summary>Plugins in the real app and the invisible plugin browser with real WebView2.</summary>
+[Collection(Collections.AppProcess)]
 public sealed class PluginE2ETests : IDisposable
 {
     private readonly TempDir _dir = new();

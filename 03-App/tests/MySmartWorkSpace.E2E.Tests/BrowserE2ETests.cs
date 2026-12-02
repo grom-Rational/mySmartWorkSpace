@@ -194,7 +194,7 @@ public sealed class BrowserProfilePersistenceTests : IDisposable
             await first.Browser.ExecuteForTestAsync("localStorage.setItem('grom', 'persistiert')");
         }
 
-        await Task.Delay(1500); // let the browser process release the profile
+        await BrowserHarness.WaitForProfileReleaseAsync(profile);
 
         await using var second = await BrowserHarness.StartAsync(profile);
         await second.Browser.NavigateAsync(BrowserHarness.TestPage("page2.html"));

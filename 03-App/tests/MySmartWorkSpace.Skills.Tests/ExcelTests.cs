@@ -69,6 +69,8 @@ internal static class TestWorkbooks
     }
 }
 
+// Same collection: when two classes hit ClosedXML cold at the same time, both take ~7 s instead of ~1 s once.
+[Collection("ClosedXML")]
 public sealed class ExcelWorkbookTests
 {
     [Fact]
@@ -206,6 +208,7 @@ public sealed class ExcelWorkbookTests
     }
 }
 
+[Collection("ClosedXML")]
 public sealed class ExcelSkillTests
 {
     private const string Page = "https://contoso.sharepoint.com/:x:/r/sites/V/_layouts/15/Doc.aspx?sourcedoc=%7B1B2C3D4E-0000-4000-8000-123456789ABC%7D&file=Kunden.xlsx";

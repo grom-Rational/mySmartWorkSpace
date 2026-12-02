@@ -118,6 +118,8 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
     private const string PartSuffix = ".part";
     private const int MoveAttempts = 6;
     private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(500);
+    private const int StageMoveAttempts = 20;
+    private static readonly TimeSpan StageMoveRetryDelay = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Folder of the plugin share, or null when there is none.</summary>
     public string? SourceDirectory { get; } = string.IsNullOrWhiteSpace(sourceDirectory) ? null : sourceDirectory;
@@ -281,7 +283,7 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
 
             var final = Path.Combine(InstallDirectory, folderName);
             DeleteQuietly(final);
-            Directory.Move(part, final);
+            await MoveDirectoryWithRetryAsync(part, final, ct).ConfigureAwait(false);
             DeleteFileQuietly(Path.Combine(RemoveDirectory, folderName));
             steps.Report(1);
             log.Write(PluginLogLevel.Information, entry.Id, $"Zur Installation vorbereitet: Version {entry.VersionText} (wirksam nach Neustart).");
@@ -433,6 +435,23 @@ public sealed partial class PluginStore(string pluginsDirectory, string? sourceD
         catch (Exception ex) when (ex is PluginLoadException or IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Freshly unpacked files are briefly locked by virus scanners and the indexer, which makes the rename fail sporadically; it is retried briefly.</summary>
+    private static async Task MoveDirectoryWithRetryAsync(string source, string destination, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(source, destination);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < StageMoveAttempts)
+            {
+                await Task.Delay(StageMoveRetryDelay, ct).ConfigureAwait(false);
+            }
         }
     }
 

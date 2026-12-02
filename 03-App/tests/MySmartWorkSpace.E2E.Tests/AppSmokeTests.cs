@@ -1,10 +1,15 @@
 using System.Diagnostics;
 
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
-
 namespace MySmartWorkSpace.E2E.Tests;
 
+/// <summary>Collection name of all tests that start the real app process; they run one after the other (not next to each other).</summary>
+public static class Collections
+{
+    public const string AppProcess = "App process";
+}
+
 /// <summary>Starts the real mySmartWorkSpace.exe (UI + WebView2 + file persistence) against an isolated data folder.</summary>
+[Collection(Collections.AppProcess)]
 public sealed class AppSmokeTests : IDisposable
 {
     private readonly TempDir _dir = new();
