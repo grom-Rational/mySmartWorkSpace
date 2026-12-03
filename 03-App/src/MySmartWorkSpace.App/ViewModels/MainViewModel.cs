@@ -312,6 +312,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         Status = Loc.T($"Wissen „{entry.Title}“ gelöscht", $"Knowledge “{entry.Title}” deleted");
     }
 
+    /// <summary>Folder of the open project; local images of Markdown are only loaded from here.</summary>
+    public string? ProjectDirectory => SelectedProject is null ? null : _projects.GetProjectDirectory(SelectedProject.Id);
+
     public ObservableCollection<Project> Projects { get; } = [];
 
     public ObservableCollection<ChatThread> Threads { get; } = [];
@@ -558,6 +561,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         ArgumentNullException.ThrowIfNull(project);
         await CloseConversationAsync();
         SetProperty(ref _selectedProject, project, nameof(SelectedProject));
+        OnPropertyChanged(nameof(ProjectDirectory));
         OnPropertyChanged(nameof(IsArchive));
         ClearUndo();
         NotifyThreadCommands();
@@ -798,6 +802,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
                         await PersistAsync(project, thread, activity.Close());
                         current ??= AddLiveMessage();
                         current.Text = message.Text;
+                        current.IsLive = false;
                         await PersistAsync(project, thread, current);
                         current = null;
                         break;
@@ -1172,7 +1177,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     private MessageViewModel AddLiveMessage()
     {
-        var vm = new MessageViewModel(ChatRole.Assistant, string.Empty, _clock.GetUtcNow());
+        var vm = new MessageViewModel(ChatRole.Assistant, string.Empty, _clock.GetUtcNow()) { IsLive = true };
         Messages.Add(vm);
         return vm;
     }
@@ -1184,6 +1189,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             return null;
         }
 
+        live.IsLive = false;
         if (string.IsNullOrWhiteSpace(live.Text) || thread is null)
         {
             Messages.Remove(live);

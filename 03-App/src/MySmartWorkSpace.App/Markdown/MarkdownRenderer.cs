@@ -6,6 +6,9 @@ using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using MySmartWorkSpace.App.Render;
+using MySmartWorkSpace.Core.Localization;
+using MySmartWorkSpace.Core.Rendering;
 using MdBlock = Markdig.Syntax.Block;
 using MdTable = Markdig.Extensions.Tables.Table;
 using MdInline = Markdig.Syntax.Inlines.Inline;
@@ -27,8 +30,13 @@ public sealed record MarkdownTheme(
     Brush TableHeaderBackground,
     FontFamily Font,
     FontFamily MonoFont,
-    double FontSize)
+    double FontSize,
+    bool IsDark = false,
+    bool IsStreaming = false)
 {
+    /// <summary>Folders local images may come from (the open project).</summary>
+    public IReadOnlyList<string> ImageRoots { get; init; } = [];
+
     public static MarkdownTheme Default { get; } = new(
         Frozen("#1E2630"),
         Frozen("#6B7684"),
@@ -53,6 +61,8 @@ public sealed record MarkdownTheme(
             TableHeaderBackground = scope.TryFindResource("UserBubbleBrush") as Brush ?? d.TableHeaderBackground,
             Font = scope.TryFindResource("UiFont") as FontFamily ?? d.Font,
             MonoFont = scope.TryFindResource("MonoFont") as FontFamily ?? d.MonoFont,
+            IsDark = ThemeManager.IsDark,
+            ImageRoots = MarkdownRenderer.ImageRoots,
         };
     }
 
@@ -74,6 +84,9 @@ public static class MarkdownRenderer
         .UseAutoLinks()
         .UseEmphasisExtras()
         .Build();
+
+    /// <summary>Folders local images (<c>![..](file.png)</c>) may be loaded from; set by the app to the open project.</summary>
+    public static IReadOnlyList<string> ImageRoots { get; set; } = [];
 
     /// <summary>Raised when the user clicks a link. Set by the app; null means links are inert.</summary>
     public static Action<Uri>? LinkHandler { get; set; }
@@ -118,6 +131,7 @@ public static class MarkdownRenderer
         HeadingBlock h => Heading(h, theme),
         ParagraphBlock p => Para(p.Inline, theme),
         QuoteBlock q => Quote(q, theme),
+        FencedCodeBlock fenced when RenderBlockPreparer.KindOf(fenced.Info) is { } kind && RenderServices.Current is { } service => Rendered(fenced, kind, service, theme),
         FencedCodeBlock or CodeBlock => Code((LeafBlock)block, theme),
         ListBlock l => List(l, theme),
         MdTable t => TableBlock(t, theme),
@@ -176,6 +190,20 @@ public static class MarkdownRenderer
         }
 
         return s;
+    }
+
+    /// <summary>
+    /// A chart/diagram/html/svg block becomes a picture. While its text still streams in (fence not closed yet) a placeholder stands in;
+    /// an unclosed block in a finished message stays plain code.
+    /// </summary>
+    private static WpfBlock Rendered(FencedCodeBlock fenced, RenderKind kind, IRenderService service, MarkdownTheme theme)
+    {
+        if (fenced.ClosingFencedCharCount == 0)
+        {
+            return theme.IsStreaming ? new BlockUIContainer(RenderedBlockControl.Placeholder(kind, theme)) : Code(fenced, theme);
+        }
+
+        return new BlockUIContainer(new RenderedBlockControl(kind, fenced.Lines.ToString(), theme, service));
     }
 
     private static Paragraph Code(LeafBlock code, MarkdownTheme theme)
@@ -313,6 +341,19 @@ public static class MarkdownRenderer
         }
     }
 
+    private static WpfInline Image(LinkInline image, MarkdownTheme theme)
+    {
+        var alt = string.Concat(image.Descendants<LiteralInline>().Select(l => l.Content.ToString())).Trim();
+        var location = ImageLocations.Classify(image.Url, theme.ImageRoots);
+        if (location.Kind == ImageSourceKind.Blocked)
+        {
+            var label = string.IsNullOrEmpty(alt) ? Loc.T("Bild", "Image") : alt;
+            return new Run($"[{label} – {Loc.T("nicht angezeigt", "not shown")}: {location.Reason}]") { Foreground = theme.Muted };
+        }
+
+        return new InlineUIContainer(new MarkdownImage(location, alt, theme)) { BaselineAlignment = BaselineAlignment.Bottom };
+    }
+
     private static WpfInline? RenderInline(MdInline inline, MarkdownTheme theme)
     {
         switch (inline)
@@ -351,7 +392,7 @@ public static class MarkdownRenderer
             }
 
             case LinkInline { IsImage: true } img:
-                return new Run("[Bild: " + (img.FirstChild?.ToString() ?? img.Url) + "]") { Foreground = theme.Muted };
+                return Image(img, theme);
             case LinkInline link:
             {
                 var h = new Hyperlink { Foreground = theme.Accent, TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };

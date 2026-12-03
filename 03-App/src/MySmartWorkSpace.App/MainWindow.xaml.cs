@@ -45,6 +45,17 @@ public partial class MainWindow : Window
         };
         browser.UrlChanged += (_, url) => AddressBar.Text = url;
 
+        // Local images in the chat may only come from the open project.
+        void UpdateImageRoots() => Markdown.MarkdownRenderer.ImageRoots = viewModel.ProjectDirectory is { } directory ? [directory] : [];
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.ProjectDirectory))
+            {
+                UpdateImageRoots();
+            }
+        };
+        UpdateImageRoots();
+
         // Follow new text only while the user is at the bottom; scrolling up pauses it, scrolling back down resumes it.
         ChatScroll.ScrollChanged += (_, args) =>
         {

@@ -20,6 +20,7 @@ public partial class App : Application
     private MainViewModel? _viewModel;
     private WebView2Browser? _browser;
     private PluginManager? _plugins;
+    private Render.WebView2RenderService? _renderService;
     private long _lastErrorDialog;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -73,6 +74,8 @@ public partial class App : Application
             // Deleted knowledge stays recoverable in memory\.trash for 30 days.
             new FileKnowledgeBase(layout.Memory("allgemein")).PurgeTrash(TimeSpan.FromDays(30), DateTime.UtcNow);
             var window = new MainWindow();
+            _renderService = new Render.WebView2RenderService(Dispatcher);
+            Render.RenderServices.Current = _renderService;
             _browser = new WebView2Browser(window.BrowserHost);
             Directory.CreateDirectory(layout.SkillsDirectory);
             _plugins = new PluginManager(layout.PluginsDirectory, layout.PluginData, new FilePluginSettings(layout.PluginSettingsFile), new PluginLog(layout.PluginLogFile),
@@ -211,6 +214,8 @@ public partial class App : Application
         }
 
         _servicesDisposed = true;
+        Render.RenderServices.Current = null;
+        _renderService?.Dispose();
         // Ensure the Copilot runtime flushes session state before the process ends.
         if (_viewModel is not null)
         {

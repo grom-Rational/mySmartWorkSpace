@@ -26,7 +26,19 @@ internal static class FileIo
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".tmp";
         await File.WriteAllTextAsync(temp, content, Utf8NoBom, ct).ConfigureAwait(false);
-        File.Move(temp, path, overwrite: true);
+        // A reader (or a virus scanner) holding the target for a moment makes the replace fail with "access denied"; it passes right after.
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5)
+            {
+                await Task.Delay(25 * (attempt + 1), ct).ConfigureAwait(false);
+            }
+        }
     }
 
     public static Task WriteJsonAtomicAsync<T>(string path, T value, CancellationToken ct) =>

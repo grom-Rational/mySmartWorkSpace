@@ -6,6 +6,39 @@ namespace MySmartWorkSpace.Core.Agent;
 
 public static class SystemPromptBuilder
 {
+    /// <summary>Examples shown to the model; the tests parse them, so they can never drift from what the app accepts.</summary>
+    internal const string BarExample = "{\"type\":\"bar\",\"title\":\"Umsatz je Quartal\",\"labels\":[\"Q1\",\"Q2\",\"Q3\"],\"series\":[{\"name\":\"2024\",\"data\":[120,135,150]},{\"name\":\"2025\",\"data\":[130,160,155]}],\"yTitle\":\"Umsatz\",\"unit\":\"kEUR\"}";
+
+    internal const string ScatterExample = "{\"type\":\"scatter\",\"title\":\"Messreihe\",\"xTitle\":\"Temperatur\",\"yTitle\":\"Druck\",\"series\":[{\"name\":\"Probe A\",\"points\":[{\"x\":20,\"y\":1.2},{\"x\":30,\"y\":1.9},{\"x\":40,\"y\":2.7}]}]}";
+
+    internal const string MermaidExample = "flowchart TD\n  A[Antrag] --> B{Vollständig?}\n  B -- ja --> C[Prüfen]\n  B -- nein --> D[Nachfordern]\n  D --> B";
+
+    private static readonly string Visuals = $$"""
+        ## Charts, diagrams and pictures
+        The chat can draw pictures from fenced code blocks. Use them when a picture makes a result clearer (numbers, trends,
+        comparisons, processes); keep small lookups as plain Markdown tables. Put the block in the answer and explain the result in a few words.
+        - ```chart: one JSON object with "type" (bar, line, area, scatter, pie, doughnut, radar, histogram, combo), optional "title",
+          "labels", "series" (a list of objects with "name" and "data"), "xTitle", "yTitle", "unit", "stacked" (true/false), "bins".
+          Scatter series use "points":[{"x":1,"y":2}] instead of "data" (no labels). Histogram series hold the raw values.
+          Combo series get "type":"bar" or "type":"line". Pie/doughnut use one series. Values are plain numbers (no units inside),
+          null leaves a gap, at most 5000 points. Example:
+        ```chart
+        {{BarExample}}
+        ```
+        ```chart
+        {{ScatterExample}}
+        ```
+        - ```mermaid: Mermaid diagram text (flowchart, sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram, gantt, mindmap, timeline). Example:
+        ```mermaid
+        {{MermaidExample}}
+        ```
+        - ```html and ```svg: a static picture. JavaScript, forms, iframes and external resources are removed. Use it only when chart or mermaid
+          cannot express the result. To show HTML/SVG source as text instead of drawing it, use a ```text block.
+        - Images: ![description](source). The source is a data:image/png;base64 URL or a relative path of an image file in the project folder.
+          Web images are only shown after the user clicks "load image".
+        The user can copy, save and enlarge every picture and copy the data of a chart as a table.
+        """;
+
     /// <summary>The interface language is the default answer language; a user writing in another language still gets answers in theirs.</summary>
     internal static string LanguageRule(string language) => language == Loc.English
         ? "The app interface language is English. Answer in English, unless the user writes in another language; then answer in theirs."
@@ -25,6 +58,8 @@ public static class SystemPromptBuilder
             The chat renders GitHub-flavored Markdown: headings, **bold**, *italic*, lists, task lists, `code`,
             fenced code blocks, block quotes and pipe tables. Use tables for structured/comparative data and
             lists for steps. Keep short answers plain. Links open in the shared browser.
+
+            {Visuals}
 
             ## Shared browser
             A real browser panel is visible next to the chat. The user sees everything you do and can click/type in it too.

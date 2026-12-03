@@ -19,6 +19,15 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
         set => SetProperty(ref _text, value);
     }
 
+    private bool _isLive;
+
+    /// <summary>True while the answer is still being written (unfinished diagram blocks show a placeholder then).</summary>
+    public bool IsLive
+    {
+        get => _isLive;
+        set => SetProperty(ref _isLive, value);
+    }
+
     public string RoleLabel => Role switch
     {
         ChatRole.User => Loc.T("Du", "You"),

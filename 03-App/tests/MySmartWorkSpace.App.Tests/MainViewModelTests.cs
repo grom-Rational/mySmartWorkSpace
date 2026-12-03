@@ -568,6 +568,27 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LiveAnswer_IsMarkedLiveWhileStreaming_AndFinishedAfterwards()
+    {
+        var started = new TaskCompletionSource();
+        _agent.Scripts.Enqueue((_, _, ct) => Endless(started, ct));
+        _vm.Input = "los";
+        var send = _vm.SendAsync();
+        await started.Task;
+
+        var live = _vm.Messages.Last(m => m.Role == ChatRole.Assistant);
+        Assert.True(live.IsLive);
+        _vm.CancelCommand.Execute(null);
+        await send;
+
+        Assert.False(live.IsLive);
+        _agent.Enqueue(new AgentTextDelta("fertig"), new AgentMessage("fertig"), new AgentTurnCompleted());
+        _vm.Input = "nochmal";
+        await _vm.SendAsync();
+        Assert.All(_vm.Messages.Where(m => m.Role == ChatRole.Assistant), m => Assert.False(m.IsLive));
+    }
+
+    [Fact]
     public async Task FinalMessage_ReplacesStreamedText()
     {
         _agent.Enqueue(new AgentTextDelta("Entw"), new AgentMessage("Endgültig"), new AgentTurnCompleted());

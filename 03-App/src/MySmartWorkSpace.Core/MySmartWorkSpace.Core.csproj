@@ -5,4 +5,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MySmartWorkSpace.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="HtmlSanitizer" Version="11.0.74" />
+  </ItemGroup>
 </Project>

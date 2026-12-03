@@ -202,7 +202,7 @@
                 <DockPanel x:Name="AssistantLayout">
                     <sparky:SparkyFace DockPanel.Dock="Left" Width="30" Height="30" IsAnimated="False" VerticalAlignment="Top" Margin="0,0,12,0"
                                        Variant="{x:Static sparky:SparkyStyle.Current}" />
-                    <md:MarkdownView Markdown="{Binding Text, Mode=OneWay}" Margin="0,3,0,0" />
+                    <md:MarkdownView Markdown="{Binding Text, Mode=OneWay}" IsStreaming="{Binding IsLive}" Margin="0,3,0,0" />
                 </DockPanel>
 
                 <!-- User -->

@@ -14,6 +14,10 @@ public sealed class MarkdownView : RichTextBox
     public static readonly DependencyProperty MarkdownProperty = DependencyProperty.Register(
         nameof(Markdown), typeof(string), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).ScheduleRender()));
 
+    /// <summary>True while the text is still being written; unfinished chart/diagram blocks then show a placeholder instead of code.</summary>
+    public static readonly DependencyProperty IsStreamingProperty = DependencyProperty.Register(
+        nameof(IsStreaming), typeof(bool), typeof(MarkdownView), new PropertyMetadata(false, (d, _) => ((MarkdownView)d).ScheduleRender()));
+
     private bool _renderPending;
 
     public MarkdownView()
@@ -36,11 +40,17 @@ public sealed class MarkdownView : RichTextBox
         set => SetValue(MarkdownProperty, value);
     }
 
+    public bool IsStreaming
+    {
+        get => (bool)GetValue(IsStreamingProperty);
+        set => SetValue(IsStreamingProperty, value);
+    }
+
     /// <summary>Renders immediately (used by tests and the first layout).</summary>
     public void RenderNow()
     {
         _renderPending = false;
-        Document = MarkdownRenderer.Render(Markdown, MarkdownTheme.FromResources(this));
+        Document = MarkdownRenderer.Render(Markdown, MarkdownTheme.FromResources(this) with { IsStreaming = IsStreaming });
     }
 
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)

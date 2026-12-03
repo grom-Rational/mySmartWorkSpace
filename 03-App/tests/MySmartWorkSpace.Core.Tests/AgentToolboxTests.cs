@@ -2,6 +2,7 @@ using MySmartWorkSpace.Core.Agent;
 using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Persistence;
 using MySmartWorkSpace.Core.Ports;
+using MySmartWorkSpace.Core.Rendering;
 
 namespace MySmartWorkSpace.Core.Tests;
 
@@ -193,4 +194,19 @@ public class SystemPromptBuilderTests
     [Fact]
     public void Build_WithoutInstructions_OmitsSection() =>
         Assert.DoesNotContain("Project instructions", SystemPromptBuilder.Build(P, "  ", "idx"));
+
+    [Fact]
+    public void Build_ExplainsChartsDiagramsAndPictures_WithExamplesTheAppAccepts()
+    {
+        var prompt = SystemPromptBuilder.Build(P, string.Empty, "idx");
+
+        Assert.Contains("```chart", prompt);
+        Assert.Contains("```mermaid", prompt);
+        Assert.Contains("```html and ```svg", prompt);
+        Assert.Contains(SystemPromptBuilder.BarExample, prompt);
+        Assert.Contains(SystemPromptBuilder.ScatterExample, prompt);
+        Assert.Contains("\"points\":[{\"x\":1,\"y\":2}]", prompt);
+        Assert.True(ChartSpecParser.Parse(SystemPromptBuilder.BarExample).IsValid);
+        Assert.True(ChartSpecParser.Parse(SystemPromptBuilder.ScatterExample).IsValid);
+    }
 }

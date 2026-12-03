@@ -35,6 +35,10 @@
   <ItemGroup>
     <Resource Include="Sparky\Sparky.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Offline libraries and page of the diagram renderer (loaded from disk by the isolated render WebView2). -->
+    <Content Include="Render\Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <!--
     The Copilot SDK delivers its in-process runtime twice: runtimes\win-x64\native\copilot_runtime.dll is a renamed copy of
     runtime.node (159 MB each, identical). The app only loads copilot_runtime.dll (RuntimeConnection.ForInProcess in
