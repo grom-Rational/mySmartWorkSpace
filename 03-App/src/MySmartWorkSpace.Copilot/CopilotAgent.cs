@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using MySmartWorkSpace.Core.Agent;
+using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Ports;
 using MySmartWorkSpace.Core.Skills;
 using Microsoft.Copilot;
@@ -415,8 +416,29 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
     private sealed class CopilotConversation(string threadId, CopilotSession session) : IAgentConversation
     {
         private readonly SemaphoreSlim _turnGate = new(1, 1);
+        private volatile bool _turnActive;
 
         public string ThreadId { get; } = threadId;
+
+        public async Task<bool> SteerAsync(string text, CancellationToken ct = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(text);
+            if (!_turnActive)
+            {
+                return false;
+            }
+
+            try
+            {
+                // "immediate" interjects into the running turn instead of queueing a new one.
+                await session.SendAsync(new MessageOptions { Prompt = text, Mode = "immediate" }, ct).ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return false;
+            }
+        }
 
         public async IAsyncEnumerable<AgentEvent> SendAsync(string prompt, [EnumeratorCancellation] CancellationToken ct = default)
         {
@@ -429,12 +451,14 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                 using var subscription = session.On<SessionEvent>(evt => Map(evt, channel.Writer, toolNames));
                 using var abort = ct.Register(() => _ = session.AbortAsync());
 
+                _turnActive = true;
                 try
                 {
                     await session.SendAsync(new MessageOptions { Prompt = prompt }).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    _turnActive = false;
                     channel.Writer.TryWrite(new AgentError(ex.Message));
                     channel.Writer.TryComplete();
                 }
@@ -450,21 +474,36 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
             }
             finally
             {
+                _turnActive = false;
                 _turnGate.Release();
             }
         }
 
         public ValueTask DisposeAsync() => session.DisposeAsync();
 
-        private static void Map(SessionEvent evt, ChannelWriter<AgentEvent> writer, Dictionary<string, string> toolNames)
+        private void Map(SessionEvent evt, ChannelWriter<AgentEvent> writer, Dictionary<string, string> toolNames)
         {
+            // Events of a sub-agent carry its id; they are shown one level deeper.
+            var depth = string.IsNullOrEmpty(evt.AgentId) ? 0 : 1;
             switch (evt)
             {
-                case AssistantMessageDeltaEvent delta when !string.IsNullOrEmpty(delta.Data.DeltaContent):
+                case AssistantMessageDeltaEvent delta when !string.IsNullOrEmpty(delta.Data.DeltaContent) && depth == 0:
                     writer.TryWrite(new AgentTextDelta(delta.Data.DeltaContent));
                     break;
-                case AssistantMessageEvent message when !string.IsNullOrWhiteSpace(message.Data.Content):
+                case AssistantMessageEvent message when !string.IsNullOrWhiteSpace(message.Data.Content) && depth == 0:
                     writer.TryWrite(new AgentMessage(message.Data.Content));
+                    break;
+                case AssistantReasoningDeltaEvent thinking when !string.IsNullOrEmpty(thinking.Data.DeltaContent):
+                    writer.TryWrite(new AgentReasoningDelta(thinking.Data.ReasoningId ?? string.Empty, thinking.Data.DeltaContent));
+                    break;
+                case AssistantReasoningEvent thought when !string.IsNullOrWhiteSpace(thought.Data.Content):
+                    writer.TryWrite(new AgentReasoning(thought.Data.ReasoningId ?? string.Empty, thought.Data.Content));
+                    break;
+                case AssistantIntentEvent intent when !string.IsNullOrWhiteSpace(intent.Data.Intent):
+                    writer.TryWrite(new AgentIntent(intent.Data.Intent));
+                    break;
+                case AssistantTurnRetryEvent retry:
+                    writer.TryWrite(new AgentRetry(retry.Data.Reason ?? string.Empty));
                     break;
                 case ToolExecutionStartEvent start:
                     lock (toolNames)
@@ -472,7 +511,10 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                         toolNames[start.Data.ToolCallId ?? string.Empty] = start.Data.ToolName ?? "tool";
                     }
 
-                    writer.TryWrite(new AgentToolStarted(start.Data.ToolName ?? "tool", start.Data.Arguments?.ToString()));
+                    writer.TryWrite(new AgentToolStarted(start.Data.ToolName ?? "tool", start.Data.Arguments?.ToString(), start.Data.ToolCallId, depth));
+                    break;
+                case ToolExecutionProgressEvent progress when !string.IsNullOrWhiteSpace(progress.Data.ProgressMessage):
+                    writer.TryWrite(new AgentToolProgress(progress.Data.ToolCallId ?? string.Empty, progress.Data.ProgressMessage));
                     break;
                 case ToolExecutionCompleteEvent complete:
                     string? name;
@@ -481,14 +523,27 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                         toolNames.TryGetValue(complete.Data.ToolCallId ?? string.Empty, out name);
                     }
 
-                    writer.TryWrite(new AgentToolCompleted(name ?? "tool", complete.Data.Success == true));
+                    var success = complete.Data.Success == true;
+                    var text = success ? complete.Data.Result?.Content : complete.Data.Error?.Message;
+                    writer.TryWrite(new AgentToolCompleted(name ?? "tool", success, complete.Data.ToolCallId, ActivityLimits.Shorten(text, ActivityLimits.LiveMax)));
+                    break;
+                case SubagentStartedEvent subStart:
+                    writer.TryWrite(new AgentSubagentStarted(subStart.Data.ToolCallId ?? string.Empty, subStart.Data.AgentDisplayName ?? subStart.Data.AgentName ?? "agent"));
+                    break;
+                case SubagentCompletedEvent subDone:
+                    writer.TryWrite(new AgentSubagentCompleted(subDone.Data.ToolCallId ?? string.Empty, subDone.Data.AgentDisplayName ?? subDone.Data.AgentName ?? "agent", true));
+                    break;
+                case SubagentFailedEvent subFail:
+                    writer.TryWrite(new AgentSubagentCompleted(subFail.Data.ToolCallId ?? string.Empty, subFail.Data.AgentDisplayName ?? subFail.Data.AgentName ?? "agent", false, subFail.Data.Error));
                     break;
                 case SessionErrorEvent error:
+                    _turnActive = false;
                     writer.TryWrite(new AgentError(error.Data.Message ?? "Unknown error"));
                     writer.TryWrite(new AgentTurnCompleted());
                     writer.TryComplete();
                     break;
                 case SessionIdleEvent:
+                    _turnActive = false;
                     writer.TryWrite(new AgentTurnCompleted());
                     writer.TryComplete();
                     break;

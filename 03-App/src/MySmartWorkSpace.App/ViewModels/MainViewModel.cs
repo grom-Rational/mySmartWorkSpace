@@ -16,6 +16,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     public const string ArchiveProjectName = "Archiv";
     private const int TitleLength = 60;
 
+    /// <summary>Entries shown in the sidebar before "N weitere" appears.</summary>
+    public const int ChatsVisibleLimit = 7;
+    public const int KnowledgeVisibleLimit = 5;
     private readonly IProjectRepository _projects;
     private readonly IChatRepository _chats;
     private readonly IKnowledgeBaseFactory _knowledgeFactory;
@@ -63,6 +66,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         _clock = clock ?? TimeProvider.System;
         _skillReview = skillReview;
         _dialogs = dialogs ?? new AlwaysConfirm();
+
+        var collapsed = settings?.CollapsedSections ?? new HashSet<string>();
+        PluginsSection = new SidebarSection(collapsed.Contains(SidebarSections.Plugins), c => SaveCollapsed(SidebarSections.Plugins, c));
+        ChatsSection = new SidebarSection<ChatThread>(Threads, ChatsVisibleLimit, () => _selectedThread, collapsed.Contains(SidebarSections.Chats), c => SaveCollapsed(SidebarSections.Chats, c));
+        KnowledgeSection = new SidebarSection<KnowledgeEntry>(Knowledge, KnowledgeVisibleLimit, null, collapsed.Contains(SidebarSections.Knowledge), c => SaveCollapsed(SidebarSections.Knowledge, c));
 
         SendCommand = new AsyncRelayCommand(SendAsync, CanSend);
         CancelCommand = new RelayCommand(() => _turnCts?.Cancel(), () => IsBusy);
@@ -312,6 +320,34 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     public ObservableCollection<KnowledgeEntry> Knowledge { get; } = [];
 
+    /// <summary>The collapsible sidebar blocks (plugin entries are managed by the window).</summary>
+    public SidebarSection PluginsSection { get; }
+
+    public SidebarSection<ChatThread> ChatsSection { get; }
+
+    public SidebarSection<KnowledgeEntry> KnowledgeSection { get; }
+
+    private void SaveCollapsed(string id, bool collapsed)
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        var sections = new HashSet<string>(_settings.CollapsedSections);
+        if (collapsed ? sections.Add(id) : sections.Remove(id))
+        {
+            _settings.CollapsedSections = sections;
+        }
+    }
+
+    /// <summary>Makes <paramref name="thread"/> the open chat; the list is updated first so it can show the selection.</summary>
+    private void ApplySelectedThread(ChatThread? thread)
+    {
+        _selectedThread = thread;
+        ChatsSection.Refresh();
+        OnPropertyChanged(nameof(SelectedThread));
+    }
     public AsyncRelayCommand SendCommand { get; }
 
     public RelayCommand CancelCommand { get; }
@@ -485,6 +521,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             if (SetProperty(ref _isBusy, value))
             {
                 OnPropertyChanged(nameof(CanChangeModel));
+                OnPropertyChanged(nameof(CanSteer));
                 SendCommand.NotifyCanExecuteChanged();
                 CancelCommand.NotifyCanExecuteChanged();
                 NotifyThreadCommands();
@@ -677,7 +714,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     {
         await CloseConversationAsync();
         IsRenaming = false;
-        SetProperty(ref _selectedThread, thread, nameof(SelectedThread));
+        ApplySelectedThread(thread);
         BeginRenameCommand.NotifyCanExecuteChanged();
         Messages.Clear();
         if (thread is null || SelectedProject is null)
@@ -685,9 +722,9 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             return;
         }
 
-        foreach (var m in await _chats.GetMessagesAsync(SelectedProject.Id, thread.Id, ct))
+        foreach (var m in MessageViewModel.FromMessages(await _chats.GetMessagesAsync(SelectedProject.Id, thread.Id, ct)))
         {
-            Messages.Add(MessageViewModel.From(m));
+            Messages.Add(m);
         }
     }
 
@@ -695,8 +732,14 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     {
         var project = SelectedProject;
         var prompt = Input.Trim();
-        if (project is null || prompt.Length == 0 || IsBusy || IsArchive)
+        if (project is null || prompt.Length == 0 || IsArchive)
         {
+            return;
+        }
+
+        if (IsBusy)
+        {
+            await SteerAsync(prompt);
             return;
         }
 
@@ -707,6 +750,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         _turnCts = new CancellationTokenSource();
         var ct = _turnCts.Token;
         MessageViewModel? current = null;
+        ChatThread? turnThread = null;
+        string? followUp = null;
+        var activity = new ActivityTracker(_clock, m => Messages.Add(m));
+        _queuedPrompt = null;
+        _breakLive = false;
 
         try
         {
@@ -716,26 +764,38 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             {
                 thread = await _chats.CreateThreadAsync(project.Id, MakeTitle(prompt), ct);
                 Threads.Insert(0, thread);
-                SetProperty(ref _selectedThread, thread, nameof(SelectedThread));
+                ApplySelectedThread(thread);
                 BeginRenameCommand.NotifyCanExecuteChanged();
             }
 
+            turnThread = thread;
             await AddMessageAsync(project, thread, ChatRole.User, prompt);
             _ui = SynchronizationContext.Current;
             _turnTarget = (project, thread);
             var conversation = await EnsureConversationAsync(project, thread, resume, ct);
             var toolsUsed = new List<string>();
             var succeeded = true;
+            Steerable = true;
 
             await foreach (var evt in conversation.SendAsync(prompt, ct))
             {
+                if (_breakLive)
+                {
+                    // A hint was added to the chat: later text starts a new bubble below it.
+                    _breakLive = false;
+                    current = await FinishLiveMessageAsync(project, thread, current);
+                    await PersistAsync(project, thread, activity.Close());
+                }
+
                 switch (evt)
                 {
                     case AgentTextDelta delta:
+                        await PersistAsync(project, thread, activity.Close());
                         current ??= AddLiveMessage();
                         current.Text += delta.Text;
                         break;
                     case AgentMessage message:
+                        await PersistAsync(project, thread, activity.Close());
                         current ??= AddLiveMessage();
                         current.Text = message.Text;
                         await PersistAsync(project, thread, current);
@@ -744,20 +804,34 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
                     case AgentToolStarted tool:
                         toolsUsed.Add(tool.ToolName);
                         current = await FinishLiveMessageAsync(project, thread, current);
-                        await AddMessageAsync(project, thread, ChatRole.Tool, DescribeTool(tool));
+                        await PersistAsync(project, thread, activity.Handle(evt));
                         break;
-                    case AgentToolCompleted { Success: false }:
-                        succeeded = false;
+                    case AgentToolCompleted done:
+                        succeeded &= done.Success;
+                        await PersistAsync(project, thread, activity.Handle(evt));
                         break;
                     case AgentError error:
                         succeeded = false;
                         current = await FinishLiveMessageAsync(project, thread, current);
+                        await PersistAsync(project, thread, activity.Close());
                         await AddMessageAsync(project, thread, ChatRole.Error, error.Message);
+                        break;
+                    case AgentReasoningDelta or AgentReasoning or AgentIntent or AgentRetry or AgentToolProgress or AgentSubagentStarted or AgentSubagentCompleted:
+                        current = await FinishLiveMessageAsync(project, thread, current);
+                        await PersistAsync(project, thread, activity.Handle(evt));
+                        if (evt is AgentIntent intent && !string.IsNullOrWhiteSpace(intent.Text))
+                        {
+                            SetStatus(() => intent.Text);
+                        }
+
                         break;
                 }
             }
 
+            Steerable = false;
             current = await FinishLiveMessageAsync(project, thread, current);
+            await PersistAsync(project, thread, activity.Close());
+            activity.Finish();
             if (_skillReview?.OnTurnCompleted(toolsUsed, succeeded) == true)
             {
                 await ReviewSkillsAsync(project, thread, conversation, ct);
@@ -768,11 +842,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         catch (OperationCanceledException)
         {
             current = await FinishLiveMessageAsync(project, SelectedThread, current);
+            await PersistAsync(project, turnThread, activity.Close());
+            activity.Finish();
             Status = Loc.T("Abgebrochen", "Cancelled");
         }
         catch (Exception ex)
         {
             current = await FinishLiveMessageAsync(project, SelectedThread, current);
+            await PersistAsync(project, turnThread, activity.Close());
+            activity.Finish();
             if (SelectedThread is not null)
             {
                 await AddMessageAsync(project, SelectedThread, ChatRole.Error, ex.Message);
@@ -783,10 +861,74 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
         finally
         {
+            Steerable = false;
+            followUp = _queuedPrompt;
+            _queuedPrompt = null;
             _turnCts.Dispose();
             _turnCts = null;
             IsBusy = false;
             await ReloadKnowledgeAsync(CancellationToken.None);
+        }
+
+        if (followUp is not null)
+        {
+            // Hints that could not be handed to the running turn go out as a normal message (or back into the box after Stop).
+            Input = followUp;
+            if (!ct.IsCancellationRequested)
+            {
+                await SendAsync();
+            }
+        }
+    }
+
+    private string? _queuedPrompt;
+    private bool _breakLive;
+    private bool _steerable;
+
+    /// <summary>True while a hint typed into the box is handed to the running turn instead of starting a new one.</summary>
+    public bool Steerable
+    {
+        get => _steerable;
+        private set
+        {
+            if (SetProperty(ref _steerable, value))
+            {
+                OnPropertyChanged(nameof(CanSteer));
+                SendCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool CanSteer => IsBusy && Steerable;
+
+    /// <summary>Hands a hint to the running turn (Sparky sees it before its next step). Without a running turn it waits for the turn to end.</summary>
+    private async Task SteerAsync(string text)
+    {
+        if (!Steerable || _conversation is not { } conversation || _turnTarget is not { } target)
+        {
+            return;
+        }
+
+        Input = string.Empty;
+        var delivered = false;
+        try
+        {
+            delivered = await conversation.SteerAsync(text);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // handled below like "not delivered"
+        }
+
+        if (delivered)
+        {
+            _breakLive = true;
+            await AddMessageAsync(target.Project, target.Thread, ChatRole.User, text);
+        }
+        else
+        {
+            _queuedPrompt = _queuedPrompt is null ? text : _queuedPrompt + "\n" + text;
+            Status = Loc.T("Hinweis merkt sich Sparky, sobald er fertig ist.", "Sparky will get your hint as soon as it is done.");
         }
     }
 
@@ -809,6 +951,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             message.RefreshLabel();
         }
 
+        ChatsSection.RefreshLabels();
+        KnowledgeSection.RefreshLabels();
         if (Models.Count > 0 && Models[0].Id is null)
         {
             var wasAutomatic = SelectedModel?.Id is null;
@@ -930,13 +1074,27 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private async Task ReviewSkillsAsync(Project project, ChatThread thread, IAgentConversation conversation, CancellationToken ct)
     {
         Status = Loc.T("Sparky ergänzt den Website-Skill …", "Sparky is extending the website skill …");
+        ActivityBlockViewModel? chips = null;
         try
         {
             await foreach (var evt in conversation.SendAsync(SkillReviewPolicy.ReviewPrompt, ct))
             {
                 if (evt is AgentToolStarted { ToolName: "site_skill_update" })
                 {
-                    await AddMessageAsync(project, thread, ChatRole.Tool, "Website-Skill aktualisiert");
+                    // All updates of one review share a single block.
+                    var message = new ChatMessage(ChatRole.Tool, "Website-Skill aktualisiert", _clock.GetUtcNow()) { Success = true };
+                    var step = ActivityStepViewModel.From(message);
+                    if (chips is null)
+                    {
+                        chips = ActivityBlockViewModel.FromMessages([message]);
+                        Messages.Add(MessageViewModel.ForActivity(chips, message.Timestamp));
+                    }
+                    else
+                    {
+                        chips.Steps.Add(step);
+                    }
+
+                    await _chats.AppendMessageAsync(project.Id, thread.Id, message, CancellationToken.None);
                 }
             }
         }
@@ -957,7 +1115,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             ? tool.ToolName
             : $"{tool.ToolName} {SnapshotFormatter.Truncate(tool.Arguments, 200)}";
 
-    private bool CanSend() => !IsBusy && SelectedProject is not null && !IsArchive && !string.IsNullOrWhiteSpace(Input);
+    private bool CanSend() => SelectedProject is not null && !IsArchive && !string.IsNullOrWhiteSpace(Input) && (!IsBusy || Steerable);
 
     private async Task<IAgentConversation> EnsureConversationAsync(Project project, ChatThread thread, bool resume, CancellationToken ct)
     {
@@ -1040,6 +1198,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     private Task PersistAsync(Project project, ChatThread thread, MessageViewModel vm) =>
         _chats.AppendMessageAsync(project.Id, thread.Id, new ChatMessage(vm.Role, vm.Text, vm.Timestamp), CancellationToken.None);
+
+    private async Task PersistAsync(Project project, ChatThread? thread, IReadOnlyList<ChatMessage> messages)
+    {
+        if (thread is null)
+        {
+            return;
+        }
+
+        foreach (var message in messages)
+        {
+            await _chats.AppendMessageAsync(project.Id, thread.Id, message, CancellationToken.None);
+        }
+    }
 
     private async Task AddMessageAsync(Project project, ChatThread thread, ChatRole role, string text)
     {

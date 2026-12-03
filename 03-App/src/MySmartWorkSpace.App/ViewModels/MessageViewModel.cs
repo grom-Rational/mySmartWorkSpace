@@ -28,7 +28,17 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
         _ => Loc.T("Fehler", "Error"),
     };
 
-    public void RefreshLabel() => OnPropertyChanged(nameof(RoleLabel));
+    /// <summary>Set for <see cref="ChatRole.Tool"/> entries: the steps Sparky took.</summary>
+    public ActivityBlockViewModel? Activity { get; private init; }
+
+    public static MessageViewModel ForActivity(ActivityBlockViewModel block, DateTimeOffset timestamp) =>
+        new(ChatRole.Tool, string.Empty, timestamp) { Activity = block };
+
+    public void RefreshLabel()
+    {
+        OnPropertyChanged(nameof(RoleLabel));
+        Activity?.RefreshLabels();
+    }
 
     private TaskCompletionSource<bool>? _decision;
     private string? _outcome;
@@ -72,6 +82,38 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
             return new MessageViewModel(ChatRole.Approval, lines[0], message.Timestamp) { _outcome = lines.Length > 1 ? lines[1] : null };
         }
 
+        if (message.Role == ChatRole.Tool)
+        {
+            return ForActivity(ActivityBlockViewModel.FromMessages([message]), message.Timestamp);
+        }
+
         return new(message.Role, message.Text, message.Timestamp);
+    }
+
+    /// <summary>Messages of a stored chat; consecutive tool steps become one folded activity block.</summary>
+    public static IEnumerable<MessageViewModel> FromMessages(IEnumerable<ChatMessage> messages)
+    {
+        List<ChatMessage>? run = null;
+        foreach (var message in messages)
+        {
+            if (message.Role == ChatRole.Tool)
+            {
+                (run ??= []).Add(message);
+                continue;
+            }
+
+            if (run is not null)
+            {
+                yield return ForActivity(ActivityBlockViewModel.FromMessages(run), run[0].Timestamp);
+                run = null;
+            }
+
+            yield return From(message);
+        }
+
+        if (run is not null)
+        {
+            yield return ForActivity(ActivityBlockViewModel.FromMessages(run), run[0].Timestamp);
+        }
     }
 }

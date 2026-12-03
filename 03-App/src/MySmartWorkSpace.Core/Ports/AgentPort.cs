@@ -6,9 +6,29 @@ public sealed record AgentTextDelta(string Text) : AgentEvent;
 
 public sealed record AgentMessage(string Text) : AgentEvent;
 
-public sealed record AgentToolStarted(string ToolName, string? Arguments) : AgentEvent;
+public sealed record AgentToolStarted(string ToolName, string? Arguments, string? CallId = null, int Depth = 0) : AgentEvent;
 
-public sealed record AgentToolCompleted(string ToolName, bool Success) : AgentEvent;
+/// <summary><paramref name="Result"/> holds the result or the error text (shortened to <see cref="Domain.ActivityLimits.LiveMax"/>).</summary>
+public sealed record AgentToolCompleted(string ToolName, bool Success, string? CallId = null, string? Result = null) : AgentEvent;
+
+/// <summary>A piece of the model's thinking; pieces with the same <paramref name="Id"/> belong together.</summary>
+public sealed record AgentReasoningDelta(string Id, string Text) : AgentEvent;
+
+/// <summary>The complete thought of <paramref name="Id"/> (replaces what the deltas built up).</summary>
+public sealed record AgentReasoning(string Id, string Text) : AgentEvent;
+
+/// <summary>What the agent says it is about to do (short status phrase).</summary>
+public sealed record AgentIntent(string Text) : AgentEvent;
+
+/// <summary>Progress message of a running tool.</summary>
+public sealed record AgentToolProgress(string CallId, string Text) : AgentEvent;
+
+/// <summary>The model call is being repeated (e.g. after a rate limit or a transient error).</summary>
+public sealed record AgentRetry(string Reason) : AgentEvent;
+
+public sealed record AgentSubagentStarted(string CallId, string Name) : AgentEvent;
+
+public sealed record AgentSubagentCompleted(string CallId, string Name, bool Success, string? Error = null) : AgentEvent;
 
 public sealed record AgentError(string Message) : AgentEvent;
 
@@ -39,6 +59,17 @@ public interface IUserSettings
 
     /// <summary>Appearance: "system" (default, follows Windows), "light" or "dark". Applied at the next start.</summary>
     string Theme { get => "system"; set { } }
+
+    /// <summary>Sections of the sidebar the user collapsed (<see cref="SidebarSections"/> ids).</summary>
+    IReadOnlySet<string> CollapsedSections { get => new HashSet<string>(); set { } }
+}
+
+/// <summary>Ids of the collapsible sidebar sections.</summary>
+public static class SidebarSections
+{
+    public const string Plugins = "plugins";
+    public const string Chats = "chats";
+    public const string Knowledge = "knowledge";
 }
 
 /// <summary>Port to the LLM agent runtime (implemented with the Copilot SDK).</summary>
@@ -77,4 +108,10 @@ public interface IAgentConversation : IAsyncDisposable
 
     /// <summary>Sends a user message and streams events until the turn is complete.</summary>
     IAsyncEnumerable<AgentEvent> SendAsync(string prompt, CancellationToken ct = default);
+
+    /// <summary>
+    /// Hands a hint to the turn that is running right now, without stopping it.
+    /// Returns false when no turn is running (or steering is unsupported); the caller then sends it as a normal message.
+    /// </summary>
+    Task<bool> SteerAsync(string text, CancellationToken ct = default) => Task.FromResult(false);
 }

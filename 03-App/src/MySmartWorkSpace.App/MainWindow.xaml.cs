@@ -44,18 +44,34 @@ public partial class MainWindow : Window
             }
         };
         browser.UrlChanged += (_, url) => AddressBar.Text = url;
-        viewModel.Messages.CollectionChanged += (_, e) =>
+
+        // Follow new text only while the user is at the bottom; scrolling up pauses it, scrolling back down resumes it.
+        ChatScroll.ScrollChanged += (_, args) =>
         {
-            if (e.Action == NotifyCollectionChangedAction.Add)
+            if (args.ExtentHeightChange == 0 && args.ViewportHeightChange == 0)
+            {
+                _stickToBottom = ChatScroll.VerticalOffset >= ChatScroll.ScrollableHeight - 4;
+            }
+            else if (_stickToBottom)
             {
                 ChatScroll.ScrollToEnd();
-                if (e.NewItems?[0] is MessageViewModel m)
-                {
-                    m.PropertyChanged += (_, _) => ChatScroll.ScrollToEnd();
-                }
+            }
+        };
+        viewModel.Messages.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Reset || e.NewItems?[0] is MessageViewModel { Role: Core.Domain.ChatRole.User })
+            {
+                _stickToBottom = true;
+            }
+
+            if (e.Action == NotifyCollectionChangedAction.Add && _stickToBottom)
+            {
+                ChatScroll.ScrollToEnd();
             }
         };
     }
+
+    private bool _stickToBottom = true;
 
     private void InputBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {

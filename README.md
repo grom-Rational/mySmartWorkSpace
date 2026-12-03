@@ -6,7 +6,8 @@ Windows-Desktop-App mit dem Assistenten **Sparky**. Du chattest mit Sparky, und 
 
 ## Funktionen
 
-- **Chat mit Sparky**: Antworten erscheinen live, Tool-Aufrufe sind im Verlauf sichtbar. Chats bleiben über Neustarts hinweg erhalten.
+- **Chat mit Sparky**: Antworten erscheinen live. Was Sparky gerade tut, siehst du in einem Aktivitäts-Block im Chat: seine Gedanken (soweit das Modell sie liefert), jeden Schritt mit Argumenten und Ergebnis, Dauer und Fehlversuche. Der Block ist während der Arbeit offen und klappt danach zu einer Zeile zusammen („14 Schritte · 1 Min 12 s · 1 Fehler“). Chats bleiben über Neustarts hinweg erhalten (Schritte mit gekürzten Ergebnissen, Gedanken nicht).
+- **Hinweise während der Arbeit**: Das Eingabefeld bleibt aktiv, solange Sparky arbeitet. Ein Hinweis (**Enter**) erreicht Sparky vor seinem nächsten Schritt, ohne dass du abbrechen musst. **Stopp** bricht weiter komplett ab.
 - **Gemeinsamer Browser** (WebView2): Sparky navigiert, klickt, füllt Formulare aus und liest Seiten. Du kannst jederzeit selbst eingreifen. Logins bleiben gespeichert, die Anmeldung mit dem Windows-Konto (SSO) läuft automatisch. Der Browser lässt sich abdocken, z. B. auf einen zweiten Monitor.
 - **Wissen**: Mit „Merk dir …“ oder `/remember …` speichert Sparky Wissen dauerhaft. Gespeichertes Wissen siehst du in der Seitenleiste und kannst es dort anzeigen oder löschen.
 - **Website-Skills**: Sparky lernt selbst, wie einzelne Websites bedient werden, und wird dadurch mit der Zeit schneller.
@@ -33,7 +34,7 @@ Voraussetzungen:
 
 | Bereich | Inhalt |
 |---|---|
-| Links | Projekt („Allgemein“/„Archiv“), Chats, gespeichertes Wissen, Version |
+| Links | Projekt („Allgemein“/„Archiv“), Plugins, Chats, gespeichertes Wissen, Version. Jeder Bereich lässt sich per Klick auf die Überschrift ein- und ausklappen (der Zustand bleibt erhalten). Chats zeigen 7, Wissen 5 Einträge, der Rest steht hinter „N weitere“. Der geöffnete Chat bleibt immer sichtbar |
 | Mitte | Chat: **Enter** sendet, **Shift+Enter** fügt eine neue Zeile ein |
 | Rechts | Browser, gemeinsam mit Sparky genutzt (abdockbar) |
 

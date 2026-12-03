@@ -81,6 +81,11 @@ internal sealed class FakeAgent : IAgentPort
 
     public bool FailOpen { get; set; }
 
+    /// <summary>Hints handed to a running turn; <see cref="SteerResult"/> decides whether they count as delivered.</summary>
+    public List<string> Steered { get; } = [];
+
+    public bool SteerResult { get; set; } = true;
+
     public List<string> DeletedThreads { get; } = [];
 
     public Task DeleteThreadAsync(string threadId, CancellationToken ct = default)
@@ -134,6 +139,16 @@ internal sealed class FakeAgent : IAgentPort
 
         public IAsyncEnumerable<AgentEvent> SendAsync(string prompt, CancellationToken ct = default) =>
             owner.Scripts.Dequeue()(request, prompt, ct);
+
+        public Task<bool> SteerAsync(string text, CancellationToken ct = default)
+        {
+            if (owner.SteerResult)
+            {
+                owner.Steered.Add(text);
+            }
+
+            return Task.FromResult(owner.SteerResult);
+        }
 
         public ValueTask DisposeAsync()
         {

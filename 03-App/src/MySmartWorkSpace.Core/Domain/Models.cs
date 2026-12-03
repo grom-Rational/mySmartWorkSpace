@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MySmartWorkSpace.Core.Domain;
 
 /// <summary>A workspace with its own chats, knowledge and browser profile (like a Claude Project).</summary>
@@ -17,7 +19,54 @@ public enum ChatRole
     Approval,
 }
 
-public sealed record ChatMessage(ChatRole Role, string Text, DateTimeOffset Timestamp);
+/// <summary>
+/// A persisted chat entry. The optional fields only exist for tool steps (<see cref="ChatRole.Tool"/>); old chats without them stay readable.
+/// </summary>
+public sealed record ChatMessage(ChatRole Role, string Text, DateTimeOffset Timestamp)
+{
+    /// <summary>Null for a normal tool call, <see cref="ActivityKinds.Subagent"/> for a sub-agent run.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; init; }
+
+    /// <summary>Full tool arguments (shortened to <see cref="ActivityLimits.StoredMax"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Arguments { get; init; }
+
+    /// <summary>Tool result or error text (shortened to <see cref="ActivityLimits.StoredMax"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Result { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Success { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? DurationMs { get; init; }
+
+    /// <summary>Nesting level; steps of a sub-agent are shown indented.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Depth { get; init; }
+}
+
+public static class ActivityKinds
+{
+    public const string Subagent = "subagent";
+}
+
+/// <summary>Size limits for what the activity view keeps.</summary>
+public static class ActivityLimits
+{
+    /// <summary>Maximum characters of arguments/results written to the chat file.</summary>
+    public const int StoredMax = 2000;
+
+    /// <summary>Maximum characters of arguments/results kept for the live view.</summary>
+    public const int LiveMax = 20000;
+
+    public const string TruncatedSuffix = "… gekürzt";
+
+    /// <summary>Cuts <paramref name="text"/> to <paramref name="max"/> characters and marks the cut; null stays null.</summary>
+    public static string? Shorten(string? text, int max) =>
+        text is null || text.Length <= max ? text : string.Concat(text.AsSpan(0, max), TruncatedSuffix);
+}
 
 /// <summary>A persisted piece of knowledge (workflow, fact, preference).</summary>
 public sealed record KnowledgeEntry(string Slug, string Title, IReadOnlyList<string> Keywords, string Content, DateTimeOffset UpdatedAt);

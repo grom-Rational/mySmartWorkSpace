@@ -69,6 +69,59 @@ public sealed class LiveAgentTests : IDisposable
         Assert.Contains(entries, e => e.Content.Contains("Merkur", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>A hint sent while a turn runs reaches that same turn (no stop, no new turn) and changes what the agent does.</summary>
+    [Fact]
+    public async Task Agent_Steering_DuringRunningTurn_IsDeliveredToTheSameTurn()
+    {
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(Guid.NewGuid().ToString(), false, system, Path.GetTempPath(), kb, new NoBrowser()));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+
+        var toolCalls = 0;
+        var steered = false;
+        var turns = 0;
+        var answer = new StringBuilder();
+        await foreach (var evt in conversation.SendAsync(
+            "Rufe nacheinander (nie parallel) 30 Mal das Werkzeug knowledge_search auf, jeweils mit der Zahl 1 bis 30 als Suchbegriff. Antworte erst am Ende.", timeout.Token))
+        {
+            switch (evt)
+            {
+                case AgentToolStarted:
+                    toolCalls++;
+                    if (!steered)
+                    {
+                        steered = await conversation.SteerAsync("Neue Anweisung: Rufe das Werkzeug nicht mehr auf. Antworte jetzt sofort nur mit dem Wort LENKUNG-OK.", timeout.Token);
+                    }
+
+                    break;
+                case AgentMessage message:
+                    answer.AppendLine(message.Text);
+                    break;
+                case AgentTurnCompleted:
+                    turns++;
+                    break;
+            }
+        }
+
+        Assert.True(steered, "The hint must be accepted while the turn is running.");
+        Assert.Equal(1, turns);
+        Assert.True(toolCalls < 30, $"The agent should stop calling the tool after the hint, but called it {toolCalls} times.");
+        Assert.Contains("LENKUNG-OK", answer.ToString());
+    }
+
+    [Fact]
+    public async Task Agent_Steering_WithoutRunningTurn_IsNotDelivered()
+    {
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(Guid.NewGuid().ToString(), false, system, Path.GetTempPath(), kb, new NoBrowser()));
+
+        Assert.False(await conversation.SteerAsync("Hallo"));
+    }
+
     [Fact]
     public async Task Agent_ListsModels_AndResumesConversationWithOtherModel()
     {

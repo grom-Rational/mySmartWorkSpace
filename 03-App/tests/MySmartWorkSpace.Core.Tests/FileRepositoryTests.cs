@@ -76,6 +76,66 @@ public sealed class FileRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Chats_ToolSteps_KeepDetails_AndOldLinesStayReadable()
+    {
+        var chats = new FileChatRepository(_layout);
+        var thread = await chats.CreateThreadAsync("p", "Schritte");
+        var legacy = "{\"role\":\"tool\",\"text\":\"browser_click {}\",\"timestamp\":\"1970-01-01T00:00:00+00:00\"}\n";
+        await File.AppendAllTextAsync(Path.Combine(_layout.Chat("p", thread.Id), "messages.jsonl"), legacy);
+        await chats.AppendMessageAsync("p", thread.Id, new ChatMessage(ChatRole.Tool, "jira_search", DateTimeOffset.UnixEpoch)
+        {
+            Arguments = "{\"jql\":\"x\"}",
+            Result = "3 Treffer",
+            Success = false,
+            DurationMs = 1234,
+            Depth = 1,
+            Kind = ActivityKinds.Subagent,
+        });
+
+        var messages = await new FileChatRepository(_layout).GetMessagesAsync("p", thread.Id);
+
+        Assert.Equal(2, messages.Count);
+        Assert.Equal("browser_click {}", messages[0].Text);
+        Assert.Null(messages[0].Success);
+        Assert.Null(messages[0].Result);
+        Assert.Equal(0, messages[0].Depth);
+        Assert.Equal(("{\"jql\":\"x\"}", "3 Treffer", false, 1234L, 1, ActivityKinds.Subagent),
+            (messages[1].Arguments, messages[1].Result, messages[1].Success, messages[1].DurationMs, messages[1].Depth, messages[1].Kind));
+    }
+
+    [Fact]
+    public async Task Chats_PlainMessages_DoNotWriteStepFields()
+    {
+        var chats = new FileChatRepository(_layout);
+        var thread = await chats.CreateThreadAsync("p", "Schlank");
+        await chats.AppendMessageAsync("p", thread.Id, new ChatMessage(ChatRole.User, "Hallo", DateTimeOffset.UnixEpoch));
+
+        var line = (await File.ReadAllTextAsync(Path.Combine(_layout.Chat("p", thread.Id), "messages.jsonl"))).Trim();
+
+        Assert.DoesNotContain("depth", line);
+        Assert.DoesNotContain("result", line);
+    }
+
+    [Fact]
+    public void ActivityLimits_Shorten_MarksTheCut()
+    {
+        Assert.Null(ActivityLimits.Shorten(null, 10));
+        Assert.Equal("kurz", ActivityLimits.Shorten("kurz", 10));
+        Assert.Equal("0123456789" + ActivityLimits.TruncatedSuffix, ActivityLimits.Shorten("0123456789abc", 10));
+    }
+
+    [Fact]
+    public void UserSettings_CollapsedSections_SurviveRestart_AndDefaultToEmpty()
+    {
+        var file = Path.Combine(_dir.Path, "settings.json");
+        Assert.Empty(new FileUserSettings(file).CollapsedSections);
+
+        new FileUserSettings(file).CollapsedSections = new HashSet<string> { "knowledge", "plugins" };
+
+        Assert.Equal(["knowledge", "plugins"], new FileUserSettings(file).CollapsedSections.Order());
+    }
+
+    [Fact]
     public async Task Chats_TornLastLine_IsIgnored()
     {
         var chats = new FileChatRepository(_layout);

@@ -21,6 +21,10 @@ public partial class MainWindow
         _settings = settings;
         PluginList.ItemsSource = plugins.Loaded.Where(p => p.View is not null).ToList();
         PluginNav.Visibility = PluginList.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (DataContext is ViewModels.MainViewModel vm)
+        {
+            vm.PluginsSection.SetCount(PluginList.Items.Count);
+        }
         plugins.ViewRequested += (plugin, target) => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, target));
         plugins.CatalogChanged += (_, _) => Dispatcher.InvokeAsync(UpdateNewsDot);
         UpdateNewsDot();

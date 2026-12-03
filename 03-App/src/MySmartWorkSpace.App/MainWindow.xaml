@@ -16,6 +16,185 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <loc:ProjectNameConverter x:Key="ProjectName" />
+
+        <!-- Flat header button of the activity block and its steps -->
+        <Style x:Key="ActivityHeaderToggle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clickable header of a sidebar section: chevron, title, entry count. DataContext = the SidebarSection. -->
+        <Style x:Key="SectionHeaderButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Command" Value="{Binding ToggleCollapseCommand}" />
+            <Setter Property="Margin" Value="0,14,0,4" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="4,3">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Background="{StaticResource AccentSoftBrush}" CornerRadius="9" Padding="7,1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Count}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentHoverBrush}" />
+                                </Border>
+                                <TextBlock x:Name="Chevron" Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9"
+                                           Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+                                <Setter TargetName="Chevron" Property="Text" Value="&#xE76C;" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- "N weitere" / "Weniger" under a list; only while the section is open and has more entries than shown. DataContext = the SidebarSection. -->
+        <Style x:Key="MoreLinkButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Command" Value="{Binding ToggleShowAllCommand}" />
+            <Setter Property="Content" Value="{Binding MoreText}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding CanToggleMore}" Value="True" />
+                        <Condition Binding="{Binding IsCollapsed}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- One step of the activity block: thought, intent, tool call, retry or sub-agent run -->
+        <DataTemplate x:Key="ActivityStepTemplate" DataType="{x:Type vm:ActivityStepViewModel}">
+            <StackPanel x:Name="StepRoot" Margin="0,1,0,1">
+                <ToggleButton Style="{StaticResource ActivityHeaderToggle}" IsChecked="{Binding IsExpanded, Mode=TwoWay}" Padding="6,3"
+                              IsHitTestVisible="{Binding HasDetails}">
+                    <DockPanel LastChildFill="True">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="Glyph" Text="&#xE90F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock x:Name="TitleText" Text="{Binding Title}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                   Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
+                </ToggleButton>
+                <!-- Thought text / tool progress: a few lines while folded, everything when opened -->
+                <TextBlock x:Name="BodyText" Text="{Binding Body}" TextWrapping="Wrap" FontSize="12" MaxHeight="54" Margin="26,0,6,2"
+                           Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
+                <StackPanel x:Name="Details" Margin="26,0,6,4" Visibility="Collapsed">
+                    <TextBox x:Name="ArgumentsBox" Style="{StaticResource BareTextBox}" Text="{Binding Arguments, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             FontFamily="{StaticResource MonoFont}" FontSize="11" MaxHeight="160" VerticalScrollBarVisibility="Auto" Foreground="{StaticResource MutedBrush}" />
+                    <TextBox x:Name="ResultBox" Style="{StaticResource BareTextBox}" Text="{Binding Result, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             FontFamily="{StaticResource MonoFont}" FontSize="11" MaxHeight="240" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0" />
+                </StackPanel>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Arguments}" Value="{x:Null}">
+                    <Setter TargetName="ArgumentsBox" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Arguments}" Value="">
+                    <Setter TargetName="ArgumentsBox" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Result}" Value="{x:Null}">
+                    <Setter TargetName="ResultBox" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Result}" Value="">
+                    <Setter TargetName="ResultBox" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsIndented}" Value="True">
+                    <Setter TargetName="StepRoot" Property="Margin" Value="22,1,0,1" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:ActivityKind.Thought}">
+                    <Setter TargetName="Glyph" Property="Text" Value="&#xE82F;" />
+                    <Setter TargetName="TitleText" Property="FontFamily" Value="{StaticResource UiFont}" />
+                    <Setter TargetName="TitleText" Property="FontStyle" Value="Italic" />
+                    <Setter TargetName="BodyText" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="BodyText" Property="FontStyle" Value="Italic" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:ActivityKind.Intent}">
+                    <Setter TargetName="Glyph" Property="Text" Value="&#xE7C1;" />
+                    <Setter TargetName="TitleText" Property="FontFamily" Value="{StaticResource UiFont}" />
+                    <Setter TargetName="TitleText" Property="FontSize" Value="12" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:ActivityKind.Retry}">
+                    <Setter TargetName="Glyph" Property="Text" Value="&#xE72C;" />
+                    <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                    <Setter TargetName="TitleText" Property="FontFamily" Value="{StaticResource UiFont}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:ActivityKind.Subagent}">
+                    <Setter TargetName="Glyph" Property="Text" Value="&#xE77B;" />
+                    <Setter TargetName="TitleText" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                    <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource AccentBrush}" />
+                    <Setter TargetName="TitleText" Property="Foreground" Value="{StaticResource TextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                    <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                    <Setter TargetName="TitleText" Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                </DataTrigger>
+                <!-- Opened: the whole thought, arguments and result -->
+                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter TargetName="BodyText" Property="MaxHeight" Value="100000" />
+                    <Setter TargetName="Details" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Everything Sparky did between two texts: open while it works, one summary line afterwards -->
+        <DataTemplate x:Key="ActivityBlockTemplate" DataType="{x:Type vm:ActivityBlockViewModel}">
+            <Border Background="{StaticResource ToolChipBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
+                <StackPanel>
+                    <ToggleButton Style="{StaticResource ActivityHeaderToggle}" IsChecked="{Binding IsExpanded, Mode=TwoWay}" Padding="6,4"
+                                  AutomationProperties.AutomationId="ActivityBlockHeader">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="Chevron" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding Summary}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                            <Ellipse x:Name="LiveDot" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <StackPanel x:Name="Body" Visibility="Collapsed" Margin="4,2,4,2">
+                        <ItemsControl ItemsSource="{Binding Steps}" ItemTemplate="{StaticResource ActivityStepTemplate}" />
+                        <TextBlock Text="{loc:L De='Dieses Modell liefert keine Gedanken.', En='This model does not deliver thoughts.'}" FontSize="11.5" FontStyle="Italic"
+                                   Foreground="{StaticResource MutedBrush}" Margin="6,4,0,2" Visibility="{Binding ShowNoThoughtsNote, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Chevron" Property="Text" Value="&#xE70D;" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsLive}" Value="True">
+                    <Setter TargetName="LiveDot" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
         <!-- One chat message. Layout differs per role: user = right bubble, assistant = avatar + text, tool = chip, error = red card. -->
         <DataTemplate x:Key="MessageTemplate" DataType="{x:Type vm:MessageViewModel}">
             <Grid x:Name="Root" Margin="0,0,0,18">
@@ -32,17 +211,9 @@
                     <TextBox Style="{StaticResource BareTextBox}" Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True" FontSize="15" />
                 </Border>
 
-                <!-- Tool call -->
-                <Border x:Name="ToolLayout" Visibility="Collapsed" HorizontalAlignment="Left" Margin="42,-8,0,0"
-                        Background="{StaticResource ToolChipBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="10,5">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE90F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
-                                   Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding Text}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
-                                   Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="560" />
-                    </StackPanel>
-                </Border>
+                <!-- Activity block (tool steps, thoughts) -->
+                <ContentControl x:Name="ToolLayout" Visibility="Collapsed" HorizontalAlignment="Stretch" Margin="42,-8,0,0"
+                                Content="{Binding Activity}" ContentTemplate="{StaticResource ActivityBlockTemplate}" />
 
                 <!-- Approval card -->
                 <Border x:Name="ApprovalLayout" Visibility="Collapsed" Margin="42,0,0,0" HorizontalAlignment="Left" MaxWidth="620"
@@ -170,9 +341,19 @@
 
                 <!-- Plugins: entries for plugins that bring a view (hidden while there are none) -->
                 <StackPanel x:Name="PluginNav" Visibility="Collapsed">
-                    <TextBlock Text="Plugins" Style="{StaticResource SectionHeader}" />
-                    <ListBox x:Name="PluginList" Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
+                    <Button Style="{StaticResource SectionHeaderButton}" Content="Plugins" DataContext="{Binding PluginsSection}"
+                            AutomationProperties.AutomationId="SectionPlugins" />
+                    <ListBox x:Name="PluginList" ItemContainerStyle="{StaticResource NavItem}"
                              SelectionChanged="PluginList_SelectionChanged" AutomationProperties.AutomationId="PluginList">
+                        <ListBox.Style>
+                            <Style TargetType="ListBox" BasedOn="{StaticResource NavListBox}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PluginsSection.IsCollapsed}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.Style>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel>
@@ -189,7 +370,8 @@
                     </ListBox>
                 </StackPanel>
 
-                <TextBlock Text="Chats" Style="{StaticResource SectionHeader}" />
+                <Button Style="{StaticResource SectionHeaderButton}" Content="Chats" DataContext="{Binding ChatsSection}"
+                        AutomationProperties.AutomationId="SectionChats" />
             </StackPanel>
 
             <!-- Version + plugin overview (bottom) -->
@@ -205,48 +387,57 @@
 
             <!-- Knowledge (bottom) -->
             <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,8">
-                <DockPanel>
-                    <Border DockPanel.Dock="Right" Background="{StaticResource AccentSoftBrush}" CornerRadius="9" Padding="7,1" VerticalAlignment="Bottom" Margin="0,0,0,6">
-                        <TextBlock Text="{Binding Knowledge.Count}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentHoverBrush}" />
-                    </Border>
-                    <TextBlock Text="{loc:L De='Wissen', En='Knowledge'}" Style="{StaticResource SectionHeader}" />
-                </DockPanel>
-                <ListBox x:Name="KnowledgeList" ItemsSource="{Binding Knowledge}" SelectedItem="{Binding SelectedKnowledge}" MaxHeight="180"
-                         Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
-                         PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" MouseDoubleClick="KnowledgeList_MouseDoubleClick">
-                    <ListBox.InputBindings>
-                        <KeyBinding Key="Delete" Command="{Binding DeleteKnowledgeCommand}" />
-                    </ListBox.InputBindings>
-                    <ListBox.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="{loc:L De='Anzeigen', En='Show'}" Click="ShowKnowledge_Click" />
-                            <Separator />
-                            <MenuItem Header="{loc:L De='Löschen …', En='Delete …'}" InputGestureText="{loc:L De='Entf', En='Del'}" Command="{Binding DeleteKnowledgeCommand}" />
-                        </ContextMenu>
-                    </ListBox.ContextMenu>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" ToolTip="{Binding Content}">
-                                <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
-                                           Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock Text="{loc:L De='Sag „/remember …“, um etwas dauerhaft zu merken.', En='Say “/remember …” to keep something permanently.'}" FontSize="12" Foreground="{StaticResource MutedBrush}"
-                           TextWrapping="Wrap" Margin="4,4,0,0">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Visibility" Value="Collapsed" />
+                <Button Style="{StaticResource SectionHeaderButton}" Content="{loc:L De='Wissen', En='Knowledge'}" DataContext="{Binding KnowledgeSection}"
+                        AutomationProperties.AutomationId="SectionKnowledge" />
+                <StackPanel>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding Knowledge.Count}" Value="0">
-                                    <Setter Property="Visibility" Value="Visible" />
+                                <DataTrigger Binding="{Binding KnowledgeSection.IsCollapsed}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+                    </StackPanel.Style>
+                    <ListBox x:Name="KnowledgeList" ItemsSource="{Binding KnowledgeSection.VisibleItems}" SelectedItem="{Binding SelectedKnowledge}" MaxHeight="180"
+                             AutomationProperties.AutomationId="KnowledgeList"
+                             Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
+                             PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" MouseDoubleClick="KnowledgeList_MouseDoubleClick">
+                        <ListBox.InputBindings>
+                            <KeyBinding Key="Delete" Command="{Binding DeleteKnowledgeCommand}" />
+                        </ListBox.InputBindings>
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{loc:L De='Anzeigen', En='Show'}" Click="ShowKnowledge_Click" />
+                                <Separator />
+                                <MenuItem Header="{loc:L De='Löschen …', En='Delete …'}" InputGestureText="{loc:L De='Entf', En='Del'}" Command="{Binding DeleteKnowledgeCommand}" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" ToolTip="{Binding Content}">
+                                    <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Style="{StaticResource MoreLinkButton}" DataContext="{Binding KnowledgeSection}" AutomationProperties.AutomationId="KnowledgeMore" />
+                    <TextBlock Text="{loc:L De='Sag „/remember …“, um etwas dauerhaft zu merken.', En='Say “/remember …” to keep something permanently.'}" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap" Margin="4,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Knowledge.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
             </StackPanel>
 
             <!-- Notice with undo (e.g. after archiving) -->
@@ -267,31 +458,51 @@
                 </DockPanel>
             </Border>
 
-            <!-- Threads -->
-            <ListBox x:Name="ThreadList" ItemsSource="{Binding Threads}" SelectedItem="{Binding SelectedThread}" Margin="16,0,16,8"
-                     Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
-                     MouseDoubleClick="ThreadList_MouseDoubleClick" PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
-                <ListBox.InputBindings>
-                    <KeyBinding Key="F2" Command="{Binding BeginRenameCommand}" />
-                    <KeyBinding Key="Delete" Command="{Binding DeleteThreadCommand}" />
-                </ListBox.InputBindings>
-                <ListBox.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="{loc:L De='Umbenennen', En='Rename'}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
-                        <MenuItem Header="{loc:L De='Archivieren', En='Archive'}" Command="{Binding ArchiveThreadCommand}"
-                                  Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
-                        <MenuItem Header="{loc:L De='Wiederherstellen', En='Restore'}" Command="{Binding RestoreThreadCommand}"
-                                  Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
-                        <Separator />
-                        <MenuItem Header="{loc:L De='Löschen …', En='Delete …'}" InputGestureText="{loc:L De='Entf', En='Del'}" Command="{Binding DeleteThreadCommand}" />
-                    </ContextMenu>
-                </ListBox.ContextMenu>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+            <!-- Threads: list and "N weitere" scroll together, the link sits right under the last entry -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="16,0,16,8">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ChatsSection.IsCollapsed}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+                <ListBox x:Name="ThreadList" ItemsSource="{Binding ChatsSection.VisibleItems}" SelectedItem="{Binding SelectedThread}"
+                         AutomationProperties.AutomationId="ThreadList"
+                         Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
+                         MouseDoubleClick="ThreadList_MouseDoubleClick" PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="ListBox">
+                            <ItemsPresenter />
+                        </ControlTemplate>
+                    </ListBox.Template>
+                    <ListBox.InputBindings>
+                        <KeyBinding Key="F2" Command="{Binding BeginRenameCommand}" />
+                        <KeyBinding Key="Delete" Command="{Binding DeleteThreadCommand}" />
+                    </ListBox.InputBindings>
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{loc:L De='Umbenennen', En='Rename'}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+                            <MenuItem Header="{loc:L De='Archivieren', En='Archive'}" Command="{Binding ArchiveThreadCommand}"
+                                      Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+                            <MenuItem Header="{loc:L De='Wiederherstellen', En='Restore'}" Command="{Binding RestoreThreadCommand}"
+                                      Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+                            <Separator />
+                            <MenuItem Header="{loc:L De='Löschen …', En='Delete …'}" InputGestureText="{loc:L De='Entf', En='Del'}" Command="{Binding DeleteThreadCommand}" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Style="{StaticResource MoreLinkButton}" DataContext="{Binding ChatsSection}" AutomationProperties.AutomationId="ChatsMore" />
+                </StackPanel>
+            </ScrollViewer>
         </DockPanel>
 
         <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Style="{StaticResource SplitterGrip}" MouseDoubleClick="SidebarSplitter_DoubleClick"
@@ -424,14 +635,19 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBox x:Name="InputBox" Style="{StaticResource BareTextBox}" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.AutomationId="InputBox"
                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="220" VerticalScrollBarVisibility="Auto"
                                  FontSize="15" PreviewKeyDown="InputBox_PreviewKeyDown" />
-                        <TextBlock Text="{loc:L De='Schreib Sparky eine Nachricht …', En='Write Sparky a message …'}" Foreground="{StaticResource MutedBrush}" FontSize="15" IsHitTestVisible="False"
+                        <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="15" IsHitTestVisible="False"
                                    Margin="2,0,0,0" VerticalAlignment="Top">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{loc:L De='Schreib Sparky eine Nachricht …', En='Write Sparky a message …'}" />
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanSteer}" Value="True">
+                                            <Setter Property="Text" Value="{loc:L De='Hinweis an Sparky – er sieht ihn vor seinem nächsten Schritt …', En='Hint for Sparky – he sees it before his next step …'}" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding Text, ElementName=InputBox}" Value="">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
@@ -441,13 +657,30 @@
                         </TextBlock>
 
                         <DockPanel Grid.Row="1" Margin="0,6,0,0">
-                            <!-- Send / Stop -->
-                            <Grid DockPanel.Dock="Right">
+                            <!-- Send (while Sparky works: send a hint) / Stop -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="SendButton" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}"
-                                        Width="36" Height="36" Padding="0" ToolTip="{loc:L De='Senden (Enter)', En='Send (Enter)'}">
+                                        AutomationProperties.AutomationId="SendButton"
+                                        Width="36" Height="36" Padding="0">
+                                    <Button.ToolTip>
+                                        <ToolTip>
+                                            <TextBlock>
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{loc:L De='Senden (Enter)', En='Send (Enter)'}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding CanSteer}" Value="True">
+                                                                <Setter Property="Text" Value="{loc:L De='Hinweis an Sparky senden (Enter) – er sieht ihn vor seinem nächsten Schritt', En='Send a hint to Sparky (Enter) – he sees it before his next step'}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </ToolTip>
+                                    </Button.ToolTip>
                                     <TextBlock Text="&#xE724;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" />
                                 </Button>
-                                <Button Style="{StaticResource OutlineButton}" Command="{Binding CancelCommand}" Width="36" Height="36" Padding="0" ToolTip="{loc:L De='Stopp', En='Stop'}">
+                                <Button Style="{StaticResource OutlineButton}" Command="{Binding CancelCommand}" Width="36" Height="36" Padding="0" Margin="6,0,0,0" ToolTip="{loc:L De='Stopp', En='Stop'}">
                                     <Button.Visibility>
                                         <Binding Path="IsBusy">
                                             <Binding.Converter>
@@ -457,7 +690,7 @@
                                     </Button.Visibility>
                                     <Border Width="11" Height="11" CornerRadius="2" Background="{StaticResource TextBrush}" />
                                 </Button>
-                            </Grid>
+                            </StackPanel>
 
                             <!-- Model -->
                             <ComboBox DockPanel.Dock="Left" x:Name="ModelSelector" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"

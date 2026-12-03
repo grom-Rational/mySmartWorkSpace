@@ -11,11 +11,12 @@ public sealed class FileUserSettings(string path) : IUserSettings
     public const string ThemeLight = "light";
     public const string ThemeDark = "dark";
 
-    private sealed record Data(string? Model, string? Language = null, string? Theme = null);
+    private sealed record Data(string? Model, string? Language = null, string? Theme = null, string[]? CollapsedSections = null);
 
     private string? _model;
     private string _language = Loc.German;
     private string _theme = ThemeSystem;
+    private HashSet<string> _collapsed = [];
     private bool _loaded;
 
     public string? Model
@@ -63,6 +64,21 @@ public sealed class FileUserSettings(string path) : IUserSettings
         }
     }
 
+    public IReadOnlySet<string> CollapsedSections
+    {
+        get
+        {
+            Load();
+            return new HashSet<string>(_collapsed);
+        }
+        set
+        {
+            Load();
+            _collapsed = [.. value];
+            Save();
+        }
+    }
+
     public static string NormalizeTheme(string? theme) => theme?.Trim().ToLowerInvariant() switch
     {
         ThemeLight => ThemeLight,
@@ -75,7 +91,7 @@ public sealed class FileUserSettings(string path) : IUserSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new Data(_model, _language, _theme), new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(path, JsonSerializer.Serialize(new Data(_model, _language, _theme, [.. _collapsed.Order()]), new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -98,6 +114,7 @@ public sealed class FileUserSettings(string path) : IUserSettings
                 _model = data.Model;
                 _language = Loc.Normalize(data.Language);
                 _theme = NormalizeTheme(data.Theme);
+                _collapsed = [.. data.CollapsedSections ?? []];
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

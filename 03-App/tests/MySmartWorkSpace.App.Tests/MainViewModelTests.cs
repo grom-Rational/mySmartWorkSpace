@@ -336,7 +336,235 @@ public sealed class MainViewModelTests : IAsyncLifetime
 
         Assert.Equal(
             [(ChatRole.User, "los"), (ChatRole.Assistant, "Ich schaue nach."), (ChatRole.Tool, "browser_navigate {\"url\":\"https://x.de\"}"), (ChatRole.Assistant, "Fertig.")],
-            _vm.Messages.Select(m => (m.Role, m.Text)));
+            _vm.Messages.Select(m => (m.Role, m.Activity?.Steps.Single().Title ?? m.Text)));
+    }
+
+    [Fact]
+    public async Task Activity_ShowsThoughtsAndSteps_FoldsAfterwards_AndStoresOnlyStepsWithShortenedResults()
+    {
+        var longResult = new string('r', ActivityLimits.StoredMax + 500);
+        _agent.Enqueue(
+            new AgentReasoningDelta("t1", "Ich prüfe "),
+            new AgentReasoningDelta("t1", "die Seite."),
+            new AgentIntent("Seite lesen"),
+            new AgentToolStarted("browser_read", "{\"url\":\"https://x.de\"}", "c1"),
+            new AgentToolCompleted("browser_read", true, "c1", longResult),
+            new AgentToolStarted("browser_click", "{}", "c2"),
+            new AgentToolCompleted("browser_click", false, "c2", "Element nicht gefunden"),
+            new AgentMessage("Fertig."),
+            new AgentTurnCompleted());
+        _vm.Input = "los";
+
+        await _vm.SendAsync();
+
+        var block = _vm.Messages.Single(m => m.Role == ChatRole.Tool).Activity!;
+        Assert.Equal([ActivityKind.Thought, ActivityKind.Intent, ActivityKind.Tool, ActivityKind.Tool], block.Steps.Select(s => s.Kind));
+        Assert.Equal("Ich prüfe die Seite.", block.Steps[0].Body);
+        Assert.False(block.IsLive);
+        Assert.False(block.IsExpanded);
+        Assert.Equal(2, block.StepCount);
+        Assert.Equal(1, block.ErrorCount);
+        Assert.Contains("2 Schritte", block.Summary);
+        Assert.Contains("1 Fehler", block.Summary);
+        Assert.Equal(longResult, block.Steps[2].Result);
+        Assert.Equal(StepState.Failed, block.Steps[3].State);
+
+        var stored = (await new FileChatRepository(_layout).GetMessagesAsync("allgemein", _vm.SelectedThread!.Id)).Where(m => m.Role == ChatRole.Tool).ToList();
+        Assert.Equal(2, stored.Count);
+        Assert.Equal("{\"url\":\"https://x.de\"}", stored[0].Arguments);
+        Assert.Equal(ActivityLimits.Shorten(longResult, ActivityLimits.StoredMax), stored[0].Result);
+        Assert.Equal((true, false), (stored[0].Success, stored[1].Success));
+        Assert.Null(stored[1].Arguments);
+        Assert.DoesNotContain(stored, m => m.Text.Contains("prüfe"));
+    }
+
+    [Fact]
+    public async Task Activity_RestoredFromStorage_AsOneFoldedBlock_WithoutThoughts()
+    {
+        _agent.Enqueue(
+            new AgentReasoningDelta("t1", "Denken"),
+            new AgentToolStarted("a", "{}", "1"), new AgentToolCompleted("a", true, "1", "ok"),
+            new AgentToolStarted("b", "{}", "2"), new AgentToolCompleted("b", true, "2", "ok"),
+            new AgentMessage("Fertig."), new AgentTurnCompleted());
+        _vm.Input = "los";
+        await _vm.SendAsync();
+        var thread = _vm.SelectedThread!;
+
+        await _vm.SelectThreadAsync(null);
+        await _vm.SelectThreadAsync(thread);
+
+        Assert.Equal([ChatRole.User, ChatRole.Tool, ChatRole.Assistant], _vm.Messages.Select(m => m.Role));
+        var block = _vm.Messages[1].Activity!;
+        Assert.Equal(["a", "b"], block.Steps.Select(s => s.Title));
+        Assert.All(block.Steps, s => Assert.Equal(ActivityKind.Tool, s.Kind));
+        Assert.False(block.IsExpanded);
+    }
+
+    [Fact]
+    public async Task Activity_ToolWithoutCallId_IsMatchedByName_AndUnfinishedStepsEndAsUnknown()
+    {
+        _agent.Enqueue(
+            new AgentToolStarted("slow", "{}"), new AgentToolStarted("fast", "{}"),
+            new AgentToolCompleted("fast", true),
+            new AgentTurnCompleted());
+        _vm.Input = "los";
+
+        await _vm.SendAsync();
+
+        var steps = _vm.Messages.Single(m => m.Role == ChatRole.Tool).Activity!.Steps;
+        Assert.Equal([StepState.Unknown, StepState.Succeeded], steps.Select(s => s.State));
+    }
+
+    [Fact]
+    public async Task Activity_ModelWithoutThoughts_GetsANote()
+    {
+        _agent.Enqueue(new AgentToolStarted("a", "{}", "1"), new AgentToolCompleted("a", true, "1"), new AgentMessage("ok"), new AgentTurnCompleted());
+        _vm.Input = "los";
+
+        await _vm.SendAsync();
+
+        Assert.True(_vm.Messages.Single(m => m.Role == ChatRole.Tool).Activity!.ShowNoThoughtsNote);
+    }
+
+    [Fact]
+    public async Task Steering_DuringTurn_IsDeliveredWithoutStopping_AndShownAsUserMessage()
+    {
+        var started = new TaskCompletionSource();
+        var finish = new TaskCompletionSource();
+        _agent.Scripts.Enqueue((_, _, ct) => Gated(started, finish, ct));
+        _vm.Input = "Aufgabe";
+        var send = _vm.SendAsync();
+        await started.Task;
+
+        _vm.Input = "Nimm lieber Variante B";
+        Assert.True(_vm.CanSteer);
+        Assert.True(_vm.SendCommand.CanExecute(null));
+        await _vm.SendAsync();
+
+        Assert.Equal(["Nimm lieber Variante B"], _agent.Steered);
+        Assert.Equal(string.Empty, _vm.Input);
+        Assert.True(_vm.IsBusy);
+        Assert.Equal((ChatRole.User, "Nimm lieber Variante B"), (_vm.Messages[^1].Role, _vm.Messages[^1].Text));
+
+        finish.SetResult();
+        await send;
+        var stored = await new FileChatRepository(_layout).GetMessagesAsync("allgemein", _vm.SelectedThread!.Id);
+        Assert.Contains(stored, m => m.Role == ChatRole.User && m.Text == "Nimm lieber Variante B");
+        Assert.Empty(_agent.Scripts);
+    }
+
+    [Fact]
+    public async Task Steering_NotDelivered_WaitsAndGoesOutAsNormalMessageAfterTheTurn()
+    {
+        _agent.SteerResult = false;
+        var started = new TaskCompletionSource();
+        var finish = new TaskCompletionSource();
+        var prompts = new List<string>();
+        _agent.Scripts.Enqueue((_, _, ct) => Gated(started, finish, ct));
+        _agent.Scripts.Enqueue((_, p, ct) => { prompts.Add(p); return Play(ct, new AgentMessage("ok"), new AgentTurnCompleted()); });
+        _vm.Input = "Aufgabe";
+        var send = _vm.SendAsync();
+        await started.Task;
+
+        _vm.Input = "Noch ein Hinweis";
+        await _vm.SendAsync();
+        Assert.Equal(string.Empty, _vm.Input);
+        Assert.DoesNotContain(_vm.Messages, m => m.Text == "Noch ein Hinweis");
+
+        finish.SetResult();
+        await send;
+
+        Assert.Equal(["Noch ein Hinweis"], prompts);
+        Assert.Contains(_vm.Messages, m => m.Role == ChatRole.User && m.Text == "Noch ein Hinweis");
+        Assert.False(_vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task Steering_NotDelivered_AfterStop_ReturnsTheHintToTheInputBox()
+    {
+        _agent.SteerResult = false;
+        var started = new TaskCompletionSource();
+        _agent.Scripts.Enqueue((_, _, ct) => Endless(started, ct));
+        _vm.Input = "Aufgabe";
+        var send = _vm.SendAsync();
+        await started.Task;
+        _vm.Input = "Hinweis";
+        await _vm.SendAsync();
+
+        _vm.CancelCommand.Execute(null);
+        await send;
+
+        Assert.Equal("Hinweis", _vm.Input);
+        Assert.Empty(_agent.Scripts);
+    }
+
+    [Fact]
+    public async Task Sidebar_ChatsShowSevenThenMore_AndSelectedChatStaysVisible()
+    {
+        var chats = new FileChatRepository(_layout);
+        for (var i = 0; i < 10; i++)
+        {
+            await chats.CreateThreadAsync("allgemein", $"Chat {i}");
+            await Task.Delay(5);
+        }
+
+        await _vm.SelectProjectAsync(_vm.Projects[1]);
+        await _vm.SelectProjectAsync(_vm.Projects[0]);
+        var section = _vm.ChatsSection;
+
+        Assert.Equal(MainViewModel.ChatsVisibleLimit, section.VisibleItems.Count);
+        Assert.Equal(10, section.Count);
+        Assert.Equal(3, section.HiddenCount);
+        Assert.Equal("3 weitere", section.MoreText);
+
+        var last = _vm.Threads[^1];
+        await _vm.SelectThreadAsync(last);
+        Assert.Equal(MainViewModel.ChatsVisibleLimit, section.VisibleItems.Count);
+        Assert.Equal(last, section.VisibleItems[^1]);
+        Assert.Equal(_vm.Threads.Take(6), section.VisibleItems.Take(6));
+
+        section.ToggleShowAllCommand.Execute(null);
+        Assert.Equal(10, section.VisibleItems.Count);
+        Assert.Equal("Weniger", section.MoreText);
+        section.ToggleShowAllCommand.Execute(null);
+        Assert.Equal(MainViewModel.ChatsVisibleLimit, section.VisibleItems.Count);
+    }
+
+    [Fact]
+    public async Task Sidebar_FewEntries_NoMoreLink_AndKnowledgeLimitIsFive()
+    {
+        await _vm.SelectThreadAsync(null);
+        Assert.False(_vm.ChatsSection.CanToggleMore);
+
+        var knowledge = new FileKnowledgeBaseFactory(_layout).For("allgemein");
+        for (var i = 0; i < 6; i++)
+        {
+            await knowledge.SaveAsync($"Eintrag {i}", [], $"Inhalt {i}");
+        }
+
+        await _vm.SelectProjectAsync(_vm.Projects[0]);
+
+        Assert.Equal(MainViewModel.KnowledgeVisibleLimit, _vm.KnowledgeSection.VisibleItems.Count);
+        Assert.Equal(6, _vm.KnowledgeSection.Count);
+        Assert.Equal("1 weitere", _vm.KnowledgeSection.MoreText);
+    }
+
+    [Fact]
+    public async Task Sidebar_CollapsedState_IsRemembered_ShowAllIsNot()
+    {
+        _vm.KnowledgeSection.ToggleCollapseCommand.Execute(null);
+        _vm.PluginsSection.ToggleCollapseCommand.Execute(null);
+        _vm.PluginsSection.ToggleCollapseCommand.Execute(null);
+        _vm.ChatsSection.ToggleShowAllCommand.Execute(null);
+
+        await _vm.DisposeAsync();
+        _vm = CreateVm();
+        await _vm.InitializeAsync();
+
+        Assert.True(_vm.KnowledgeSection.IsCollapsed);
+        Assert.False(_vm.PluginsSection.IsCollapsed);
+        Assert.False(_vm.ChatsSection.IsCollapsed);
+        Assert.False(_vm.ChatsSection.ShowAll);
     }
 
     [Fact]
@@ -409,6 +637,8 @@ public sealed class MainViewModelTests : IAsyncLifetime
         var send = _vm.SendAsync();
         await started.Task;
         _vm.Input = "y";
+        Assert.True(_vm.SendCommand.CanExecute(null)); // a hint for the running turn
+        _vm.Input = "";
         Assert.False(_vm.SendCommand.CanExecute(null));
         _vm.CancelCommand.Execute(null);
         await send;
@@ -614,10 +844,28 @@ public sealed class MainViewModelTests : IAsyncLifetime
 
         Assert.Equal(["Klick auf Senden", Core.Skills.SkillReviewPolicy.ReviewPrompt], prompts);
         Assert.Equal([ChatRole.User, ChatRole.Tool, ChatRole.Assistant, ChatRole.Tool], vm.Messages.Select(m => m.Role));
-        Assert.Equal("Website-Skill aktualisiert", vm.Messages[^1].Text);
+        Assert.Equal("Website-Skill aktualisiert", vm.Messages[^1].Activity!.Steps.Single().Title);
         Assert.DoesNotContain(vm.Messages, m => m.Text == "OK" || m.Text.Contains("skill review"));
         Assert.Equal("Bereit", vm.Status);
         Assert.Empty(_agent.Scripts);
+    }
+
+    [Fact]
+    public async Task SkillReview_SeveralUpdates_ShareOneBlock()
+    {
+        await using var vm = new MainViewModel(
+            new FileProjectRepository(_layout), new FileChatRepository(_layout), new FileKnowledgeBaseFactory(_layout),
+            _agent, _browser, skillReview: new Core.Skills.SkillReviewPolicy());
+        await vm.InitializeAsync();
+        _agent.Scripts.Enqueue((_, _, ct) => Play(ct, new AgentToolStarted("browser_click", "{}"), new AgentToolCompleted("browser_click", true), new AgentMessage("Erledigt.")));
+        _agent.Scripts.Enqueue((_, _, ct) => Play(ct, new AgentToolStarted("site_skill_update", "{}"), new AgentToolStarted("site_skill_update", "{}"), new AgentMessage("OK")));
+
+        vm.Input = "Klick";
+        await vm.SendAsync();
+
+        Assert.Equal([ChatRole.User, ChatRole.Tool, ChatRole.Assistant, ChatRole.Tool], vm.Messages.Select(m => m.Role));
+        Assert.Equal(2, vm.Messages[^1].Activity!.Steps.Count);
+        Assert.Equal(2, (await new FileChatRepository(_layout).GetMessagesAsync("allgemein", vm.SelectedThread!.Id)).Count(m => m.Text == "Website-Skill aktualisiert"));
     }
 
     [Fact]
@@ -654,6 +902,15 @@ public sealed class MainViewModelTests : IAsyncLifetime
         _browser,
         dialogs: dialogs,
         settings: new FileUserSettings(_layout.SettingsFile));
+
+    private static async IAsyncEnumerable<AgentEvent> Gated(TaskCompletionSource started, TaskCompletionSource finish, [EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return new AgentTextDelta("läuft");
+        started.TrySetResult();
+        await finish.Task.WaitAsync(ct);
+        yield return new AgentMessage("fertig");
+        yield return new AgentTurnCompleted();
+    }
 
     private static async IAsyncEnumerable<AgentEvent> Endless(TaskCompletionSource started, [EnumeratorCancellation] CancellationToken ct)
     {
