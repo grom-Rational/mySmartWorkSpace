@@ -5,9 +5,12 @@
   1. Checks the version (X.Y.Z) and the share: reachable and writable (up to 5 attempts with 5 s pause, see -ReachAttempts / -ReachDelaySeconds)
      and that the version is higher than the latest one on the share (-Force skips that).
   2. Runs all tests (-SkipTests skips them).
-  3. Builds the setup with package-setup.ps1 (the share is the feed for delta packages); -SkipBuild uses the existing artifacts\releases.
+  3. Builds the setup with package-setup.ps1 (without earlier releases, so the index lists only this version); -SkipBuild uses the existing artifacts\releases.
   4. Checks the share again, then publishes with publish-to-share.ps1 (every file is hash-checked before it becomes visible, the index files come last).
   5. Checks the share a third time and compares the SHA256 of this version's files and of the index files with the local ones.
+  6. Only then removes everything of older versions from the share (packages mySmartWorkSpaceApp-*.nupkg not in the new index, *.partial leftovers)
+     and checks the share a fourth time. Other files (plugins folder, other installers) are never touched. -KeepOldVersions skips the cleanup
+     and uses the share as feed for delta packages instead.
   Nothing is installed. If the repository path is long, a temporary short drive letter is mapped for build and tests
   (known problem: paths > 260 characters in the Copilot project's obj folder); -NoShortPath turns that off.
 .PARAMETER Version
@@ -25,6 +28,7 @@ param(
   [switch]$SkipBuild,
   [switch]$Force,
   [switch]$NoShortPath,
+  [switch]$KeepOldVersions,
   [int]$ReachAttempts = 5,
   [int]$ReachDelaySeconds = 5
 )
@@ -104,7 +108,8 @@ try {
     }
     Step 'Build setup'
     $feed = @{}
-    if (Test-Path -LiteralPath (Join-Path $Share 'releases.win.json')) { $feed.Feed = $Share }   # earlier releases -> delta packages
+    # With cleanup (default) the index lists only this version, so no earlier packages are needed (no delta packages, clients download the full package).
+    if ($KeepOldVersions -and (Test-Path -LiteralPath (Join-Path $Share 'releases.win.json'))) { $feed.Feed = $Share }   # earlier releases -> delta packages
     & (Join-Path $work 'build\package-setup.ps1') -Version $Version @feed
   }
 
@@ -136,7 +141,28 @@ try {
   $now = Get-ShareLatestVersion
   if (-not $now -or $now -ne [version]$Version) { throw "The share's index says latest = '$now', expected $Version." }
 
-  Write-Host "`nRelease $Version published and verified. Nothing was installed." -ForegroundColor Green
+  if (-not $KeepOldVersions) {
+    Step 'Clean up old versions'
+    # Only after the new version is published and verified. Only the app's release packages and leftovers of aborted copies are removed;
+    # everything else in the folder (e.g. the plugins folder, other installers) stays untouched.
+    $keep = @($assets | ForEach-Object { $_.FileName })
+    $stale = @(Get-ChildItem -LiteralPath $Share -File -ErrorAction Stop | Where-Object {
+        ($_.Name -like 'mySmartWorkSpaceApp-*.nupkg' -and $_.Name -notin $keep) -or $_.Name -like 'mySmartWorkSpaceApp-*.partial' -or $_.Name -like '.deploy-probe-*.tmp'
+      })
+    if (-not $stale) { Write-Host 'Nothing to remove.' }
+    foreach ($f in $stale) {
+      Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
+      Write-Host "Removed $($f.Name)"
+    }
+    Wait-ShareReady 'after cleanup'
+    foreach ($name in $keep + 'mySmartWorkSpaceApp-win-Setup.exe' + 'releases.win.json') {
+      if (-not (Test-Path -LiteralPath (Join-Path $Share $name))) { throw "Missing on the share after cleanup: $name" }
+    }
+    $left = @(Get-ChildItem -LiteralPath $Share -File -Filter 'mySmartWorkSpaceApp-*.nupkg' | Where-Object { $_.Name -notin $keep })
+    if ($left) { throw "Old packages still on the share: $($left.Name -join ', ')" }
+  }
+
+  Write-Host "`nRelease $Version published and verified$(if (-not $KeepOldVersions) { ', old versions removed' }). Nothing was installed." -ForegroundColor Green
 }
 finally {
   if ($drive) { Set-Location $env:SystemDrive\; subst "${drive}:" /D | Out-Null }
