@@ -20,6 +20,7 @@
       stage.appendChild(wrap);
       Chart.defaults.animation = false;
       Chart.defaults.font.family = '"Segoe UI Variable Text", "Segoe UI", sans-serif';
+      Chart.defaults.font.size = 14;
       const config = opt.config;
       config.options = config.options || {};
       config.options.animation = false;

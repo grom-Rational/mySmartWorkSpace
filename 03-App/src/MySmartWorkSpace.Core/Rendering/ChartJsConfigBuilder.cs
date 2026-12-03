@@ -155,7 +155,7 @@ public static class ChartJsConfigBuilder
                 ["display"] = true,
                 ["text"] = spec.Title,
                 ["color"] = text,
-                ["font"] = new JsonObject { ["size"] = 15, ["weight"] = "bold" },
+                ["font"] = new JsonObject { ["size"] = 17, ["weight"] = "bold" },
                 ["padding"] = new JsonObject { ["bottom"] = 12 },
             };
 
