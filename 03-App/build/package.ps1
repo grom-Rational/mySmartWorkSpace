@@ -21,12 +21,14 @@ dotnet publish (Join-Path $root 'src\MySmartWorkSpace.App\MySmartWorkSpace.App.c
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 if (-not (Test-Path (Join-Path $publish 'mySmartWorkSpace.exe'))) { throw 'mySmartWorkSpace.exe missing in publish output' }
+# The in-process Copilot runtime (copilot_runtime.dll) must be there; runtime.node is its duplicate and is left out on purpose (see App.csproj).
+if (-not (Test-Path (Join-Path $publish 'runtimes\win-x64\native\copilot_runtime.dll'))) { throw 'copilot_runtime.dll missing in publish output' }
 
 $readme = @"
 mySmartWorkSpace $Version (portable)
 
 Start: mySmartWorkSpace.exe (no installation, no admin rights needed).
-This is the portable zip. The recommended way is the setup (mySmartWorkSpaceApp-win-Setup.exe on the Rational share),
+This is the portable zip. The recommended way is the setup (mySmartWorkSpace-Setup.exe on the Rational share),
 which also updates itself.
 Data (projects, chats, knowledge, skills, browser login): %LOCALAPPDATA%\mySmartWorkSpace
 Requirements: Windows 10/11 x64, Microsoft Edge WebView2 Runtime (part of Windows 11 / current Edge),

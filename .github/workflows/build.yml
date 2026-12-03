@@ -165,6 +165,8 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Setup missing: $setup" }
           if (-not (Test-Path "artifacts/releases/mySmartWorkSpaceApp-$env:VERSION-full.nupkg")) { throw 'Update package (nupkg) missing' }
           if (-not (Test-Path 'artifacts/releases/releases.win.json')) { throw 'releases.win.json missing' }
+          if (-not (Test-Path 'artifacts/releases/mySmartWorkSpace-Setup.exe')) { throw 'Launcher (mySmartWorkSpace-Setup.exe) missing' }
+          if (-not (Test-Path "$setup.sha256")) { throw 'Setup hash file missing' }
           $setupMb = [math]::Round((Get-Item $setup).Length / 1MB, 1)
           if ($setupMb -lt 50) { throw "Setup suspiciously small: $setupMb MB" }
           $zip = "artifacts/mySmartWorkSpace-$env:VERSION-win-x64.zip"

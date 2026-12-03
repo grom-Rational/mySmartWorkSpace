@@ -118,9 +118,9 @@ try {
   $assets = (Get-Content $indexFile -Raw | ConvertFrom-Json).Assets
   if (-not ($assets | Where-Object { $_.Type -eq 'Full' -and $_.Version -eq $Version })) { throw "$releases does not contain version $Version (built with another version?)" }
   $mine = @($assets | Where-Object { $_.Version -eq $Version } | ForEach-Object { $_.FileName })
-  $verify = @($mine) + @('mySmartWorkSpaceApp-win-Setup.exe', 'mySmartWorkSpaceApp-win-Portable.zip', 'RELEASES', 'assets.win.json', 'releases.win.json') |
+  $verify = @($mine) + @('mySmartWorkSpaceApp-win-Setup.exe', 'mySmartWorkSpaceApp-win-Setup.exe.sha256', 'mySmartWorkSpace-Setup.exe', 'mySmartWorkSpaceApp-win-Portable.zip', 'RELEASES', 'assets.win.json', 'releases.win.json') |
     Where-Object { Test-Path (Join-Path $releases $_) } | Select-Object -Unique
-  foreach ($f in $mine + 'mySmartWorkSpaceApp-win-Setup.exe') { if (-not (Test-Path (Join-Path $releases $f))) { throw "Missing: $(Join-Path $releases $f)" } }
+  foreach ($f in $mine + 'mySmartWorkSpaceApp-win-Setup.exe' + 'mySmartWorkSpace-Setup.exe') { if (-not (Test-Path (Join-Path $releases $f))) { throw "Missing: $(Join-Path $releases $f)" } }
 
   Step 'Publish'
   Wait-ShareReady 'before publishing'
@@ -155,7 +155,7 @@ try {
       Write-Host "Removed $($f.Name)"
     }
     Wait-ShareReady 'after cleanup'
-    foreach ($name in $keep + 'mySmartWorkSpaceApp-win-Setup.exe' + 'releases.win.json') {
+    foreach ($name in $keep + 'mySmartWorkSpaceApp-win-Setup.exe' + 'mySmartWorkSpace-Setup.exe' + 'releases.win.json') {
       if (-not (Test-Path -LiteralPath (Join-Path $Share $name))) { throw "Missing on the share after cleanup: $name" }
     }
     $left = @(Get-ChildItem -LiteralPath $Share -File -Filter 'mySmartWorkSpaceApp-*.nupkg' | Where-Object { $_.Name -notin $keep })

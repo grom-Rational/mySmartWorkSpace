@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Publishes a mySmartWorkSpace setup build (Velopack release folder) to the internal share.
-  Clients read the share for updates, and users start Setup.exe from there.
+  Clients read the share for updates, and users start mySmartWorkSpace-Setup.exe (the launcher) from there.
 .DESCRIPTION
   The index files (releases.win.json etc.) are copied last, so a client never sees a version whose
   packages are not complete yet. Older release files on the share are kept.
@@ -67,6 +67,12 @@ try {
   function Copy-Safely([string]$name) {
     $target = Join-Path $Share $name
     $partial = "$target.partial"
+    # The launcher is byte-identical between releases and may be running from the share right now: leave it alone then.
+    if ($name -eq 'mySmartWorkSpace-Setup.exe' -and (Test-Path $target) -and
+        (Get-FileHash $target -Algorithm SHA256).Hash -eq (Get-FileHash (Join-Path $Source $name) -Algorithm SHA256).Hash) {
+      Write-Host "Unchanged $name"
+      return
+    }
     Copy-Item (Join-Path $Source $name) $partial -Force
     # Never make a damaged copy visible: compare the hash before the file gets its final name.
     if ((Get-FileHash $partial -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $Source $name) -Algorithm SHA256).Hash) {
@@ -77,8 +83,14 @@ try {
   }
 
   # 1) packages, 2) installer files, 3) index files (the clients' entry point) last.
+  # The hash file of the setup is written right after the setup itself (the launcher compares them).
+  $setupName = 'mySmartWorkSpaceApp-win-Setup.exe'
+  $hashFile = "$setupName.sha256"
+  if (-not (Test-Path (Join-Path $Source $hashFile))) {
+    (Get-FileHash (Join-Path $Source $setupName) -Algorithm SHA256).Hash | Set-Content (Join-Path $Source $hashFile) -Encoding ascii
+  }
   $packages = Get-ChildItem $Source -Filter *.nupkg | Select-Object -ExpandProperty Name
-  $installers = 'mySmartWorkSpaceApp-win-Setup.exe', 'mySmartWorkSpaceApp-win-Portable.zip' | Where-Object { Test-Path (Join-Path $Source $_) }
+  $installers = $setupName, $hashFile, 'mySmartWorkSpaceApp-win-Portable.zip', 'mySmartWorkSpace-Setup.exe' | Where-Object { Test-Path (Join-Path $Source $_) }
   $indexes = 'RELEASES', 'assets.win.json', 'releases.win.json' | Where-Object { Test-Path (Join-Path $Source $_) }
   foreach ($name in @($packages) + @($installers) + @($indexes)) {
     Write-Host "Copy $name"

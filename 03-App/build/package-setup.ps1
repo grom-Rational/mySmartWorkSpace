@@ -47,10 +47,24 @@ try {
   if ($SignParams) { $packArgs += @('--signParams', $SignParams) }
   dotnet vpk @packArgs
   if ($LASTEXITCODE -ne 0) { throw "vpk pack failed ($LASTEXITCODE)" }
+
+  # Entry point for users on the share: shows a window at once, copies the big setup locally and starts it there.
+  # No version is passed on purpose: the launcher stays byte-identical across releases (see SetupLauncher.csproj).
+  $launcherOut = Join-Path $OutDir 'launcher'
+  Remove-Item $launcherOut -Recurse -Force -ErrorAction SilentlyContinue
+  dotnet publish (Join-Path $root 'tools\SetupLauncher\SetupLauncher.csproj') -c Release -r win-x64 --self-contained `
+    -p:PublishSingleFile=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=true -o $launcherOut --nologo
+  if ($LASTEXITCODE -ne 0) { throw "launcher publish failed ($LASTEXITCODE)" }
+  $launcher = Join-Path $releases 'mySmartWorkSpace-Setup.exe'
+  Copy-Item (Join-Path $launcherOut 'mySmartWorkSpace-Setup.exe') $launcher -Force
+  if ($SignParams) { & signtool sign ($SignParams -split ' ') $launcher; if ($LASTEXITCODE -ne 0) { throw "signtool failed ($LASTEXITCODE)" } }
 }
 finally { Pop-Location }
 
 $setup = Join-Path $releases 'mySmartWorkSpaceApp-win-Setup.exe'
 if (-not (Test-Path $setup)) { throw "Setup missing: $setup" }
+# The launcher compares its local copy of the setup with this hash.
+(Get-FileHash $setup -Algorithm SHA256).Hash | Set-Content "$setup.sha256" -Encoding ascii
 $mb = [math]::Round((Get-Item $setup).Length / 1MB)
 Write-Host "Setup: $setup ($mb MB)"
+Write-Host "Launcher: $launcher ($([math]::Round((Get-Item $launcher).Length / 1MB, 1)) MB)"

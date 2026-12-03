@@ -35,6 +35,16 @@
   <ItemGroup>
     <Resource Include="Sparky\Sparky.ico" />
   </ItemGroup>
+  <!--
+    The Copilot SDK delivers its in-process runtime twice: runtimes\win-x64\native\copilot_runtime.dll is a renamed copy of
+    runtime.node (159 MB each, identical). The app only loads copilot_runtime.dll (RuntimeConnection.ForInProcess in
+    CopilotAgent), runtime.node would only be needed by the out-of-process runtime wrapper. It is deleted from the publish
+    folder, which halves the size of the setup and of the update packages. (Removing the item from ResolvedFileToPublish
+    does not work: both files come from the same source file, so copilot_runtime.dll would disappear as well.)
+  -->
+  <Target Name="DeleteDuplicateCopilotRuntime" AfterTargets="CopyFilesToPublishDirectory">
+    <Delete Files="$(PublishDir)runtimes\win-x64\native\runtime.node" />
+  </Target>
   <ItemGroup>
     <InternalsVisibleTo Include="MySmartWorkSpace.App.Tests" />
     <InternalsVisibleTo Include="MySmartWorkSpace.E2E.Tests" />

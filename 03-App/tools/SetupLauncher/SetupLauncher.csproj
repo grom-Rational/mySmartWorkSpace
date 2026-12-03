@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Small entry point for the setup on the share: shows a window at once, copies the big Velopack setup to the local
+    temp folder (with progress and hash check) and starts it from there. build/package-setup.ps1 publishes it as a
+    self-contained, trimmed single file (no .NET installation needed on the client).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>mySmartWorkSpace-Setup</AssemblyName>
+    <RootNamespace>MySmartWorkSpace.Tools.SetupLauncher</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\src\MySmartWorkSpace.App\Sparky\Sparky.ico</ApplicationIcon>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <Version>1.0.0</Version>
+    <!-- Same bytes in every release: a file that is already known (virus scanner, SmartScreen) starts without the first-run check delay. -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MySmartWorkSpace.Core.Tests" />
+  </ItemGroup>
+</Project>
