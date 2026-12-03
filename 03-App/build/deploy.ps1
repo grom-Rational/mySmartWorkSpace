@@ -6,8 +6,8 @@
      and that the version is higher than the latest one on the share (-Force skips that).
   2. Runs all tests (-SkipTests skips them).
   3. Builds the setup with package-setup.ps1 (without earlier releases, so the index lists only this version); -SkipBuild uses the existing artifacts\releases.
-  4. Checks the share again, then publishes with publish-to-share.ps1 (every file is hash-checked before it becomes visible, the index files come last).
-  5. Checks the share a third time and compares the SHA256 of this version's files and of the index files with the local ones.
+  4. Checks the share again, then publishes with publish-to-share.ps1 (every file is copied in chunks, hashed while copying and size-checked before it becomes visible; it is not read back from the share; the index files come last).
+  5. Checks the share a third time and checks that this version's files and the index files are there with the local size.
   6. Only then removes everything of older versions from the share (packages mySmartWorkSpaceApp-*.nupkg not in the new index, *.partial leftovers)
      and checks the share a fourth time. Other files (plugins folder, other installers) are never touched. -KeepOldVersions skips the cleanup
      and uses the share as feed for delta packages instead.
@@ -130,14 +130,17 @@ try {
 
   Step 'Verify the share'
   Wait-ShareReady 'after publishing'
+  # publish-to-share.ps1 hashes the bytes while copying and checks the size before each file gets its final name. The files are
+  # not read back from the share (the first read of a freshly written file stalls there for minutes), so this only checks
+  # that they are there with the right size.
   $bad = @()
   foreach ($name in $verify) {
-    $local = (Get-FileHash -LiteralPath (Join-Path $releases $name) -Algorithm SHA256).Hash
+    $local = (Get-Item -LiteralPath (Join-Path $releases $name)).Length
     $target = Join-Path $Share $name
-    $remote = if (Test-Path -LiteralPath $target) { (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash } else { 'MISSING' }
-    if ($local -ne $remote) { $bad += "$name (local $local, share $remote)" } else { Write-Host "OK  $name" }
+    $remote = if (Test-Path -LiteralPath $target) { (Get-Item -LiteralPath $target).Length } else { 'MISSING' }
+    if ($local -ne $remote) { $bad += "$name (local $local bytes, share $remote)" } else { Write-Host "OK  $name" }
   }
-  if ($bad) { throw "Hash check failed on the share:`n  " + ($bad -join "`n  ") }
+  if ($bad) { throw "Check failed on the share:`n  " + ($bad -join "`n  ") }
   $now = Get-ShareLatestVersion
   if (-not $now -or $now -ne [version]$Version) { throw "The share's index says latest = '$now', expected $Version." }
 

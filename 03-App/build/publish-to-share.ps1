@@ -47,6 +47,8 @@ if (-not $Source) {
 }
 
 try {
+  $Source = (Resolve-Path -LiteralPath $Source).Path   # .NET file streams below do not know PowerShell's current folder
+  if (-not [IO.Path]::IsPathRooted($Share)) { $Share = [IO.Path]::GetFullPath((Join-Path (Get-Location).ProviderPath $Share)) }
   $indexFile = Join-Path $Source 'releases.win.json'
   if (-not (Test-Path $indexFile)) { throw "releases.win.json not found in '$Source'." }
   $assets = (Get-Content $indexFile -Raw | ConvertFrom-Json).Assets
@@ -73,11 +75,32 @@ try {
       Write-Host "Unchanged $name"
       return
     }
-    Copy-Item (Join-Path $Source $name) $partial -Force
-    # Never make a damaged copy visible: compare the hash before the file gets its final name.
-    if ((Get-FileHash $partial -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $Source $name) -Algorithm SHA256).Hash) {
+    # Copy in chunks and hash the bytes that are sent. The file is NOT read back from the share: the first read of a freshly
+    # written file stalls there (minutes for 160 MB, probably a scan on the file server). SMB is signed, so the transfer is
+    # integrity-protected; the size check below catches a short copy. Never make a damaged copy visible: only after these
+    # checks the file gets its final name.
+    $sourceFile = Join-Path $Source $name
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $in = New-Object IO.FileStream($sourceFile, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read, 4MB, [IO.FileOptions]::SequentialScan)
+    try {
+      $out = New-Object IO.FileStream($partial, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None, 4MB, [IO.FileOptions]::WriteThrough)
+      try {
+        $buffer = New-Object byte[] (4MB)
+        while (($read = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+          [void]$sha.TransformBlock($buffer, 0, $read, $null, 0)
+          $out.Write($buffer, 0, $read)
+        }
+        [void]$sha.TransformFinalBlock($buffer, 0, 0)
+        $out.Flush()
+      }
+      finally { $out.Dispose() }
+    }
+    finally { $in.Dispose() }
+    $sentHash = [BitConverter]::ToString($sha.Hash).Replace('-', '')
+    $sourceHash = (Get-FileHash $sourceFile -Algorithm SHA256).Hash   # local read: the source did not change while copying
+    if ($sentHash -ne $sourceHash -or (Get-Item -LiteralPath $partial).Length -ne (Get-Item -LiteralPath $sourceFile).Length) {
       Remove-Item $partial -Force -ErrorAction SilentlyContinue
-      throw "Hash check failed after copying $name to the share."
+      throw "Check failed after copying $name to the share (size or source changed during the copy)."
     }
     Move-Item $partial $target -Force
   }
