@@ -192,6 +192,10 @@ public sealed class BrowserProfilePersistenceTests : IDisposable
             // Simulates a site storing a login token.
             await first.Browser.NavigateAsync(BrowserHarness.TestPage("page2.html"));
             await first.Browser.ExecuteForTestAsync("localStorage.setItem('grom', 'persistiert')");
+
+            // Chromium writes localStorage to disk lazily (batched commit); on slow CI runners a fast shutdown
+            // could drop the write. Give it time like a real session would have.
+            await Task.Delay(TimeSpan.FromSeconds(3));
         }
 
         await BrowserHarness.WaitForProfileReleaseAsync(profile);
