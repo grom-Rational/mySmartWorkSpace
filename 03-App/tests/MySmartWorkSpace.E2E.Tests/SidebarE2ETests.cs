@@ -26,7 +26,8 @@ public sealed class SidebarE2ETests : IDisposable
             Assert.NotNull(chats);
             Assert.Equal("3 weitere", Find(window, "ChatsMore")!.Current.Name);
             Assert.NotNull(Find(window, "AddPluginButton"));
-            Assert.NotNull(Find(window, "SidebarTitle"));
+            Assert.Equal("Navigation", Find(window, "SidebarTitle")!.Current.Name);
+            Assert.Equal("mySmartWorkSpace", Find(window, "AppBrand")!.Current.Name);
             AssertLeftAligned(window, "AddPluginButton", "AddPluginLabel");
             AssertLeftAligned(window, "NewChatButton", "NewChatLabel");
             AssertLeftAligned(window, "KnowledgeButton", "KnowledgeLabel");

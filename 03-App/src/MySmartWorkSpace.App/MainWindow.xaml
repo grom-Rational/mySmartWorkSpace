@@ -363,6 +363,10 @@
                 <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize_Click" ToolTip="{loc:L De='Maximieren', En='Maximize'}" />
                 <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="{loc:L De='Schließen', En='Close'}" />
             </StackPanel>
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                <sparky:SparkyFace Width="24" Height="24" IsAnimated="False" Variant="{x:Static sparky:SparkyStyle.Current}" />
+                <TextBlock Text="mySmartWorkSpace" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.AutomationId="AppBrand" />
+            </StackPanel>
         </DockPanel>
     </Border>
 
@@ -378,10 +382,7 @@
         <!-- ================= Sidebar ================= -->
         <DockPanel x:Name="Sidebar" Grid.Column="0" Background="{StaticResource SidebarBrush}">
             <Border DockPanel.Dock="Top" Height="64" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="26,0">
-                <DockPanel>
-                    <sparky:SparkyFace DockPanel.Dock="Left" Width="24" Height="24" IsAnimated="False" Margin="0,0,10,0" Variant="{x:Static sparky:SparkyStyle.Current}" />
-                    <TextBlock Text="mySmartWorkSpace" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="SidebarTitle" />
-                </DockPanel>
+                <TextBlock Text="{loc:L De='Navigation', En='Navigation'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="SidebarTitle" />
             </Border>
             <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
                 <StackPanel x:Name="PluginNav">
