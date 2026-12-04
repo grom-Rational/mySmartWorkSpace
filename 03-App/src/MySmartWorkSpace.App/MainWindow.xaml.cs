@@ -427,17 +427,6 @@ public partial class MainWindow : Window
 
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (!BrowserDock.IsKeyboardFocusWithin && KnowledgePane.Visibility != Visibility.Visible)
-        {
-            var change = ZoomKeyDirection(e.Key, Keyboard.Modifiers);
-            if (change is not null)
-            {
-                ChangeZoom(PluginPane.Visibility == Visibility.Visible, change.Value);
-                e.Handled = true;
-                return;
-            }
-        }
-
         if (e.Key == System.Windows.Input.Key.B && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
         {
             ToggleSidebar();
@@ -453,6 +442,21 @@ public partial class MainWindow : Window
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    private void ChatSurface_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (KnowledgePane.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+
+        var change = ZoomKeyDirection(e.Key, Keyboard.Modifiers);
+        if (change is not null)
+        {
+            ChangeZoom(PluginPane.Visibility == Visibility.Visible, change.Value);
+            e.Handled = true;
+        }
     }
 
     private void ChatSurface_PreviewMouseWheel(object sender, MouseWheelEventArgs e)

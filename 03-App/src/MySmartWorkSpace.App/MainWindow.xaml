@@ -16,10 +16,35 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <loc:ProjectNameConverter x:Key="ProjectName" />
+        <Style x:Key="SidebarButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SidebarCreateButton" TargetType="Button" BasedOn="{StaticResource SidebarButton}">
+            <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SelectedBrush}" /></Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="ChatModeButton" TargetType="RadioButton">
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="8,6" />
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -27,11 +52,15 @@
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BackgroundBorder" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="BackgroundBorder" Property="Background" Value="{StaticResource SurfaceBrush}" />
                                 <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -336,7 +365,6 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
                 <sparky:SparkyFace Width="24" Height="24" IsAnimated="False" Margin="6,0,0,0" Variant="{x:Static sparky:SparkyStyle.Current}" />
-                <TextBlock Text="mySmartWorkSpace" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,1" />
             </StackPanel>
         </DockPanel>
     </Border>
@@ -352,13 +380,16 @@
 
         <!-- ================= Sidebar ================= -->
         <DockPanel x:Name="Sidebar" Grid.Column="0" Background="{StaticResource SidebarBrush}">
+            <Border DockPanel.Dock="Top" Height="64" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="26,0">
+                <TextBlock Text="mySmartWorkSpace" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="SidebarTitle" />
+            </Border>
             <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
                 <StackPanel x:Name="PluginNav">
                     <Button Style="{StaticResource SectionHeaderButton}" Content="Plugins" DataContext="{Binding PluginsSection}"
                             AutomationProperties.AutomationId="SectionPlugins" />
                     <Button Click="AddPlugin_Click" HorizontalContentAlignment="Left" Padding="10,8" AutomationProperties.AutomationId="AddPluginButton">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarCreateButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding PluginsSection.IsCollapsed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                 </Style.Triggers>
@@ -366,7 +397,7 @@
                         </Button.Style>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="{loc:L De='Plugin hinzufügen', En='Add plugin'}" Foreground="{StaticResource AccentHoverBrush}" FontWeight="SemiBold" Margin="10,0,0,0" />
+                            <TextBlock Text="{loc:L De='Plugin hinzufügen', En='Add plugin'}" Foreground="{StaticResource AccentHoverBrush}" FontWeight="SemiBold" Margin="10,0,0,0" AutomationProperties.AutomationId="AddPluginLabel" />
                         </StackPanel>
                     </Button>
                     <ListBox x:Name="PluginList" ItemContainerStyle="{StaticResource NavItem}"
@@ -412,10 +443,10 @@
                             <RadioButton Style="{StaticResource ChatModeButton}" Content="{loc:L De='Archiv', En='Archive'}" GroupName="ChatMode" IsChecked="{Binding IsArchivedChats, Mode=TwoWay}" IsEnabled="{Binding CanChangeChatMode}" Click="NewChat_Click" AutomationProperties.AutomationId="ArchivedChats" />
                         </UniformGrid>
                     </Border>
-                    <Button Command="{Binding NewThreadCommand}" Click="NewChat_Click" HorizontalContentAlignment="Left" Padding="10,8" AutomationProperties.AutomationId="NewChatButton">
+                    <Button Style="{StaticResource SidebarCreateButton}" Command="{Binding NewThreadCommand}" Click="NewChat_Click" HorizontalContentAlignment="Left" Padding="10,8" AutomationProperties.AutomationId="NewChatButton">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="{loc:L De='Neuer Chat', En='New chat'}" FontWeight="SemiBold" Foreground="{StaticResource AccentHoverBrush}" Margin="10,0,0,0" />
+                            <TextBlock Text="{loc:L De='Neuer Chat', En='New chat'}" FontWeight="SemiBold" Foreground="{StaticResource AccentHoverBrush}" Margin="10,0,0,0" AutomationProperties.AutomationId="NewChatLabel" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -424,7 +455,7 @@
             <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,10">
                 <Button HorizontalContentAlignment="Left" Padding="10,8" Click="Knowledge_Click" AutomationProperties.AutomationId="KnowledgeButton">
                     <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                        <Style TargetType="Button" BasedOn="{StaticResource SidebarButton}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsVisible, ElementName=KnowledgePane}" Value="True"><Setter Property="Background" Value="{StaticResource SelectedBrush}" /></DataTrigger>
                             </Style.Triggers>
@@ -432,15 +463,15 @@
                     </Button.Style>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
-                        <TextBlock Text="{loc:L De='Wissen', En='Knowledge'}" Margin="10,0,0,0" />
+                        <TextBlock Text="{loc:L De='Wissen', En='Knowledge'}" Margin="10,0,0,0" AutomationProperties.AutomationId="KnowledgeLabel" />
                     </StackPanel>
                 </Button>
                 <Grid>
-                    <Button x:Name="PluginsButton" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Padding="10,8"
+                    <Button x:Name="PluginsButton" Style="{StaticResource SidebarButton}" HorizontalContentAlignment="Left" Padding="10,8"
                             Click="Plugins_Click" AutomationProperties.AutomationId="PluginsButton">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="{loc:L De='Konfiguration', En='Settings'}" Margin="10,0,0,0" />
+                            <TextBlock Text="{loc:L De='Konfiguration', En='Settings'}" Margin="10,0,0,0" AutomationProperties.AutomationId="ConfigurationLabel" />
                         </StackPanel>
                     </Button>
                     <Ellipse x:Name="PluginsNewsDot" Width="8" Height="8" Fill="{StaticResource ErrorBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
@@ -538,7 +569,7 @@
             ToolTip="{loc:L De='Seitenleiste einklappen (Strg+B)', En='Collapse sidebar (Ctrl+B)'}" />
 
         <!-- ================= Chat ================= -->
-        <Grid Grid.Column="2" Background="Transparent" AllowDrop="True" DragOver="Chat_DragOver" Drop="Chat_Drop" PreviewMouseWheel="ChatSurface_PreviewMouseWheel">
+        <Grid Grid.Column="2" Background="Transparent" AllowDrop="True" DragOver="Chat_DragOver" Drop="Chat_Drop" PreviewKeyDown="ChatSurface_PreviewKeyDown" PreviewMouseWheel="ChatSurface_PreviewMouseWheel">
             <Grid.RowDefinitions>
                 <RowDefinition Height="64" />
                 <RowDefinition Height="*" />

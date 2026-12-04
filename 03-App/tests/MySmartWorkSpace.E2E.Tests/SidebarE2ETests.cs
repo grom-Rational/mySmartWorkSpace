@@ -26,6 +26,11 @@ public sealed class SidebarE2ETests : IDisposable
             Assert.NotNull(chats);
             Assert.Equal("3 weitere", Find(window, "ChatsMore")!.Current.Name);
             Assert.NotNull(Find(window, "AddPluginButton"));
+            Assert.NotNull(Find(window, "SidebarTitle"));
+            AssertLeftAligned(window, "AddPluginButton", "AddPluginLabel");
+            AssertLeftAligned(window, "NewChatButton", "NewChatLabel");
+            AssertLeftAligned(window, "KnowledgeButton", "KnowledgeLabel");
+            AssertLeftAligned(window, "PluginsButton", "ConfigurationLabel");
 
             var pin = window.FindFirst(TreeScope.Descendants, new AndCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
@@ -143,6 +148,16 @@ public sealed class SidebarE2ETests : IDisposable
         Find(window, listId)?.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Count ?? -1;
 
     private static void Invoke(AutomationElement element) => ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+
+    private static void AssertLeftAligned(AutomationElement window, string buttonId, string labelId)
+    {
+        var button = Find(window, buttonId);
+        var label = Find(window, labelId);
+        Assert.NotNull(button);
+        Assert.NotNull(label);
+        Assert.True(label.Current.BoundingRectangle.Left < button.Current.BoundingRectangle.Left + button.Current.BoundingRectangle.Width * 0.3,
+            $"{labelId} should be aligned near the left edge of {buttonId}.");
+    }
 
     private static async Task<T?> WaitForAsync<T>(Func<T?> probe, int seconds = 60) where T : class
     {
