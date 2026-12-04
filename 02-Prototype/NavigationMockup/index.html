@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mySmartWorkSpace | Navigation</title>
+  <style>
+    :root { --bg:#f7f9fb; --side:#ebeff4; --surface:#fff; --border:#dde3ea; --hover:#e1e7ee; --selected:#d6e0eb; --text:#1e2630; --muted:#6b7684; --accent:#6f8faf; --accent-dark:#5c7c9c; --soft:#e3ebf4; }
+    * { box-sizing:border-box; }
+    body { margin:0; height:100dvh; overflow:hidden; color:var(--text); background:var(--bg); font:14px 'Segoe UI Variable Text','Segoe UI',sans-serif; }
+    button,input { font:inherit; color:inherit; }
+    button { border:0; cursor:pointer; }
+    button:focus-visible,input:focus-visible { outline:2px solid var(--accent-dark); outline-offset:2px; }
+    .icon { font-family:'Segoe Fluent Icons','Segoe MDL2 Assets'; font-style:normal; line-height:1; }
+    .titlebar { height:40px; display:flex; align-items:center; background:var(--side); border-bottom:1px solid var(--border); }
+    .icon-button { display:grid; place-items:center; width:36px; height:36px; border-radius:5px; background:transparent; color:var(--muted); }
+    .icon-button:hover,.nav-row:hover,.heading:hover { background:var(--hover); }
+    .sidebar-toggle { position:absolute; z-index:2; top:50%; transform:translateY(-50%); left:var(--sidebar-width); width:16px; height:64px; display:grid; place-items:center; padding:0; border:1px solid var(--border); border-left:0; border-radius:0 6px 6px 0; background:var(--side); color:var(--accent-dark); font-size:10px; }
+    .sidebar-toggle:hover { background:var(--hover); }
+    .shell.sidebar-hidden .sidebar-toggle { left:16px; }
+    .brand { display:flex; align-items:center; gap:9px; margin-left:12px; font-size:13px; font-weight:600; }
+    .brand img { width:24px; height:24px; }
+    .window-actions { display:flex; margin-left:auto; }
+    .window-actions span { display:grid; place-items:center; width:46px; height:40px; font-size:10px; }
+    .shell { --sidebar-width:280px; position:relative; display:grid; grid-template-columns:var(--sidebar-width) minmax(0,1fr); height:calc(100dvh - 40px); }
+    .shell.sidebar-hidden { grid-template-columns:16px minmax(0,1fr); background:var(--side); }
+    .sidebar { display:flex; flex-direction:column; min-width:0; overflow:hidden; background:var(--side); border-right:1px solid var(--border); }
+    .shell.sidebar-hidden .sidebar { visibility:hidden; }
+    .nav-scroll { overflow:auto; padding:16px 14px; flex:1; }
+    .nav-section + .nav-section { margin-top:22px; }
+    .heading { width:100%; display:flex; align-items:center; gap:8px; padding:6px 5px; border-radius:5px; background:transparent; text-align:left; color:var(--muted); font-size:11px; font-weight:600; }
+    .heading .chevron { font-size:9px; }
+    .heading .count { margin-left:auto; background:var(--soft); color:var(--accent-dark); border-radius:10px; padding:2px 8px; }
+    .nav-row { min-height:36px; width:100%; display:flex; align-items:center; gap:11px; padding:7px 10px; border-radius:5px; text-align:left; background:transparent; }
+    .nav-row .icon { width:16px; text-align:center; color:var(--accent-dark); font-size:13px; }
+    .nav-row.active { background:var(--selected); font-weight:600; }
+    .nav-row.command { color:var(--accent-dark); font-weight:600; }
+    .nav-row:disabled { color:var(--muted); opacity:.5; cursor:default; }
+    .nav-row:disabled:hover { background:transparent; }
+    .nav-row .badge { margin-left:auto; background:var(--accent); color:#fff; border-radius:10px; padding:2px 8px; font-size:11px; font-weight:600; }
+    .tabs { display:flex; gap:4px; background:#e2e8ef; border-radius:5px; padding:3px; margin:9px 5px 8px; }
+    .tabs button { flex:1; padding:5px 8px; border-radius:4px; background:transparent; color:var(--muted); font-size:12px; }
+    .tabs button[aria-selected="true"] { background:var(--surface); color:var(--text); box-shadow:0 1px 3px #1e26301a; font-weight:600; }
+    .chat-list .nav-row { padding-left:12px; }
+    .more { padding:6px 12px; background:transparent; color:var(--accent-dark); font-size:12px; }
+    .sidebar-footer { padding:10px 14px 12px; border-top:1px solid var(--border); }
+    .version { display:block; padding:12px 10px 0; color:var(--muted); font-size:11px; }
+    .main { position:relative; display:grid; grid-template-columns:minmax(0,1fr) 16px minmax(300px,.9fr); min-width:0; min-height:0; }
+    .main::before { content:''; position:absolute; top:63px; left:0; right:0; border-bottom:1px solid var(--border); pointer-events:none; }
+    .main.browser-collapsed { grid-template-columns:minmax(0,1fr) 16px 0; }
+    .main.non-chat { grid-template-columns:minmax(0,1fr); }
+    .browser-toggle { grid-column:2; grid-row:1; align-self:center; justify-self:stretch; z-index:1; width:16px; height:64px; padding:0; border:1px solid var(--border); border-right:0; border-radius:6px 0 0 6px; background:var(--side); color:var(--accent-dark); font-size:10px; }
+    .browser-toggle:hover { background:var(--hover); }
+    .content { min-width:0; overflow:auto; display:flex; flex-direction:column; }
+    .content-header { flex:none; height:64px; display:flex; align-items:center; justify-content:space-between; padding:0 30px; border-bottom:1px solid var(--border); }
+    h1 { margin:0; font-size:16px; font-weight:600; }
+    h2 { margin:0; font-size:14px; font-weight:600; }
+    .content-body { padding:26px 30px; flex:1; min-height:0; overflow:auto; }
+    .chat-message { max-width:650px; line-height:1.55; }
+    .identity { display:flex; align-items:center; gap:10px; margin-bottom:13px; font-weight:600; }
+    .identity img { width:28px; height:28px; }
+    .chat-message p { margin:0 0 12px 38px; }
+    .composer { margin:0 30px 24px; padding:15px; border:1px solid var(--border); background:var(--surface); border-radius:8px; color:var(--muted); }
+    .composer-bottom { display:flex; justify-content:space-between; align-items:center; margin-top:24px; font-size:12px; }
+    .send { background:var(--accent); color:white; border-radius:5px; width:30px; height:30px; }
+    .browser { grid-column:3; grid-row:1; border-left:1px solid var(--border); min-width:0; background:white; display:flex; flex-direction:column; }
+    .browser-bar { flex:none; height:64px; display:flex; align-items:center; gap:8px; padding:0 12px; border-bottom:1px solid var(--border); color:var(--muted); }
+    .browser-bar .icon-button { flex:none; width:30px; height:32px; }
+    .address { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:8px 12px; border:1px solid var(--border); border-radius:5px; font-size:12px; }
+    .shared { flex:none; padding:5px 9px; border-radius:10px; background:var(--soft); color:var(--accent-dark); font-size:11px; font-weight:600; }
+    .browser-empty { margin:auto; text-align:center; color:var(--muted); line-height:1.6; }
+    .browser-empty .icon { display:block; font-size:32px; color:var(--accent); margin-bottom:12px; }
+    .search { width:100%; max-width:440px; border:1px solid var(--border); border-radius:5px; padding:9px 12px; background:white; margin-bottom:20px; }
+    .knowledge-layout { display:grid; grid-template-columns:minmax(150px,230px) minmax(0,1fr); gap:22px; max-width:800px; }
+    .knowledge-list { border-right:1px solid var(--border); padding-right:12px; }
+    .knowledge-detail { line-height:1.6; }
+    .knowledge-detail p { color:var(--muted); }
+    .subtle { color:var(--muted); font-size:12px; }
+    .text-button { padding:7px 10px; background:transparent; border-radius:5px; color:var(--accent-dark); }
+    .text-button:hover { background:var(--hover); }
+    .settings-list { max-width:600px; }
+    .settings-item { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:16px 0; border-bottom:1px solid var(--border); }
+    .settings-item p { margin:4px 0 0; }
+    .outline { padding:7px 12px; border:1px solid var(--border); border-radius:5px; background:white; }
+    [hidden] { display:none !important; }
+    @media (max-width:900px) { .main, .main.browser-collapsed { grid-template-columns:minmax(0,1fr); } .browser, .browser-toggle { display:none; } }
+    @media (max-width:550px) { .shell { --sidebar-width:220px; } .content-header { padding:0 28px; } .content-body { padding:20px 16px; } .composer { margin:0 16px 16px; } .knowledge-layout { grid-template-columns:1fr; } .knowledge-list { border:0; padding:0; } .window-actions { display:none; } }
+  </style>
+</head>
+<body>
+  <header class="titlebar">
+    <div class="brand"><img src="../../03-App/src/MySmartWorkSpace.App/Sparky/Sparky.ico" alt=""><span>mySmartWorkSpace</span></div>
+    <div class="window-actions icon" aria-hidden="true"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div>
+  </header>
+  <div class="shell" id="shell">
+    <button class="sidebar-toggle icon" id="sidebarToggle" title="Seitenleiste ausblenden" aria-label="Seitenleiste ausblenden" aria-controls="sidebar" aria-expanded="true">&#xE76B;</button>
+    <aside class="sidebar" id="sidebar" aria-label="Navigation">
+      <div class="nav-scroll">
+        <section class="nav-section">
+          <button class="heading" data-section="plugins" aria-expanded="true"><span class="icon chevron">&#xE70D;</span>Plugins <span class="count">1</span></button>
+          <div id="pluginsSection">
+            <button class="nav-row command" data-view="plugin-settings"><span class="icon">&#xE710;</span>Plugin hinzufügen</button>
+            <button class="nav-row" data-view="approvals"><span class="icon">&#xE73E;</span>Freigaben <span class="badge">17</span></button>
+          </div>
+        </section>
+        <section class="nav-section">
+          <button class="heading" data-section="chats" aria-expanded="true"><span class="icon chevron">&#xE70D;</span>Chats <span class="count">10</span></button>
+          <div id="chatsSection">
+            <div class="tabs" role="tablist" aria-label="Chats auswählen">
+              <button role="tab" data-tab="active" aria-selected="true">Aktiv</button><button role="tab" data-tab="archive" aria-selected="false">Archiv</button>
+            </div>
+            <button class="nav-row command" id="newChat"><span class="icon">&#xE710;</span>Neuer Chat</button>
+            <div class="chat-list" id="chatList"></div>
+          </div>
+        </section>
+      </div>
+      <footer class="sidebar-footer">
+        <button class="nav-row" data-view="knowledge"><span class="icon">&#xE82D;</span>Wissen</button>
+        <button class="nav-row" data-view="settings"><span class="icon">&#xE713;</span>Konfiguration</button>
+        <span class="version">v1.6.0</span>
+      </footer>
+    </aside>
+    <main class="main" id="main">
+      <div class="content">
+        <div class="content-header"><h1 id="viewTitle">Jaggaer</h1><span class="subtle" id="headerDetail">Chat</span><button class="outline" id="pluginReload" hidden>Neu laden</button></div>
+        <div class="content-body" id="content"></div>
+        <div class="composer" id="composer">Nachricht an Sparky …<div class="composer-bottom"><span><span class="icon">&#xE723;</span> &nbsp; Automatisch</span><button class="send icon" aria-label="Senden">&#xE724;</button></div></div>
+      </div>
+      <button class="browser-toggle icon" id="browserToggle" title="Browser ausblenden" aria-label="Browser ausblenden" aria-controls="browser" aria-expanded="true">&#xE76C;</button>
+      <section class="browser" id="browser" aria-label="Gemeinsamer Browser">
+        <div class="browser-bar"><button class="icon-button icon" title="Zurück" aria-label="Zurück">&#xE72B;</button><button class="icon-button icon" title="Neu laden" aria-label="Neu laden">&#xE72C;</button><div class="address">Adresse oder Suchbegriff eingeben</div><span class="shared">● Geteilt</span><button class="icon-button icon" title="Browser abdocken" aria-label="Browser abdocken">&#xE8A7;</button></div>
+        <div class="browser-empty"><span class="icon">&#xE774;</span>Gemeinsamer Browser<br><span class="subtle">Für dich und Sparky</span></div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const activeChats = ['KVPs', 'Jaggaer', 'JIRA', 'Lara II', 'Sciforma', 'SuccessFactors', 'Backlog mySmartWorkspace', 'Vertrieb', 'Projektplanung', 'Notizen'];
+    const archivedChats = ['Reisekosten', 'Beschaffung 2025', 'Altes Projekt'];
+    let activeTab = 'active';
+    let selectedChat = 'Jaggaer';
+    let currentView = 'chat';
+    let showAll = false;
+    let browserCollapsed = false;
+    let knowledge = [
+      { title: 'Teammeeting', content: 'Unser Teammeeting findet dienstags um 9:30 Uhr statt.' },
+      { title: 'Jaggaer', content: 'Für die Bearbeitung von Anfragen nutzen wir Jaggaer.' },
+      { title: 'Projektabstimmung', content: 'Ergebnisse und offene Punkte werden im Projekt festgehalten.' }
+    ];
+    let selectedKnowledge = 0;
+    const content = document.querySelector('#content');
+    const title = document.querySelector('#viewTitle');
+    const detail = document.querySelector('#headerDetail');
+    const composer = document.querySelector('#composer');
+    const browser = document.querySelector('#browser');
+    const browserToggle = document.querySelector('#browserToggle');
+    const main = document.querySelector('#main');
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+
+    function renderNavigation() {
+      const chats = activeTab === 'active' ? activeChats : archivedChats;
+      const shown = showAll ? chats : chats.slice(0, 7);
+      document.querySelector('#chatList').innerHTML = shown.map(chat => `<button class="nav-row ${currentView === 'chat' && selectedChat === chat ? 'active' : ''}" data-chat="${escapeHtml(chat)}">${escapeHtml(chat)}</button>`).join('') + (chats.length > 7 ? `<button class="more" id="moreChats">${showAll ? 'Weniger' : `${chats.length - 7} weitere`}</button>` : '');
+      document.querySelectorAll('[data-tab]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.tab === activeTab)));
+      document.querySelector('#newChat').disabled = activeTab === 'archive';
+      document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === currentView));
+    }
+    function renderView() {
+      const isChat = currentView === 'chat';
+      const hasBrowser = isChat || currentView === 'approvals';
+      composer.hidden = !isChat || activeTab === 'archive';
+      browser.hidden = !hasBrowser || browserCollapsed;
+      browserToggle.hidden = !hasBrowser;
+      main.classList.toggle('non-chat', !hasBrowser);
+      main.classList.toggle('browser-collapsed', hasBrowser && browserCollapsed);
+      document.querySelector('#pluginReload').hidden = currentView !== 'approvals';
+      if (isChat) {
+        title.textContent = selectedChat || (activeTab === 'archive' ? 'Archiv' : 'Neuer Chat'); detail.textContent = activeTab === 'archive' ? 'Nur lesbar' : '';
+        content.innerHTML = activeTab === 'archive' && !selectedChat
+          ? '<p class="subtle">Wähle einen archivierten Chat aus.</p>'
+          : `<div class="chat-message"><div class="identity"><img src="../../03-App/src/MySmartWorkSpace.App/Sparky/Sparky.ico" alt="">Sparky</div><p>Hallo! Wobei kann ich dir helfen?</p></div>`;
+      } else if (currentView === 'knowledge') {
+        title.textContent = 'Wissen'; detail.textContent = 'Chatwelt';
+        content.innerHTML = `<input class="search" id="knowledgeSearch" aria-label="Wissen durchsuchen" placeholder="Wissen durchsuchen"><div class="knowledge-layout"><div class="knowledge-list" id="knowledgeList"></div><div class="knowledge-detail" id="knowledgeDetail"></div></div>`;
+        renderKnowledge();
+      } else if (currentView === 'approvals') {
+        title.textContent = 'Freigaben'; detail.textContent = '';
+        content.innerHTML = '<div class="settings-list"><h2>Offene Freigaben</h2><div class="settings-item"><div>Meine Freigaben<p class="subtle">17 offene Vorgänge</p></div><span class="icon">&#xE76C;</span></div></div>';
+      } else {
+        const pluginSettings = currentView === 'plugin-settings';
+        title.textContent = 'Einstellungen'; detail.textContent = pluginSettings ? 'Plugins' : 'Allgemein';
+        content.innerHTML = pluginSettings ? '<div class="settings-list"><h2>Plugins</h2><div class="settings-item"><div>Freigaben<p class="subtle">Installiert</p></div><button class="outline">Verwalten</button></div><div class="settings-item"><div>Weitere Plugins<p class="subtle">Verfügbare Plugins</p></div><button class="outline">Anzeigen</button></div></div>' : '<div class="settings-list"><h2>Allgemein</h2><div class="settings-item"><div>Darstellung<p class="subtle">Hell</p></div></div><button class="text-button" data-view="plugin-settings">Plugins verwalten</button></div>';
+      }
+      renderNavigation();
+    }
+    function renderKnowledge() {
+      const query = document.querySelector('#knowledgeSearch').value.toLocaleLowerCase();
+      document.querySelector('#knowledgeList').innerHTML = knowledge.map((entry, index) => ({entry,index})).filter(({entry}) => `${entry.title} ${entry.content}`.toLocaleLowerCase().includes(query)).map(({entry,index}) => `<button class="nav-row ${index === selectedKnowledge ? 'active' : ''}" data-knowledge="${index}">${escapeHtml(entry.title)}</button>`).join('') || '<p class="subtle">Keine Einträge gefunden.</p>';
+      const entry = knowledge[selectedKnowledge];
+      document.querySelector('#knowledgeDetail').innerHTML = entry ? `<h2>${escapeHtml(entry.title)}</h2><p>${escapeHtml(entry.content)}</p><button class="text-button" id="deleteKnowledge">Löschen</button>` : '<p class="subtle">Kein Wissen ausgewählt.</p>';
+    }
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button'); if (!button) return;
+      if (button.id === 'sidebarToggle') { const hidden = document.querySelector('#shell').classList.toggle('sidebar-hidden'); button.setAttribute('aria-expanded', String(!hidden)); button.setAttribute('aria-label', hidden ? 'Seitenleiste einblenden' : 'Seitenleiste ausblenden'); button.title = button.getAttribute('aria-label'); button.textContent = hidden ? '\uE76C' : '\uE76B'; }
+      if (button.id === 'browserToggle') { browserCollapsed = !browserCollapsed; button.setAttribute('aria-expanded', String(!browserCollapsed)); button.setAttribute('aria-label', browserCollapsed ? 'Browser einblenden' : 'Browser ausblenden'); button.title = button.getAttribute('aria-label'); button.textContent = browserCollapsed ? '\uE76B' : '\uE76C'; renderView(); }
+      if (button.dataset.section) { const section = document.querySelector(`#${button.dataset.section}Section`); section.hidden = !section.hidden; button.setAttribute('aria-expanded', String(!section.hidden)); button.querySelector('.chevron').innerHTML = section.hidden ? '&#xE76C;' : '&#xE70D;'; }
+      if (button.dataset.tab) { activeTab = button.dataset.tab; selectedChat = activeTab === 'active' ? 'Jaggaer' : ''; showAll = false; currentView = 'chat'; renderView(); }
+      if (button.dataset.chat) { selectedChat = button.dataset.chat; currentView = 'chat'; renderView(); }
+      if (button.id === 'newChat') { selectedChat = ''; currentView = 'chat'; renderView(); }
+      if (button.id === 'moreChats') { showAll = !showAll; renderNavigation(); }
+      if (button.dataset.view) { currentView = button.dataset.view; renderView(); }
+      if (button.dataset.knowledge !== undefined) { selectedKnowledge = Number(button.dataset.knowledge); renderKnowledge(); }
+      if (button.id === 'deleteKnowledge' && confirm('Wissenseintrag löschen?')) { knowledge.splice(selectedKnowledge, 1); selectedKnowledge = knowledge.length ? 0 : -1; renderKnowledge(); }
+    });
+    document.addEventListener('input', event => { if (event.target.id === 'knowledgeSearch') renderKnowledge(); });
+    renderView();
+  </script>
+</body>
+</html>

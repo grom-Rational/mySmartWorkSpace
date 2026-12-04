@@ -419,10 +419,25 @@ public partial class MainWindow : Window
 
         Sidebar.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
         SidebarSplitter.Visibility = Sidebar.Visibility;
+        SidebarToggle.Content = collapse ? "\uE76C" : "\uE76B";
+        SidebarToggle.ToolTip = collapse
+            ? Core.Localization.Loc.T("Seitenleiste ausklappen (Strg+B)", "Expand sidebar (Ctrl+B)")
+            : Core.Localization.Loc.T("Seitenleiste einklappen (Strg+B)", "Collapse sidebar (Ctrl+B)");
     }
 
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
+        if (!BrowserDock.IsKeyboardFocusWithin && KnowledgePane.Visibility != Visibility.Visible)
+        {
+            var change = ZoomKeyDirection(e.Key, Keyboard.Modifiers);
+            if (change is not null)
+            {
+                ChangeZoom(PluginPane.Visibility == Visibility.Visible, change.Value);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.Key == System.Windows.Input.Key.B && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
         {
             ToggleSidebar();
@@ -438,6 +453,58 @@ public partial class MainWindow : Window
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    private void ChatSurface_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!IsZoomModifier(Keyboard.Modifiers) || KnowledgePane.Visibility == Visibility.Visible || e.Delta == 0)
+        {
+            return;
+        }
+
+        ChangeZoom(PluginPane.Visibility == Visibility.Visible, Math.Sign(e.Delta));
+        e.Handled = true;
+    }
+
+    internal static bool IsZoomModifier(ModifierKeys modifiers) =>
+        (modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.Control;
+
+    internal static int? ZoomKeyDirection(Key key, ModifierKeys modifiers) => !IsZoomModifier(modifiers) ? null : key switch
+    {
+        Key.Add or Key.OemPlus => 1,
+        Key.Subtract or Key.OemMinus => -1,
+        Key.D0 or Key.NumPad0 => 0,
+        _ => null,
+    };
+
+    private void ChangeZoom(bool plugin, int direction)
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        var current = plugin ? _settings.PluginZoom : _settings.ChatZoom;
+        var zoom = direction == 0 ? 1 : Math.Clamp(Math.Round(current + direction * 0.1, 2), 0.5, 2.0);
+        if (plugin)
+        {
+            _settings.PluginZoom = zoom;
+        }
+        else
+        {
+            _settings.ChatZoom = zoom;
+        }
+
+        ApplyZoom(_settings.ChatZoom, _settings.PluginZoom);
+    }
+
+    private void ApplyZoom(double chat, double plugin)
+    {
+        ChatMessages.LayoutTransform = new System.Windows.Media.ScaleTransform(chat, chat);
+        ChatStartScreen.LayoutTransform = new System.Windows.Media.ScaleTransform(chat, chat);
+        ChatComposer.LayoutTransform = new System.Windows.Media.ScaleTransform(chat, chat);
+        ArchiveHint.LayoutTransform = new System.Windows.Media.ScaleTransform(chat, chat);
+        PluginContentHost.LayoutTransform = new System.Windows.Media.ScaleTransform(plugin, plugin);
     }
 
     private void StartSparky_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => StartSparky.Wink();
@@ -494,6 +561,30 @@ public partial class MainWindow : Window
         {
             vm.CommitRenameCommand.Execute(null);
         }
+    }
+
+    private void Knowledge_Click(object sender, RoutedEventArgs e)
+    {
+        HidePluginView();
+        KnowledgePane.Visibility = Visibility.Visible;
+        if (KnowledgeList.SelectedItem is null && KnowledgeList.Items.Count > 0)
+        {
+            KnowledgeList.SelectedIndex = 0;
+        }
+    }
+
+    private void KnowledgeSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        var search = KnowledgeSearch.Text.Trim();
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(vm.Knowledge);
+        view.Filter = item => item is Core.Domain.KnowledgeEntry entry &&
+            (entry.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase) || entry.Content.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+             || entry.Keywords.Any(keyword => keyword.Contains(search, StringComparison.CurrentCultureIgnoreCase)));
     }
 
     private void KnowledgeList_MouseDoubleClick(object sender, MouseButtonEventArgs e)

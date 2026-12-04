@@ -89,6 +89,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         RestoreThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => RestoreThreadAsync(t ?? SelectedThread)), _ => !IsBusy && IsArchive);
         UndoArchiveCommand = new AsyncRelayCommand(() => RunSafeAsync(UndoArchiveAsync), () => _undoArchived is not null && !IsBusy);
         DeleteThreadCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => DeleteThreadAsync(t ?? SelectedThread)), _ => !IsBusy);
+        TogglePinCommand = new AsyncRelayCommand<ChatThread?>(t => RunSafeAsync(() => TogglePinAsync(t ?? SelectedThread)), _ => !IsBusy && !IsArchive);
         DeleteKnowledgeCommand = new AsyncRelayCommand<KnowledgeEntry?>(k => RunSafeAsync(() => DeleteKnowledgeAsync(k ?? SelectedKnowledge)), _ => !IsBusy);
         CheckConnectionCommand = new AsyncRelayCommand(CheckConnectionAsync, () => !IsConnecting);
         SignInCommand = new AsyncRelayCommand(SignInAsync, () => !IsConnecting && Connection == AgentConnection.NotSignedIn);
@@ -463,6 +464,52 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     /// <summary>Starts editing the title of the selected chat (double-click/F2/context menu in the list, click on the header).</summary>
     public RelayCommand BeginRenameCommand { get; }
 
+    public AsyncRelayCommand<ChatThread?> TogglePinCommand { get; }
+
+    public async Task TogglePinAsync(ChatThread? thread)
+    {
+        if (thread is null || SelectedProject is null || IsArchive || IsBusy)
+        {
+            return;
+        }
+
+        var index = Threads.ToList().FindIndex(item => item.Id == thread.Id);
+        if (index < 0)
+        {
+            return;
+        }
+
+        thread = Threads[index];
+        if (!thread.IsPinned && Threads.Count(item => item.IsPinned) >= ChatThread.MaxPinned)
+        {
+            Status = Loc.T("Es können höchstens fünf Chats angepinnt werden.", "You can pin up to five chats.");
+            return;
+        }
+
+        var pinned = thread with { IsPinned = !thread.IsPinned };
+        await _chats.SetPinnedAsync(SelectedProject.Id, thread.Id, pinned.IsPinned);
+        var selected = _selectedThread?.Id == thread.Id;
+        if (selected)
+        {
+            _selectedThread = pinned;
+        }
+
+        Threads[index] = pinned;
+        var sorted = Threads.OrderByDescending(item => item.IsPinned).ThenByDescending(item => item.UpdatedAt).ToList();
+        var target = sorted.FindIndex(item => item.Id == pinned.Id);
+        if (target != index)
+        {
+            Threads.Move(index, target);
+        }
+
+        if (selected)
+        {
+            OnPropertyChanged(nameof(SelectedThread));
+        }
+
+        Status = pinned.IsPinned ? Loc.T("Chat angepinnt", "Chat pinned") : Loc.T("Chat gelöst", "Chat unpinned");
+    }
+
     public AsyncRelayCommand CommitRenameCommand { get; }
 
     public RelayCommand CancelRenameCommand { get; }
@@ -546,6 +593,32 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
     }
 
+    public bool IsActiveChats
+    {
+        get => SelectedProject is not null && !IsArchive;
+        set
+        {
+            if (value && !IsActiveChats && _general is not null)
+            {
+                SelectedProject = _general;
+            }
+        }
+    }
+
+    public bool IsArchivedChats
+    {
+        get => IsArchive;
+        set
+        {
+            if (value && !IsArchive && _archive is not null)
+            {
+                SelectedProject = _archive;
+            }
+        }
+    }
+
+    public bool CanChangeChatMode => !IsBusy;
+
     public ChatThread? SelectedThread
     {
         get => _selectedThread;
@@ -608,6 +681,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             {
                 OnPropertyChanged(nameof(CanChangeModel));
                 OnPropertyChanged(nameof(CanSteer));
+                OnPropertyChanged(nameof(CanChangeChatMode));
                 SendCommand.NotifyCanExecuteChanged();
                 CancelCommand.NotifyCanExecuteChanged();
                 NotifyThreadCommands();
@@ -622,6 +696,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         RestoreThreadCommand.NotifyCanExecuteChanged();
         UndoArchiveCommand.NotifyCanExecuteChanged();
         DeleteThreadCommand.NotifyCanExecuteChanged();
+        TogglePinCommand.NotifyCanExecuteChanged();
         DeleteKnowledgeCommand.NotifyCanExecuteChanged();
         BeginRenameCommand.NotifyCanExecuteChanged();
     }
@@ -646,6 +721,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         SetProperty(ref _selectedProject, project, nameof(SelectedProject));
         OnPropertyChanged(nameof(ProjectDirectory));
         OnPropertyChanged(nameof(IsArchive));
+        OnPropertyChanged(nameof(IsActiveChats));
+        OnPropertyChanged(nameof(IsArchivedChats));
         ClearUndo();
         NotifyThreadCommands();
         SendCommand.NotifyCanExecuteChanged();
@@ -780,7 +857,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private void InsertByDate(ChatThread thread)
     {
         var index = 0;
-        while (index < Threads.Count && Threads[index].UpdatedAt > thread.UpdatedAt)
+        while (index < Threads.Count && (Threads[index].IsPinned && !thread.IsPinned || Threads[index].IsPinned == thread.IsPinned && Threads[index].UpdatedAt > thread.UpdatedAt))
         {
             index++;
         }
@@ -863,7 +940,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             if (thread is null)
             {
                 thread = await _chats.CreateThreadAsync(project.Id, MakeTitle(titleSource), ct);
-                Threads.Insert(0, thread);
+                InsertByDate(thread);
                 ApplySelectedThread(thread);
                 BeginRenameCommand.NotifyCanExecuteChanged();
             }

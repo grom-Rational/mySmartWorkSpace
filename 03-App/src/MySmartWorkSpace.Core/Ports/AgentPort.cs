@@ -62,6 +62,12 @@ public interface IUserSettings
 
     /// <summary>Sections of the sidebar the user collapsed (<see cref="SidebarSections"/> ids).</summary>
     IReadOnlySet<string> CollapsedSections { get => new HashSet<string>(); set { } }
+
+    double ChatZoom { get => 1; set { } }
+
+    double PluginZoom { get => 1; set { } }
+
+    double BrowserZoom { get => 1; set { } }
 }
 
 /// <summary>Ids of the collapsible sidebar sections.</summary>

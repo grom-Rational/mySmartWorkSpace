@@ -76,7 +76,7 @@ public partial class App : Application
             var window = new MainWindow();
             _renderService = new Render.WebView2RenderService(Dispatcher);
             Render.RenderServices.Current = _renderService;
-            _browser = new WebView2Browser(window.BrowserHost);
+            _browser = new WebView2Browser(window.BrowserHost, settings);
             Directory.CreateDirectory(layout.SkillsDirectory);
             _plugins = new PluginManager(layout.PluginsDirectory, layout.PluginData, new FilePluginSettings(layout.PluginSettingsFile), new PluginLog(layout.PluginLogFile),
                 Dispatcher, new WebView2PluginBrowserFactory(() => layout.BrowserProfile("allgemein"), Dispatcher), PluginSource());

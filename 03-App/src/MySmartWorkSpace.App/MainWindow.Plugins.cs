@@ -19,8 +19,8 @@ public partial class MainWindow
     {
         _plugins = plugins;
         _settings = settings;
+        ApplyZoom(settings.ChatZoom, settings.PluginZoom);
         PluginList.ItemsSource = plugins.Loaded.Where(p => p.View is not null).ToList();
-        PluginNav.Visibility = PluginList.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (DataContext is ViewModels.MainViewModel vm)
         {
             vm.PluginsSection.SetCount(PluginList.Items.Count);
@@ -28,7 +28,7 @@ public partial class MainWindow
         plugins.ViewRequested += (plugin, target) => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, target));
         plugins.CatalogChanged += (_, _) => Dispatcher.InvokeAsync(UpdateNewsDot);
         UpdateNewsDot();
-        ThreadList.PreviewMouseDown += (_, _) => HidePluginView();
+        ThreadList.PreviewMouseDown += (_, _) => { HidePluginView(); KnowledgePane.Visibility = Visibility.Collapsed; };
     }
 
     /// <summary>The dot at the settings button: a new plugin or an update can be installed.</summary>
@@ -53,6 +53,7 @@ public partial class MainWindow
         }
 
         _activePlugin = plugin;
+        KnowledgePane.Visibility = Visibility.Collapsed;
         PluginTitle.Text = plugin.View.Title;
         if (!_pluginContent.TryGetValue(plugin.Id, out var content))
         {
@@ -130,9 +131,22 @@ public partial class MainWindow
         }
     }
 
+    private void ThreadList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ThreadList.SelectedItem is not null)
+        {
+            HidePluginView();
+            KnowledgePane.Visibility = Visibility.Collapsed;
+        }
+    }
+
     private void PluginBack_Click(object sender, RoutedEventArgs e) => HidePluginView();
 
-    private void NewChat_Click(object sender, RoutedEventArgs e) => HidePluginView();
+    private void NewChat_Click(object sender, RoutedEventArgs e)
+    {
+        HidePluginView();
+        KnowledgePane.Visibility = Visibility.Collapsed;
+    }
 
     private void PluginReload_Click(object sender, RoutedEventArgs e)
     {
@@ -148,5 +162,10 @@ public partial class MainWindow
     private void Plugins_Click(object sender, RoutedEventArgs e)
     {
         new SettingsWindow(_settings!, DataContext, _plugins, plugin => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, null))) { Owner = this }.ShowDialog();
+    }
+
+    private void AddPlugin_Click(object sender, RoutedEventArgs e)
+    {
+        new SettingsWindow(_settings!, DataContext, _plugins, plugin => Dispatcher.InvokeAsync(() => ShowPluginView(plugin, null)), openPlugins: true) { Owner = this }.ShowDialog();
     }
 }

@@ -227,7 +227,16 @@ Plugins binden andere Anwendungen („Brücken zwischen Systemen“) ein. Ausfü
 9. **Installation per Klick (Plugin-Katalog):** Plugins liegen auf dem Plugin-Share (`...\mySmartWorkSpace\Latest\plugins\<id>\<id>-<version>.zip` + `.sha256`, ohne Index-Datei; `MYSMARTWORKSPACE_PLUGIN_SOURCE` überschreibt den Ort). Die Plugin-Übersicht zeigt „Installiert“ (Aktualisieren, Entfernen, Aktiv) und „Verfügbar“ (Installieren); ein Punkt am Zahnrad weist auf Neues hin, kein Popup. Installieren/Aktualisieren: Bestätigung (volle Rechte), SHA-256 prüfen, ZIP nach `plugins\.install\<id>` entpacken, „Jetzt neu starten“; beim nächsten Start tauscht die App den Ordner vor dem Laden der Plugins (Wiederholung bei gesperrtem Ordner, Trash `.trash`). Entfernen über Marker in `plugins\.remove`, Plugin-Daten bleiben. Share-Prüfung im Hintergrund mit Zeitlimit (8 s), nicht erreichbar = ruhiger Hinweis, installierte Plugins laufen weiter. Manuell abgelegte Plugins zählen als installiert; `"dev": true` in `plugin.json` schützt vor Überschreiben; inkompatible Plugins stehen ausgegraut „Benötigt neuere App-Version“. Nicht Teil: Hot-Load, Signierung, stilles Auto-Update, Drag&Drop, Installation über Sparky.
 10. **Veröffentlichen:** `build\publish-plugin.ps1` (Build, Abstractions-DLL entfernen, Manifest prüfen, ZIP + SHA-256, Ablage auf dem Share; verweigert gleiche/niedrigere Version). FreigabeHub legt bei einem Release über `build-installer.ps1 -CopyTo` das Plugin gleicher Version mit ab.
 
-## 11. Bekannte Grenzen
+## 11. Navigation und Ansichten
+
+1. **Seitenleiste:** Plugins stehen über Chats. „Plugin hinzufügen“ öffnet die Plugin-Seite der Konfiguration, auch wenn noch kein Plugin installiert ist. Die allgemeinen Einstellungen und die Version stehen unten.
+2. **Chats:** Aktiv und Archiv werden in der Seitenleiste umgeschaltet. „Neuer Chat“ bleibt im Archiv sichtbar, ist dort aber deaktiviert; archivierte Chats sind nur lesbar. Die bisherigen Projekte und Datenpfade „Allgemein“ und „Archiv“ bleiben intern erhalten, die Projektwahl entfällt.
+3. **Wissen:** Ein fester Button öffnet die Wissensübersicht mit Suche über Titel, Inhalt und Schlagwörter sowie Lesen und Löschen. Das Wissen gehört weiterhin zu „Allgemein“.
+4. **Kopfbereiche und Laschen:** Chat, Plugin und Browser haben gleich hohe Kopfbereiche. Der Plugin-Kopf zeigt seinen Namen und „Neu laden“, ohne Zurück-Button. Navigation und Browser lassen sich über mittige Laschen und die bestehenden Tastenkürzel ein- und ausklappen; ihre Breite bleibt veränderbar.
+5. **Zoom:** Chat und Plugin-Inhalt werden mit Strg+Plus/Minus oder Strg+Mausrad zwischen 50 und 200 Prozent skaliert; Strg+0 setzt die jeweilige Ansicht zurück. Chat, Plugin-Ansicht und Browser speichern ihre Zoomwerte unabhängig in den App-Einstellungen und stellen sie nach dem Neustart wieder her.
+6. **Chats anpinnen:** Im Kontextmenü lassen sich bis zu fünf aktive Chats anpinnen. Sie stehen vor den übrigen Chats; das Pin-Symbol oder das Kontextmenü löst den Pin. Der Zustand steht dauerhaft in den Chat-Metadaten. Beim Archivieren wird der Pin entfernt; alte Chat-Dateien ohne Pin-Feld bleiben lesbar.
+
+## 12. Bekannte Grenzen
 
 - Shadow-DOM wird im Snapshot nicht durchsucht.
 - Keine Datei-Uploads durch das LLM.

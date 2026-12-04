@@ -29,8 +29,9 @@ Voraussetzungen: Windows 10/11 (x64) und ein GitHub-Konto mit Copilot-Berechtigu
 - **Chat mit Sparky**: Antworten erscheinen live. Was Sparky gerade tut, siehst du in einem Aktivitäts-Block im Chat: seine Gedanken (soweit das Modell sie liefert), jeden Schritt mit Argumenten und Ergebnis, Dauer und Fehlversuche. Der Block ist während der Arbeit offen und klappt danach zu einer Zeile zusammen („14 Schritte · 1 Min 12 s · 1 Fehler“). Chats bleiben über Neustarts hinweg erhalten (Schritte mit gekürzten Ergebnissen, Gedanken nicht).
 - **Hinweise während der Arbeit**: Das Eingabefeld bleibt aktiv, solange Sparky arbeitet. Ein Hinweis (**Enter**) erreicht Sparky vor seinem nächsten Schritt, ohne dass du abbrechen musst. **Stopp** bricht weiter komplett ab.
 - **Diagramme, Bilder und HTML im Chat**: Sparky zeichnet Balken-, Linien-, XY-, Kreis-, Radar- und weitere Diagramme (` ```chart `), Flowcharts und andere Mermaid-Diagramme (` ```mermaid `), HTML-Karten/-Tabellen (` ```html `), SVG (` ```svg `) und Bilder (Markdown-Bilder aus dem Projektordner oder als Data-URL; Bilder aus dem Web erst nach Klick auf „Bild laden“). Jede Darstellung hat Aktionen: Kopieren, PNG speichern, Vergrößern, Daten als Tabelle kopieren und bei HTML/SVG „Code anzeigen“. Die Darstellung passt sich Hell/Dunkel an. Ungültige Angaben erscheinen als Quelltext mit roter Fehlerursache. HTML wird bereinigt und ohne Skripte und ohne Netzzugriff dargestellt. Gerendert wird offline in einem unsichtbaren, isolierten WebView2; gespeichert wird nur der Text, nach einem Neustart wird neu gezeichnet. Grenzen: höchstens 5000 Datenpunkte, 15 s Renderzeit, 2000 px Breite. Mindmaps lassen sich nicht als SVG speichern.
-- **Wissen**: Mit „Merk dir …“ oder `/remember …` speichert Sparky Wissen dauerhaft. Gespeichertes Wissen siehst du in der Seitenleiste und kannst es dort anzeigen oder löschen.
-- **Projekte**: „Allgemein“ für die tägliche Arbeit, „Archiv“ für erledigte Chats (dort nur lesbar).
+- **Wissen**: Mit „Merk dir …“ oder `/remember …` speichert Sparky Wissen dauerhaft. Über **Wissen** in der Seitenleiste kannst du Einträge suchen, lesen und löschen.
+- **Chat-Archiv**: Unter **Chats** wechselst du zwischen **Aktiv** und **Archiv**. Archivierte Chats sind nur lesbar und lassen sich wiederherstellen.
+- **Angeheftete Chats**: Bis zu fünf aktive Chats lassen sich per Rechtsklick anpinnen. Sie stehen oben und bleiben nach einem Neustart angepinnt. Über das Pin-Symbol oder das Kontextmenü löst du sie wieder; beim Archivieren wird der Pin entfernt.
 
 ### Sicherheit
 - Vor kritischen Aktionen wie Freigeben, Löschen, Senden, Buchen oder Bezahlen fragt Sparky nach. Du entscheidest mit **Erlauben** oder **Ablehnen**.
@@ -51,9 +52,9 @@ Voraussetzungen: Windows 10/11 (x64) und ein GitHub-Konto mit Copilot-Berechtigu
 
 | Bereich | Inhalt |
 |---|---|
-| Links | Projekt („Allgemein“/„Archiv“), Plugins, Chats, gespeichertes Wissen, Version. Jeder Bereich lässt sich per Klick auf die Überschrift ein- und ausklappen (der Zustand bleibt erhalten). Chats zeigen 7, Wissen 5 Einträge, der Rest steht hinter „N weitere“. Der geöffnete Chat bleibt immer sichtbar |
-| Mitte | Chat mit Sparky, darunter Eingabefeld, Büroklammer für Anhänge und Modell-Auswahl |
-| Rechts | Browser, gemeinsam mit Sparky genutzt (abdockbar) |
+| Links | Plugins, Chats mit **Aktiv / Archiv**, Wissen und Konfiguration. Plugins und Chats lassen sich über ihre Überschriften einklappen. Die Chatliste zeigt zunächst sieben Einträge; der geöffnete Chat bleibt sichtbar |
+| Mitte | Chat, Plugin oder Wissensübersicht; im Chat darunter Eingabefeld, Büroklammer und Modell-Auswahl |
+| Rechts | Browser, gemeinsam mit Sparky genutzt (abdockbar). Die Laschen an den Seiten klappen Navigation und Browser ein oder aus |
 
 | Taste / Aktion | Wirkung |
 |---|---|
@@ -61,11 +62,15 @@ Voraussetzungen: Windows 10/11 (x64) und ein GitHub-Konto mit Copilot-Berechtigu
 | **Shift+Enter** | Neue Zeile |
 | **Strg+V** | Text, Dateien oder Screenshot einfügen |
 | Dateien in den Chat ziehen | Als Anhang hinzufügen |
+| **Strg + Plus / Minus** oder **Strg + Mausrad** | Chat oder Plugin vergrößern bzw. verkleinern; der Browser behält seinen eigenen Zoom |
+| **Strg + 0** | Zoom im Chat bzw. Plugin zurücksetzen |
 | **Stopp** | Sparky komplett abbrechen |
 
+Chat, Plugin-Ansicht und Browser speichern ihre Zoomstufe unabhängig voneinander und stellen sie beim nächsten Start wieder her. Für Chat und Plugins sind 50 bis 200 Prozent möglich.
+
 Rechtsklick-Menüs:
-- **Chat**: Archivieren, Wiederherstellen (im Archiv) oder Löschen (auch mit **Entf**).
-- **Wissen**: Anzeigen oder Löschen. Gelöschtes Wissen landet 30 Tage lang im Papierkorb `memory\.trash`.
+- **Chat**: Anpinnen oder Pin lösen, Archivieren, Wiederherstellen (im Archiv) oder Löschen (auch mit **Entf**).
+- **Wissen**: In der Wissensübersicht auswählen und lesen oder löschen. Gelöschtes Wissen landet 30 Tage lang im Papierkorb `memory\.trash`.
 
 ## Eigene Skills (ohne Programmierung)
 
@@ -83,7 +88,7 @@ Neue oder geänderte Skills gelten ab dem nächsten Chat. Skripte, deren Name ei
 
 Plugins binden andere Anwendungen ein: Sparky bekommt deren Werkzeuge, und die Anwendung kann eine eigene Ansicht in der App mitbringen.
 
-**Für Anwender:** Zahnrad unten links in der Seitenleiste > **Plugins** > unter „Verfügbar“ auf **Installieren** klicken und die App neu starten. Updates und Entfernen gehen genauso (Knöpfe „Aktualisieren“ und „Entfernen“); ein roter Punkt am Zahnrad zeigt Neues an. Die Plugins liegen im Unterordner `plugins` des Release-Ordners auf dem Share (`...\mySmartWorkSpace\Latest\plugins\<id>\<id>-<version>.zip`).
+**Für Anwender:** **Plugin hinzufügen** in der Seitenleiste öffnet die Plugin-Verwaltung. Unter „Verfügbar“ auf **Installieren** klicken und die App neu starten. Updates und Entfernen gehen genauso (Knöpfe „Aktualisieren“ und „Entfernen“); ein roter Punkt bei **Konfiguration** zeigt Neues an. Die Plugins liegen im Unterordner `plugins` des Release-Ordners auf dem Share (`...\mySmartWorkSpace\Latest\plugins\<id>\<id>-<version>.zip`).
 
 **Für Entwickler:** Veröffentlichen mit `03-App\build\publish-plugin.ps1`. Anleitung: [docs/plugins.md](docs/plugins.md), Beispiel: [03-App/samples/SamplePlugin](03-App/samples/SamplePlugin).
 
@@ -167,7 +172,7 @@ Das Modell lässt sich mit der Umgebungsvariablen `GROM_MODEL` überschreiben.
 
 - Lokal: `03-App\build\package.ps1 -Version 1.0.0` erzeugt `03-App\artifacts\mySmartWorkSpace-1.0.0-win-x64.zip` (self-contained).
 - Setup: `03-App\build\package-setup.ps1 -Version 1.0.0` ruft `package.ps1` auf und erzeugt mit [Velopack](https://velopack.io) (`dotnet vpk`, als lokales Tool in `03-App\dotnet-tools.json` fest verdrahtet) den Ordner `03-App\artifacts\releases` (Setup.exe, Update-Pakete, Index-Dateien) und das Startprogramm `mySmartWorkSpace-Setup.exe` (`03-App\tools\SetupLauncher`, eigenständig veröffentlicht, ohne Versionsnummer und deterministisch gebaut, damit die Datei in jedem Release byte-identisch bleibt und Virenscanner/SmartScreen sie nach dem ersten Mal kennen; `publish-to-share.ps1` überschreibt sie dann nicht). Neben der Setup.exe liegt `mySmartWorkSpaceApp-win-Setup.exe.sha256`, gegen die das Startprogramm die lokale Kopie prüft. Die doppelte Copilot-Runtime-Datei `runtime.node` (identisch zu `copilot_runtime.dll`, 159 MB) wird nicht mitveröffentlicht (`DeleteDuplicateCopilotRuntime` in `MySmartWorkSpace.App.csproj`). Mit `-Feed <Share>` werden frühere Releases einbezogen, sodass kleine Delta-Pakete entstehen. Mit `-SignParams '<signtool-Parameter>'` werden die Dateien signiert (derzeit unsigniert, falls AppLocker/SmartScreen blockieren, ein Zertifikat beschaffen).
-- GitHub Actions (`.github/workflows/build.yml`): Bei jedem Push auf `main` laufen die Tests, und ZIP und Setup werden als Artefakte des Laufs gebaut (`mySmartWorkSpace-setup-<Version>`). Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit ZIP und Setup.exe.
+- GitHub Actions (`.github/workflows/build.yml`): Bei jedem Push auf `main` laufen Build, Unit-Tests und drei E2E-Gruppen (Browser, Rendern, App/Plugins) parallel. Jede E2E-Gruppe liefert eigene Testergebnisse; die Veröffentlichung wartet auf alle Gruppen. ZIP und Setup werden als Artefakte des Laufs gebaut (`mySmartWorkSpace-setup-<Version>`). Ein Tag `v*` erstellt zusätzlich ein GitHub Release mit ZIP und Setup.exe.
 - Veröffentlichen für die Anwender: GitHub Actions erreicht den internen Share nicht. Der Release-Ordner ist `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` (auch Update-Quelle der App). Nach einem erfolgreichen Lauf `03-App\build\publish-to-share.ps1 -Version <Version>` ausführen (lädt das Artefakt mit der GitHub CLI `gh` oder nimmt es mit `-Source <Ordner>` aus einem manuellen Download bzw. aus `03-App\artifacts\releases` eines lokalen `package-setup.ps1`-Laufs und kopiert es auf den Share; die Index-Datei kommt zuletzt, ältere Versionen bleiben erhalten). Eine Version, die nicht höher als die aktuelle ist, wird abgelehnt (`-Force` überschreibt das). Plugins gehören in `Latest\plugins` (`build\publish-plugin.ps1`).
 - Release in einem Schritt: `03-App\build\deploy.ps1 -Version <Version>` führt Tests, Build (`package-setup.ps1` mit dem Share als Feed für Delta-Pakete) und `publish-to-share.ps1` aus. Der Share wird mehrfach geprüft (erreichbar und beschreibbar mit bis zu 5 Versuchen, `-ReachAttempts`/`-ReachDelaySeconds`; vor dem Veröffentlichen und danach), jede Datei wird in Blöcken kopiert, dabei gehasht und vor dem Sichtbarwerden auf die Größe geprüft; vom Share wird nicht zurückgelesen (das erste Lesen einer frisch geschriebenen Datei hängt dort minutenlang), am Ende werden die Dateien dieser Version und die Index-Dateien nur noch auf Vorhandensein und Größe verglichen. Bei langem Repo-Pfad wird automatisch ein kurzes Laufwerk eingehängt (`-NoShortPath` schaltet das ab). Nach erfolgreichem Ablegen und Prüfen werden die Pakete älterer Versionen und `.partial`-Reste vom Share entfernt (der Index nennt dann nur die neue Version, Clients laden das Vollpaket; MSI und `plugins` bleiben unberührt; `-KeepOldVersions` lässt alles stehen und erzeugt Delta-Pakete). `-SkipTests`, `-SkipBuild` und `-Share <lokaler Ordner>` (Probelauf) sind möglich. Installiert wird nichts.
 - Rollback: Den früheren Stand mit einer **neuen, höheren** Version bauen und veröffentlichen (installierte Clients gehen nie auf eine niedrigere Version zurück).

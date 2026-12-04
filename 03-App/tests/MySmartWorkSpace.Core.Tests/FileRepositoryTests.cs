@@ -76,6 +76,47 @@ public sealed class FileRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Chats_PinsPersist_AreListedFirst_AndAreLimitedToFive()
+    {
+        var chats = new FileChatRepository(_layout);
+        var threads = new List<ChatThread>();
+        for (var index = 0; index < 6; index++)
+        {
+            threads.Add(await chats.CreateThreadAsync("p", $"Chat {index}"));
+        }
+
+        foreach (var thread in threads.Take(5))
+        {
+            await chats.SetPinnedAsync("p", thread.Id, true);
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => chats.SetPinnedAsync("p", threads[5].Id, true));
+        var reloaded = new FileChatRepository(_layout);
+        var listed = await reloaded.ListThreadsAsync("p");
+        Assert.All(listed.Take(5), item => Assert.True(item.IsPinned));
+        Assert.False(listed[5].IsPinned);
+        await reloaded.SetPinnedAsync("p", threads[0].Id, false);
+        await reloaded.SetPinnedAsync("p", threads[5].Id, true);
+        var archived = await reloaded.MoveThreadAsync("p", threads[5].Id, "archive");
+        Assert.False(archived.IsPinned);
+    }
+
+    [Fact]
+    public async Task Chats_LegacyMetadataWithoutPin_IsReadableAndCanBePinned()
+    {
+        var chats = new FileChatRepository(_layout);
+        var thread = await chats.CreateThreadAsync("p", "Alt");
+        var path = Path.Combine(_layout.Chat("p", thread.Id), "thread.json");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+        Assert.True(json.Remove("isPinned"));
+        await File.WriteAllTextAsync(path, json.ToJsonString());
+
+        Assert.False(Assert.Single(await chats.ListThreadsAsync("p")).IsPinned);
+        await chats.SetPinnedAsync("p", thread.Id, true);
+        Assert.True(Assert.Single(await new FileChatRepository(_layout).ListThreadsAsync("p")).IsPinned);
+    }
+
+    [Fact]
     public async Task Chats_ToolSteps_KeepDetails_AndOldLinesStayReadable()
     {
         var chats = new FileChatRepository(_layout);
@@ -133,6 +174,23 @@ public sealed class FileRepositoryTests : IDisposable
         new FileUserSettings(file).CollapsedSections = new HashSet<string> { "knowledge", "plugins" };
 
         Assert.Equal(["knowledge", "plugins"], new FileUserSettings(file).CollapsedSections.Order());
+    }
+
+    [Fact]
+    public void UserSettings_ZoomLevels_AreIndependentAndSurviveRestart()
+    {
+        var file = Path.Combine(_dir.Path, "settings.json");
+        var settings = new FileUserSettings(file);
+        Assert.Equal(1, settings.ChatZoom);
+        Assert.Equal(1, settings.PluginZoom);
+        Assert.Equal(1, settings.BrowserZoom);
+        settings.ChatZoom = 1.3;
+        settings.PluginZoom = 0.8;
+        settings.BrowserZoom = 1.5;
+        var reloaded = new FileUserSettings(file);
+        Assert.Equal(1.3, reloaded.ChatZoom);
+        Assert.Equal(0.8, reloaded.PluginZoom);
+        Assert.Equal(1.5, reloaded.BrowserZoom);
     }
 
     [Fact]

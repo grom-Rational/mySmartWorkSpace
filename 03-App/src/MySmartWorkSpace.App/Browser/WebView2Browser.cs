@@ -32,17 +32,21 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly Decorator _host;
     private readonly Dispatcher _dispatcher;
+    private readonly IUserSettings? _settings;
     private WebView2? _view;
+    private EventHandler? _zoomChanged;
+    private EventHandler<EventArgs>? _zoomEventChanged;
     private string? _profileDirectory;
     private TaskCompletionSource<bool>? _navigation;
     private readonly List<FrameInfo> _frames = [];
     private int _frameCounter;
     private readonly Dictionary<string, PageElement> _known = new(StringComparer.Ordinal);
 
-    public WebView2Browser(Decorator host)
+    public WebView2Browser(Decorator host, IUserSettings? settings = null)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _dispatcher = host.Dispatcher;
+        _settings = settings;
     }
 
     public event EventHandler<string>? UrlChanged;
@@ -67,9 +71,35 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
         var environment = await CoreWebView2Environment.CreateAsync(null, full, options);
         await view.EnsureCoreWebView2Async(environment);
         var core = view.CoreWebView2;
-        core.NavigationStarting += (_, _) => _navigation ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var navigating = false;
+        if (_settings is not null)
+        {
+            view.ZoomFactor = _settings.BrowserZoom;
+            _zoomChanged = (_, _) =>
+            {
+                if (!navigating && Math.Abs(_settings.BrowserZoom - view.ZoomFactor) > 0.001)
+                {
+                    _settings.BrowserZoom = view.ZoomFactor;
+                }
+            };
+            _zoomEventChanged = (sender, args) => _zoomChanged?.Invoke(sender, args);
+            view.ZoomFactorChanged += _zoomEventChanged;
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(WebView2.ZoomFactorProperty, typeof(WebView2)).AddValueChanged(view, _zoomChanged);
+        }
+
+        core.NavigationStarting += (_, _) =>
+        {
+            navigating = true;
+            _navigation ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        };
         core.NavigationCompleted += (_, e) =>
         {
+            if (_settings is not null)
+            {
+                view.ZoomFactor = _settings.BrowserZoom;
+            }
+
+            navigating = false;
             var pending = _navigation;
             _navigation = null;
             pending?.TrySetResult(e.IsSuccess);
@@ -568,6 +598,14 @@ public sealed partial class WebView2Browser : IBrowserSurface, IDisposable
     {
         if (_view is not null)
         {
+            if (_zoomChanged is not null)
+            {
+                _view.ZoomFactorChanged -= _zoomEventChanged;
+                System.ComponentModel.DependencyPropertyDescriptor.FromProperty(WebView2.ZoomFactorProperty, typeof(WebView2)).RemoveValueChanged(_view, _zoomChanged);
+                _zoomChanged = null;
+                _zoomEventChanged = null;
+            }
+
             _host.Child = null;
             _view.Dispose();
             _view = null;

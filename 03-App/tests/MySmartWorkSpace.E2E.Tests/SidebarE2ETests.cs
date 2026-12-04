@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Automation;
+using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Persistence;
 
 namespace MySmartWorkSpace.E2E.Tests;
@@ -13,7 +14,7 @@ public sealed class SidebarE2ETests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
-    public async Task Sidebar_ShowsSevenChats_MoreExpandsAll_AndCollapsedSectionsSurviveRestart()
+    public async Task Sidebar_ChatModes_AndKnowledgeOverview_WorkAcrossRestart()
     {
         var data = Path.Combine(_dir.Path, "data");
         await SeedAsync(data);
@@ -23,9 +24,24 @@ public sealed class SidebarE2ETests : IDisposable
             var window = await app.WaitForWindowAsync();
             var chats = await WaitForAsync(() => ItemCount(window, "ThreadList") == 7 ? Find(window, "ThreadList") : null);
             Assert.NotNull(chats);
-            Assert.Equal(5, ItemCount(window, "KnowledgeList"));
             Assert.Equal("3 weitere", Find(window, "ChatsMore")!.Current.Name);
-            Assert.Equal("1 weitere", Find(window, "KnowledgeMore")!.Current.Name);
+            Assert.NotNull(Find(window, "AddPluginButton"));
+
+            var pin = window.FindFirst(TreeScope.Descendants, new AndCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                new PropertyCondition(AutomationElement.NameProperty, "Pin lösen")));
+            Assert.NotNull(pin);
+            Invoke(pin);
+            Assert.NotNull(await WaitForAsync(() =>
+                window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Pin lösen")) is null ? "unpinned" : null));
+
+            Invoke(Find(window, "SidebarToggle")!);
+            Assert.NotNull(await WaitForAsync(() => Find(window, "KnowledgeButton") is null ? "collapsed" : null));
+            Invoke(Find(window, "SidebarToggle")!);
+            Assert.NotNull(await WaitForAsync(() => Find(window, "KnowledgeButton")));
+            Invoke(Find(window, "BrowserCollapseButton")!);
+            Assert.NotNull(Find(window, "BrowserCollapseButton"));
+            Invoke(Find(window, "BrowserCollapseButton")!);
 
             Invoke(Find(window, "ChatsMore")!);
             Assert.NotNull(await WaitForAsync(() => ItemCount(window, "ThreadList") == 10 ? Find(window, "ThreadList") : null));
@@ -33,10 +49,22 @@ public sealed class SidebarE2ETests : IDisposable
             Invoke(Find(window, "ChatsMore")!);
             Assert.NotNull(await WaitForAsync(() => ItemCount(window, "ThreadList") == 7 ? Find(window, "ThreadList") : null));
 
-            Invoke(Find(window, "SectionKnowledge")!);
-            Assert.NotNull(await WaitForAsync(() => Find(window, "KnowledgeList") is null ? "gone" : null));
-            Assert.Null(Find(window, "KnowledgeMore"));
-            Assert.NotNull(Find(window, "ThreadList"));
+            Invoke(Find(window, "KnowledgeButton")!);
+            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "KnowledgeList") == 6 ? Find(window, "KnowledgeList") : null));
+            var search = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Wissen durchsuchen"));
+            Assert.NotNull(search);
+            ((ValuePattern)search.GetCurrentPattern(ValuePattern.Pattern)).SetValue("Wissen 3");
+            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "KnowledgeList") == 1 ? Find(window, "KnowledgeList") : null));
+
+            ((SelectionItemPattern)Find(window, "ArchivedChats")!.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "ThreadList") == 1 ? Find(window, "ThreadList") : null));
+            Assert.False(Find(window, "NewChatButton")!.Current.IsEnabled);
+            ((SelectionItemPattern)Find(window, "ActiveChats")!.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "ThreadList") == 7 ? Find(window, "ThreadList") : null));
+            Assert.True(Find(window, "NewChatButton")!.Current.IsEnabled);
+
+            Invoke(Find(window, "SectionChats")!);
+            Assert.NotNull(await WaitForAsync(() => Find(window, "ThreadList") is null ? "gone" : null));
         }
 
         await BrowserHarness.WaitForProfileReleaseAsync(Path.Combine(data, "projects", "allgemein", "browser-profile"));
@@ -44,13 +72,44 @@ public sealed class SidebarE2ETests : IDisposable
         using (var app = AppUnderTest.Start(data))
         {
             var window = await app.WaitForWindowAsync();
-            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "ThreadList") == 7 ? Find(window, "ThreadList") : null));
             Assert.Null(Find(window, "KnowledgeList"));
-            Assert.NotNull(Find(window, "SectionKnowledge"));
-
-            Invoke(Find(window, "SectionKnowledge")!);
-            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "KnowledgeList") == 5 ? Find(window, "KnowledgeList") : null));
+            Assert.NotNull(await WaitForAsync(() => Find(window, "SectionChats")));
+            Invoke(Find(window, "SectionChats")!);
+            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "ThreadList") == 7 ? Find(window, "ThreadList") : null));
+            Invoke(Find(window, "KnowledgeButton")!);
+            Assert.NotNull(await WaitForAsync(() => ItemCount(window, "KnowledgeList") == 6 ? Find(window, "KnowledgeList") : null));
         }
+    }
+
+    [Fact]
+    public async Task AddPlugin_OpensPluginSettings_WhenNoPluginsAreInstalled()
+    {
+        var data = Path.Combine(_dir.Path, "data");
+        using var app = AppUnderTest.Start(data);
+        var window = await app.WaitForWindowAsync();
+        var add = await WaitForAsync(() => Find(window, "AddPluginButton"));
+        Assert.NotNull(add);
+        var processId = window.Current.ProcessId;
+        var invoke = Task.Run(() => Invoke(add));
+        var settings = await WaitForAsync(() => AutomationElement.RootElement.FindFirst(TreeScope.Descendants,
+            new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, processId),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window),
+                new PropertyCondition(AutomationElement.NameProperty, "Einstellungen"))));
+        Assert.NotNull(settings);
+        try
+        {
+            var navigation = Find(settings, "SettingsNavigation");
+            Assert.NotNull(navigation);
+            var selected = ((SelectionPattern)navigation.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection();
+            Assert.Single(selected);
+            Assert.Contains("Plugins", selected[0].Current.Name);
+        }
+        finally
+        {
+            ((WindowPattern)settings.GetCurrentPattern(WindowPattern.Pattern)).Close();
+        }
+
+        await invoke.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static async Task SeedAsync(string data)
@@ -60,11 +119,15 @@ public sealed class SidebarE2ETests : IDisposable
         await projects.CreateAsync("Allgemein");
         await projects.CreateAsync("Archiv");
         var chats = new FileChatRepository(layout);
+        ChatThread? pinned = null;
         for (var i = 1; i <= 10; i++)
         {
-            await chats.CreateThreadAsync("allgemein", $"Chat {i}");
+            var thread = await chats.CreateThreadAsync("allgemein", $"Chat {i}");
+            pinned ??= thread;
             await Task.Delay(5);
         }
+        await chats.SetPinnedAsync("allgemein", pinned!.Id, true);
+        await chats.CreateThreadAsync("archiv", "Archivierter Chat");
 
         var knowledge = new FileKnowledgeBase(layout.Memory("allgemein"));
         for (var i = 1; i <= 6; i++)

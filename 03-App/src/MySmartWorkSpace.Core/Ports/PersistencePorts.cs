@@ -21,6 +21,7 @@ public interface IChatRepository
     Task<IReadOnlyList<ChatThread>> ListThreadsAsync(string projectId, CancellationToken ct = default);
     Task<ChatThread> CreateThreadAsync(string projectId, string title, CancellationToken ct = default);
     Task RenameThreadAsync(string projectId, string threadId, string title, CancellationToken ct = default);
+    Task SetPinnedAsync(string projectId, string threadId, bool pinned, CancellationToken ct = default);
     Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(string projectId, string threadId, CancellationToken ct = default);
     Task AppendMessageAsync(string projectId, string threadId, ChatMessage message, CancellationToken ct = default);
 

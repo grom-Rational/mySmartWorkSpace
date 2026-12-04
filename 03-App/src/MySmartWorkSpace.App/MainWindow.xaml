@@ -16,6 +16,27 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <loc:ProjectNameConverter x:Key="ProjectName" />
+        <Style x:Key="ChatModeButton" TargetType="RadioButton">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="BackgroundBorder" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="BackgroundBorder" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- Flat header button of the activity block and its steps -->
         <Style x:Key="ActivityHeaderToggle" TargetType="ToggleButton">
@@ -314,8 +335,6 @@
                 <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="{loc:L De='Schließen', En='Close'}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
-                <Button x:Name="SidebarToggle" Style="{StaticResource CaptionButton}" Width="40" FontSize="14" Content="&#xE700;"
-                        Click="SidebarToggle_Click" ToolTip="{loc:L De='Chat-Übersicht ein-/ausklappen (Strg+B)', En='Show/hide chat list (Ctrl+B)'}" />
                 <sparky:SparkyFace Width="24" Height="24" IsAnimated="False" Margin="6,0,0,0" Variant="{x:Static sparky:SparkyStyle.Current}" />
                 <TextBlock Text="mySmartWorkSpace" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,1" />
             </StackPanel>
@@ -333,49 +352,23 @@
 
         <!-- ================= Sidebar ================= -->
         <DockPanel x:Name="Sidebar" Grid.Column="0" Background="{StaticResource SidebarBrush}">
-            <!-- Brand + project -->
             <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
-                <DockPanel>
-                    <!-- Projects are fixed (Allgemein/Archiv) in version 1. -->
-                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE710;" IsEnabled="False"
-                            Width="30" Height="30" Margin="6,0,0,0" ToolTip="{loc:L De='Eigene Projekte kommen in einer späteren Version', En='Custom projects will come in a later version'}"
-                            ToolTipService.ShowOnDisabled="True" />
-                <ComboBox x:Name="ProjectSelector" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}"
-                          AutomationProperties.AutomationId="ProjectSelector">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
-                                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                                    <TextBlock.Text>
-                                        <MultiBinding Converter="{StaticResource ProjectName}">
-                                            <Binding Path="Name" />
-                                            <Binding Source="{x:Static loc:LocNotifier.Instance}" Path="Revision" />
-                                        </MultiBinding>
-                                    </TextBlock.Text>
-                                </TextBlock>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                </DockPanel>
-
-                <!-- New chat -->
-                <Button Command="{Binding NewThreadCommand}" Click="NewChat_Click" Margin="0,16,0,0" HorizontalContentAlignment="Left" Padding="10,9">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="22" Height="22" CornerRadius="11" Background="{StaticResource AccentBrush}">
-                            <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="White"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock Text="{loc:L De='Neuer Chat', En='New chat'}" FontWeight="SemiBold" Foreground="{StaticResource AccentHoverBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
-                    </StackPanel>
-                </Button>
-
-                <!-- Plugins: entries for plugins that bring a view (hidden while there are none) -->
-                <StackPanel x:Name="PluginNav" Visibility="Collapsed">
+                <StackPanel x:Name="PluginNav">
                     <Button Style="{StaticResource SectionHeaderButton}" Content="Plugins" DataContext="{Binding PluginsSection}"
                             AutomationProperties.AutomationId="SectionPlugins" />
+                    <Button Click="AddPlugin_Click" HorizontalContentAlignment="Left" Padding="10,8" AutomationProperties.AutomationId="AddPluginButton">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PluginsSection.IsCollapsed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock Text="{loc:L De='Plugin hinzufügen', En='Add plugin'}" Foreground="{StaticResource AccentHoverBrush}" FontWeight="SemiBold" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Button>
                     <ListBox x:Name="PluginList" ItemContainerStyle="{StaticResource NavItem}"
                              SelectionChanged="PluginList_SelectionChanged" AutomationProperties.AutomationId="PluginList">
                         <ListBox.Style>
@@ -405,72 +398,55 @@
 
                 <Button Style="{StaticResource SectionHeaderButton}" Content="Chats" DataContext="{Binding ChatsSection}"
                         AutomationProperties.AutomationId="SectionChats" />
-            </StackPanel>
-
-            <!-- Version + plugin overview (bottom) -->
-            <DockPanel DockPanel.Dock="Bottom" Margin="0,4,8,6">
-                <Grid DockPanel.Dock="Right">
-                    <Button x:Name="PluginsButton" Style="{StaticResource IconButton}" Content="&#xE713;" Width="28" Height="28"
-                            ToolTip="{loc:L De='Einstellungen', En='Settings'}" Click="Plugins_Click" AutomationProperties.AutomationId="PluginsButton" />
-                    <Ellipse x:Name="PluginsNewsDot" Width="8" Height="8" Fill="{StaticResource ErrorBrush}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,3,0"
-                             IsHitTestVisible="False" Visibility="Collapsed" AutomationProperties.AutomationId="PluginsNewsDot" />
-                </Grid>
-                <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="20,0,16,0" VerticalAlignment="Center" />
-            </DockPanel>
-
-            <!-- Knowledge (bottom) -->
-            <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,8">
-                <Button Style="{StaticResource SectionHeaderButton}" Content="{loc:L De='Wissen', En='Knowledge'}" DataContext="{Binding KnowledgeSection}"
-                        AutomationProperties.AutomationId="SectionKnowledge" />
                 <StackPanel>
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding KnowledgeSection.IsCollapsed}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ChatsSection.IsCollapsed}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <ListBox x:Name="KnowledgeList" ItemsSource="{Binding KnowledgeSection.VisibleItems}" SelectedItem="{Binding SelectedKnowledge}" MaxHeight="180"
-                             AutomationProperties.AutomationId="KnowledgeList"
-                             Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
-                             PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" MouseDoubleClick="KnowledgeList_MouseDoubleClick">
-                        <ListBox.InputBindings>
-                            <KeyBinding Key="Delete" Command="{Binding DeleteKnowledgeCommand}" />
-                        </ListBox.InputBindings>
-                        <ListBox.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{loc:L De='Anzeigen', En='Show'}" Click="ShowKnowledge_Click" />
-                                <Separator />
-                                <MenuItem Header="{loc:L De='Löschen …', En='Delete …'}" InputGestureText="{loc:L De='Entf', En='Del'}" Command="{Binding DeleteKnowledgeCommand}" />
-                            </ContextMenu>
-                        </ListBox.ContextMenu>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" ToolTip="{Binding Content}">
-                                    <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
-                                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <Button Style="{StaticResource MoreLinkButton}" DataContext="{Binding KnowledgeSection}" AutomationProperties.AutomationId="KnowledgeMore" />
-                    <TextBlock Text="{loc:L De='Sag „/remember …“, um etwas dauerhaft zu merken.', En='Say “/remember …” to keep something permanently.'}" FontSize="12" Foreground="{StaticResource MutedBrush}"
-                               TextWrapping="Wrap" Margin="4,4,0,0">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Knowledge.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="5" Padding="3" Margin="4,4,4,6">
+                        <UniformGrid Columns="2">
+                            <RadioButton Style="{StaticResource ChatModeButton}" Content="{loc:L De='Aktiv', En='Active'}" GroupName="ChatMode" IsChecked="{Binding IsActiveChats, Mode=TwoWay}" IsEnabled="{Binding CanChangeChatMode}" Click="NewChat_Click" AutomationProperties.AutomationId="ActiveChats" />
+                            <RadioButton Style="{StaticResource ChatModeButton}" Content="{loc:L De='Archiv', En='Archive'}" GroupName="ChatMode" IsChecked="{Binding IsArchivedChats, Mode=TwoWay}" IsEnabled="{Binding CanChangeChatMode}" Click="NewChat_Click" AutomationProperties.AutomationId="ArchivedChats" />
+                        </UniformGrid>
+                    </Border>
+                    <Button Command="{Binding NewThreadCommand}" Click="NewChat_Click" HorizontalContentAlignment="Left" Padding="10,8" AutomationProperties.AutomationId="NewChatButton">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock Text="{loc:L De='Neuer Chat', En='New chat'}" FontWeight="SemiBold" Foreground="{StaticResource AccentHoverBrush}" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,10">
+                <Button HorizontalContentAlignment="Left" Padding="10,8" Click="Knowledge_Click" AutomationProperties.AutomationId="KnowledgeButton">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsVisible, ElementName=KnowledgePane}" Value="True"><Setter Property="Background" Value="{StaticResource SelectedBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE82D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Text="{loc:L De='Wissen', En='Knowledge'}" Margin="10,0,0,0" />
+                    </StackPanel>
+                </Button>
+                <Grid>
+                    <Button x:Name="PluginsButton" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Padding="10,8"
+                            Click="Plugins_Click" AutomationProperties.AutomationId="PluginsButton">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock Text="{loc:L De='Konfiguration', En='Settings'}" Margin="10,0,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <Ellipse x:Name="PluginsNewsDot" Width="8" Height="8" Fill="{StaticResource ErrorBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                             IsHitTestVisible="False" Visibility="Collapsed" AutomationProperties.AutomationId="PluginsNewsDot" />
+                </Grid>
+                <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="10,8,0,0" />
             </StackPanel>
 
             <!-- Notice with undo (e.g. after archiving) -->
@@ -506,7 +482,7 @@
                 <ListBox x:Name="ThreadList" ItemsSource="{Binding ChatsSection.VisibleItems}" SelectedItem="{Binding SelectedThread}"
                          AutomationProperties.AutomationId="ThreadList"
                          Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
-                         MouseDoubleClick="ThreadList_MouseDoubleClick" PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
+                         MouseDoubleClick="ThreadList_MouseDoubleClick" SelectionChanged="ThreadList_SelectionChanged" PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
                     <ListBox.Template>
                         <ControlTemplate TargetType="ListBox">
                             <ItemsPresenter />
@@ -519,6 +495,16 @@
                     <ListBox.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="{loc:L De='Umbenennen', En='Rename'}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+                            <MenuItem Command="{Binding TogglePinCommand}" CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                <MenuItem.Style>
+                                    <Style TargetType="MenuItem">
+                                        <Setter Property="Header" Value="{loc:L De='Anpinnen', En='Pin'}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlacementTarget.SelectedItem.IsPinned, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True"><Setter Property="Header" Value="{loc:L De='Pin lösen', En='Unpin'}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </MenuItem.Style>
+                            </MenuItem>
                             <MenuItem Header="{loc:L De='Archivieren', En='Archive'}" Command="{Binding ArchiveThreadCommand}"
                                       Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
                             <MenuItem Header="{loc:L De='Wiederherstellen', En='Restore'}" Command="{Binding RestoreThreadCommand}"
@@ -529,7 +515,12 @@
                     </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE718;" Width="24" Height="24" Padding="0"
+                                        Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}" ToolTip="{loc:L De='Pin lösen', En='Unpin'}"
+                                        AutomationProperties.Name="{loc:L De='Pin lösen', En='Unpin'}" Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                <TextBlock Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" VerticalAlignment="Center" />
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
@@ -541,17 +532,22 @@
         <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Style="{StaticResource SplitterGrip}" MouseDoubleClick="SidebarSplitter_DoubleClick"
                       ToolTip="{loc:L De='Breite ändern (Doppelklick: zurücksetzen)', En='Resize (double-click: reset)'}"
                       AutomationProperties.Name="{loc:L De='Breite der Chat-Übersicht ändern', En='Resize chat list'}" />
+        <Button x:Name="SidebarToggle" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Width="16" Height="64" Padding="0"
+            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Content="&#xE76B;" Background="{StaticResource SidebarBrush}"
+            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Click="SidebarToggle_Click" AutomationProperties.AutomationId="SidebarToggle"
+            ToolTip="{loc:L De='Seitenleiste einklappen (Strg+B)', En='Collapse sidebar (Ctrl+B)'}" />
 
         <!-- ================= Chat ================= -->
-        <Grid Grid.Column="2" Background="Transparent" AllowDrop="True" DragOver="Chat_DragOver" Drop="Chat_Drop">
+        <Grid Grid.Column="2" Background="Transparent" AllowDrop="True" DragOver="Chat_DragOver" Drop="Chat_Drop" PreviewMouseWheel="ChatSurface_PreviewMouseWheel">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="64" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Header -->
-            <DockPanel Grid.Row="0" Margin="28,16,28,8">
+            <Border Grid.Row="0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" />
+            <DockPanel Grid.Row="0" Margin="28,0,28,0" VerticalAlignment="Center">
                 <TextBox x:Name="RenameBox" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold"
                          Padding="4,2" MaxLength="120" VerticalAlignment="Center"
                          IsVisibleChanged="RenameBox_IsVisibleChanged" LostKeyboardFocus="RenameBox_LostKeyboardFocus">
@@ -587,11 +583,11 @@
 
             <!-- Messages -->
             <ScrollViewer x:Name="ChatScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,12,20,12">
-                <ItemsControl ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource MessageTemplate}" MaxWidth="780" />
+                <ItemsControl x:Name="ChatMessages" ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource MessageTemplate}" MaxWidth="780" />
             </ScrollViewer>
 
             <!-- Start screen -->
-            <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
+            <StackPanel x:Name="ChatStartScreen" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Setter Property="Visibility" Value="Collapsed" />
@@ -641,7 +637,7 @@
             </StackPanel>
 
             <!-- Archive: read-only hint instead of the composer -->
-            <Border Grid.Row="2" Margin="28,4,28,18" MaxWidth="820" Padding="16,14" CornerRadius="14" Background="{StaticResource ToolChipBrush}"
+            <Border x:Name="ArchiveHint" Grid.Row="2" Margin="28,4,28,18" MaxWidth="820" Padding="16,14" CornerRadius="14" Background="{StaticResource ToolChipBrush}"
                     Visibility="{Binding IsArchive, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <TextBlock Text="&#xE7B8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -650,7 +646,7 @@
             </Border>
 
             <!-- Composer -->
-            <StackPanel Grid.Row="2" Margin="28,4,28,18" MaxWidth="820">
+            <StackPanel x:Name="ChatComposer" Grid.Row="2" Margin="28,4,28,18" MaxWidth="820">
                 <StackPanel.Style>
                     <Style TargetType="StackPanel">
                         <Style.Triggers>
@@ -799,13 +795,38 @@
             <!-- Plugin view: covers the chat while a plugin's view is shown -->
             <Border x:Name="PluginPane" Grid.RowSpan="3" Visibility="Collapsed" Background="{StaticResource AppBackgroundBrush}">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="20,12,20,8">
-                        <Button DockPanel.Dock="Left" Style="{StaticResource OutlineButton}" Content="{loc:L De='&#x2190; Chat', En='&#x2190; Chat'}" Padding="12,5" Margin="0,0,14,0"
-                                Click="PluginBack_Click" AutomationProperties.AutomationId="PluginBackButton" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource OutlineButton}" Content="{loc:L De='Neu laden', En='Reload'}" Padding="12,5" Click="PluginReload_Click" />
+                    <DockPanel DockPanel.Dock="Top" Height="64" Margin="28,0,28,0">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource OutlineButton}" Content="{loc:L De='Neu laden', En='Reload'}" Padding="12,5" VerticalAlignment="Center" Click="PluginReload_Click" />
                         <TextBlock x:Name="PluginTitle" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <Border x:Name="PluginContentHost" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" ClipToBounds="True" />
+                </DockPanel>
+            </Border>
+            <Border x:Name="KnowledgePane" Grid.RowSpan="3" Visibility="Collapsed" Background="{StaticResource AppBackgroundBrush}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Height="64" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="28,0">
+                        <TextBlock Text="{loc:L De='Wissen', En='Knowledge'}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBox x:Name="KnowledgeSearch" DockPanel.Dock="Top" Margin="28,20,28,12" Padding="8,6" TextChanged="KnowledgeSearch_TextChanged"
+                             AutomationProperties.Name="{loc:L De='Wissen durchsuchen', En='Search knowledge'}" />
+                    <Grid Margin="28,0,28,20">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <ListBox x:Name="KnowledgeList" ItemsSource="{Binding Knowledge}" SelectedItem="{Binding SelectedKnowledge}"
+                                 AutomationProperties.AutomationId="KnowledgeList" Style="{StaticResource NavListBox}" ItemContainerStyle="{StaticResource NavItem}"
+                                 DisplayMemberPath="Title" PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown" MouseDoubleClick="KnowledgeList_MouseDoubleClick">
+                            <ListBox.InputBindings><KeyBinding Key="Delete" Command="{Binding DeleteKnowledgeCommand}" /></ListBox.InputBindings>
+                            <ListBox.ContextMenu><ContextMenu>
+                                <MenuItem Header="{loc:L De='Anzeigen', En='Show'}" Click="ShowKnowledge_Click" />
+                                <MenuItem Header="{loc:L De='Löschen …', En='Delete …'}" Command="{Binding DeleteKnowledgeCommand}" />
+                            </ContextMenu></ListBox.ContextMenu>
+                        </ListBox>
+                        <DockPanel Grid.Column="1" Margin="20,0,0,0">
+                            <Button DockPanel.Dock="Bottom" Content="{loc:L De='Löschen …', En='Delete …'}" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left"
+                                    Command="{Binding DeleteKnowledgeCommand}" CommandParameter="{Binding SelectedItem, ElementName=KnowledgeList}" />
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedItem.Title, ElementName=KnowledgeList}" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"><md:MarkdownView Markdown="{Binding SelectedItem.Content, ElementName=KnowledgeList}" /></ScrollViewer>
+                        </DockPanel>
+                    </Grid>
                 </DockPanel>
             </Border>
         </Grid>
@@ -813,9 +834,9 @@
         <GridSplitter x:Name="BrowserSplitter" Grid.Column="3" Style="{StaticResource SplitterGrip}" MouseDoubleClick="BrowserSplitter_DoubleClick"
                       ToolTip="{loc:L De='Breite ändern (Doppelklick: zurücksetzen)', En='Resize (double-click: reset)'}"
                       AutomationProperties.Name="{loc:L De='Breite des Browsers ändern', En='Resize browser'}" />
-        <Button x:Name="BrowserCollapseButton" Grid.Column="3" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0" Width="12" Height="34" Padding="0"
+        <Button x:Name="BrowserCollapseButton" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Center" Width="16" Height="64" Padding="0"
                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" FontWeight="Bold" Content="&#xE76C;" Foreground="{StaticResource TextBrush}"
-                Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                 Click="BrowserCollapse_Click" AutomationProperties.AutomationId="BrowserCollapseButton"
                 ToolTip="{loc:L De='Browser einklappen (Strg+Umschalt+B)', En='Collapse browser (Ctrl+Shift+B)'}" />
 
@@ -823,7 +844,8 @@
         <Border x:Name="BrowserDock" Grid.Column="4" ClipToBounds="True">
         <DockPanel x:Name="BrowserPane" Background="{StaticResource SidebarBrush}">
             <!-- Toolbar -->
-            <DockPanel DockPanel.Dock="Top" Margin="12,12,12,10">
+            <Border DockPanel.Dock="Top" Height="64" Background="{StaticResource AppBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+            <DockPanel VerticalAlignment="Center">
                 <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="Back_Click" ToolTip="{loc:L De='Zurück', En='Back'}" />
                 <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72C;" Click="Reload_Click" ToolTip="{loc:L De='Neu laden', En='Reload'}" Margin="2,0,8,0" />
                 <Button x:Name="DockButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8A7;" Click="DockToggle_Click"
@@ -842,6 +864,7 @@
                                VerticalAlignment="Center" Margin="13,0,0,0" IsHitTestVisible="False" />
                 </Grid>
             </DockPanel>
+            </Border>
 
             <!-- Page -->
             <Border Margin="12,0,12,12" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"

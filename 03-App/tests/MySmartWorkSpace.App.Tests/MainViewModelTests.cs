@@ -90,6 +90,45 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pins_StayFirstAndPreserveSelection_AreLimitedAndReloaded()
+    {
+        var chats = new FileChatRepository(_layout);
+        for (var index = 0; index < 6; index++)
+        {
+            await chats.CreateThreadAsync("allgemein", $"Chat {index}");
+        }
+
+        await _vm.SelectProjectAsync(_vm.SelectedProject!);
+        var selected = _vm.SelectedThread!;
+        foreach (var thread in _vm.Threads.Take(5).ToList())
+        {
+            await _vm.TogglePinAsync(thread);
+        }
+
+        Assert.All(_vm.Threads.Take(5), thread => Assert.True(thread.IsPinned));
+        Assert.Equal(selected.Id, _vm.SelectedThread!.Id);
+        await _vm.TogglePinAsync(_vm.Threads.Last());
+        Assert.Contains("höchstens fünf", _vm.Status);
+        await _vm.SelectProjectAsync(_vm.SelectedProject!);
+        Assert.Equal(5, _vm.Threads.Count(thread => thread.IsPinned));
+        await _vm.TogglePinAsync(_vm.Threads[0]);
+        Assert.Equal(4, _vm.Threads.Count(thread => thread.IsPinned));
+    }
+
+    [Fact]
+    public void ZoomShortcuts_RecognizeControlPlusMinusAndReset_WithoutInterceptingAltGr()
+    {
+        Assert.Equal(1, MainWindow.ZoomKeyDirection(System.Windows.Input.Key.OemPlus, System.Windows.Input.ModifierKeys.Control));
+        Assert.Equal(1, MainWindow.ZoomKeyDirection(System.Windows.Input.Key.Add, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift));
+        Assert.Equal(-1, MainWindow.ZoomKeyDirection(System.Windows.Input.Key.Subtract, System.Windows.Input.ModifierKeys.Control));
+        Assert.Equal(0, MainWindow.ZoomKeyDirection(System.Windows.Input.Key.D0, System.Windows.Input.ModifierKeys.Control));
+        Assert.Null(MainWindow.ZoomKeyDirection(System.Windows.Input.Key.OemPlus, System.Windows.Input.ModifierKeys.None));
+        Assert.Null(MainWindow.ZoomKeyDirection(System.Windows.Input.Key.OemPlus, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Alt));
+        Assert.True(MainWindow.IsZoomModifier(System.Windows.Input.ModifierKeys.Control));
+        Assert.False(MainWindow.IsZoomModifier(System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Alt));
+    }
+
+    [Fact]
     public async Task CheckConnection_Ready_ShowsLogin()
     {
         await _vm.CheckConnectionAsync();

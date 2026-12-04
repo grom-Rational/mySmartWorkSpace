@@ -1,7 +1,7 @@
-﻿# mySmartWorkSpace CI – stages: build -> unit -> e2e -> deploy
+﻿# mySmartWorkSpace CI – build, unit and E2E groups run in parallel; deploy waits for all.
 # - build:  compiles, determines the version and packages the zip and the Velopack setup (uploaded as run artifacts).
 # - unit:   Core, Skills and App (ViewModel) tests.
-# - e2e:    browser/app end-to-end tests.
+# - e2e:    browser, rendering and app/plugin end-to-end tests in independent jobs.
 # - deploy: checks that the download package is available; for official releases creates the GitHub Release.
 #           Later: e.g. update documentation.
 # Version: every build "<major>.<minor>.<run>" (major.minor from the latest tag vX.Y.Z, default 0.1).
@@ -92,7 +92,6 @@ jobs:
           retention-days: 30
 
   unit:
-    needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -118,8 +117,17 @@ jobs:
           retention-days: 14
 
   e2e:
-    needs: unit
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: browser
+            filter: 'Category!=Live&(FullyQualifiedName~BrowserE2ETests|FullyQualifiedName~BrowserProfilePersistenceTests|FullyQualifiedName~ExcelSkillE2ETests|FullyQualifiedName~ScriptSkillE2ETests)'
+          - group: render
+            filter: 'Category!=Live&FullyQualifiedName~RenderServiceE2ETests'
+          - group: app-plugins
+            filter: 'Category!=Live&FullyQualifiedName!~BrowserE2ETests&FullyQualifiedName!~BrowserProfilePersistenceTests&FullyQualifiedName!~ExcelSkillE2ETests&FullyQualifiedName!~ScriptSkillE2ETests&FullyQualifiedName!~RenderServiceE2ETests'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -127,18 +135,18 @@ jobs:
           dotnet-version: '10.0.x'
           cache: true
           cache-dependency-path: '03-App/**/*.csproj'
-      - name: E2E tests
-        run: dotnet test tests/MySmartWorkSpace.E2E.Tests --filter "Category!=Live" --results-directory "${{ github.workspace }}/TestResults" --logger trx
+      - name: E2E tests (${{ matrix.group }})
+        run: dotnet test tests/MySmartWorkSpace.E2E.Tests --filter '${{ matrix.filter }}' --results-directory "${{ github.workspace }}/TestResults" --logger trx
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-test-results
+          name: e2e-test-results-${{ matrix.group }}
           path: TestResults/
           retention-days: 14
 
   deploy:
-    needs: [build, e2e]
+    needs: [build, unit, e2e]
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     env:

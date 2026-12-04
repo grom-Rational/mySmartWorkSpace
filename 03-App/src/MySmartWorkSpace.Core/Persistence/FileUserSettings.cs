@@ -11,12 +11,15 @@ public sealed class FileUserSettings(string path) : IUserSettings
     public const string ThemeLight = "light";
     public const string ThemeDark = "dark";
 
-    private sealed record Data(string? Model, string? Language = null, string? Theme = null, string[]? CollapsedSections = null);
+    private sealed record Data(string? Model, string? Language = null, string? Theme = null, string[]? CollapsedSections = null, double? ChatZoom = null, double? PluginZoom = null, double? BrowserZoom = null);
 
     private string? _model;
     private string _language = Loc.German;
     private string _theme = ThemeSystem;
     private HashSet<string> _collapsed = [];
+    private double _chatZoom = 1;
+    private double _pluginZoom = 1;
+    private double _browserZoom = 1;
     private bool _loaded;
 
     public string? Model
@@ -79,6 +82,27 @@ public sealed class FileUserSettings(string path) : IUserSettings
         }
     }
 
+    public double ChatZoom
+    {
+        get { Load(); return _chatZoom; }
+        set { Load(); _chatZoom = NormalizeZoom(value); Save(); }
+    }
+
+    public double PluginZoom
+    {
+        get { Load(); return _pluginZoom; }
+        set { Load(); _pluginZoom = NormalizeZoom(value); Save(); }
+    }
+
+    public double BrowserZoom
+    {
+        get { Load(); return _browserZoom; }
+        set { Load(); _browserZoom = NormalizeBrowserZoom(value); Save(); }
+    }
+
+    private static double NormalizeZoom(double value) => double.IsFinite(value) ? Math.Clamp(value, 0.5, 2.0) : 1;
+    private static double NormalizeBrowserZoom(double value) => double.IsFinite(value) ? Math.Clamp(value, 0.25, 5.0) : 1;
+
     public static string NormalizeTheme(string? theme) => theme?.Trim().ToLowerInvariant() switch
     {
         ThemeLight => ThemeLight,
@@ -91,7 +115,7 @@ public sealed class FileUserSettings(string path) : IUserSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new Data(_model, _language, _theme, [.. _collapsed.Order()]), new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(path, JsonSerializer.Serialize(new Data(_model, _language, _theme, [.. _collapsed.Order()], _chatZoom, _pluginZoom, _browserZoom), new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -115,6 +139,9 @@ public sealed class FileUserSettings(string path) : IUserSettings
                 _language = Loc.Normalize(data.Language);
                 _theme = NormalizeTheme(data.Theme);
                 _collapsed = [.. data.CollapsedSections ?? []];
+                _chatZoom = NormalizeZoom(data.ChatZoom ?? 1);
+                _pluginZoom = NormalizeZoom(data.PluginZoom ?? 1);
+                _browserZoom = NormalizeBrowserZoom(data.BrowserZoom ?? 1);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

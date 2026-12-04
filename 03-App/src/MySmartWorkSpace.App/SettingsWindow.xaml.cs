@@ -21,7 +21,7 @@ public partial class SettingsWindow : Window
     private List<NavEntry> _entries = [];
     private bool _refreshingNavigation;
 
-    public SettingsWindow(IUserSettings settings, object? viewModel, PluginManager? plugins, Action<PluginInfo> openView)
+    public SettingsWindow(IUserSettings settings, object? viewModel, PluginManager? plugins, Action<PluginInfo> openView, bool openPlugins = false)
     {
         InitializeComponent();
         _settings = settings;
@@ -29,7 +29,8 @@ public partial class SettingsWindow : Window
         _plugins = plugins;
         _openView = openView;
         BuildNavigation();
-        Navigation.SelectedIndex = 0;
+        var pluginsIndex = openPlugins ? _entries.FindIndex(entry => entry.Key == "plugins") : -1;
+        Navigation.SelectedIndex = pluginsIndex >= 0 ? pluginsIndex : 0;
         Loc.Changed += OnLanguageChanged;
         if (_plugins is not null)
         {

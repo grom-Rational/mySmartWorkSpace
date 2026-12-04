@@ -38,7 +38,7 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
             }
         }
 
-        return result.OrderByDescending(t => t.UpdatedAt).ToList();
+        return result.OrderByDescending(t => t.IsPinned).ThenByDescending(t => t.UpdatedAt).ToList();
     }
 
     public async Task<ChatThread> CreateThreadAsync(string projectId, string title, CancellationToken ct = default)
@@ -53,6 +53,27 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         await UpdateThreadAsync(projectId, threadId, t => t with { Title = title.Trim() }, ct).ConfigureAwait(false);
+    }
+
+    public async Task SetPinnedAsync(string projectId, string threadId, bool pinned, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var path = ThreadFile(projectId, threadId);
+            var thread = await FileIo.ReadJsonAsync<ChatThread>(path, ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"Thread '{threadId}' does not exist in project '{projectId}'.");
+            if (pinned && !thread.IsPinned && (await ListThreadsAsync(projectId, ct).ConfigureAwait(false)).Count(item => item.IsPinned) >= ChatThread.MaxPinned)
+            {
+                throw new InvalidOperationException("Es können höchstens fünf Chats angepinnt werden.");
+            }
+
+            await FileIo.WriteJsonAtomicAsync(path, thread with { IsPinned = pinned }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(string projectId, string threadId, CancellationToken ct = default)
@@ -120,7 +141,7 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
 
             Directory.CreateDirectory(layout.Chats(toProjectId));
             Directory.Move(source, target);
-            var moved = thread with { ProjectId = toProjectId };
+            var moved = thread with { ProjectId = toProjectId, IsPinned = false };
             await FileIo.WriteJsonAtomicAsync(Path.Combine(target, "thread.json"), moved, ct).ConfigureAwait(false);
             return moved;
         }

@@ -184,6 +184,35 @@ public sealed class BrowserProfilePersistenceTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
+    public async Task BrowserZoom_SurvivesNavigationAndRestart()
+    {
+        var profile = Path.Combine(_dir.Path, "profile");
+        var settingsFile = Path.Combine(_dir.Path, "settings.json");
+        var settings = new MySmartWorkSpace.Core.Persistence.FileUserSettings(settingsFile) { BrowserZoom = 1.4 };
+        await using (var first = await BrowserHarness.StartAsync(profile, settings))
+        {
+            await first.Browser.NavigateAsync(BrowserHarness.TestPage("page2.html"));
+            Assert.Equal(1.4, await first.ZoomAsync(), 2);
+            await first.ZoomAsync(1.7);
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (Math.Abs(settings.BrowserZoom - 1.7) > 0.01 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(50);
+            }
+
+            Assert.Equal(1.7, settings.BrowserZoom, 2);
+            var changed = settings.BrowserZoom;
+            await first.Browser.NavigateAsync(BrowserHarness.TestPage("form.html"));
+            Assert.Equal(changed, await first.ZoomAsync(), 2);
+        }
+
+        await BrowserHarness.WaitForProfileReleaseAsync(profile);
+        await using var second = await BrowserHarness.StartAsync(profile, new MySmartWorkSpace.Core.Persistence.FileUserSettings(settingsFile));
+        await second.Browser.NavigateAsync(BrowserHarness.TestPage("page2.html"));
+        Assert.Equal(settings.BrowserZoom, await second.ZoomAsync(), 2);
+    }
+
+    [Fact]
     public async Task StorageSurvivesBrowserRestart()
     {
         var profile = Path.Combine(_dir.Path, "profile");

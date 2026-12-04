@@ -6,7 +6,10 @@ namespace MySmartWorkSpace.Core.Domain;
 public sealed record Project(string Id, string Name, DateTimeOffset CreatedAt);
 
 /// <summary>A single conversation inside a project. The id doubles as the agent session id.</summary>
-public sealed record ChatThread(string Id, string ProjectId, string Title, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record ChatThread(string Id, string ProjectId, string Title, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, bool IsPinned = false)
+{
+    public const int MaxPinned = 5;
+}
 
 public enum ChatRole
 {

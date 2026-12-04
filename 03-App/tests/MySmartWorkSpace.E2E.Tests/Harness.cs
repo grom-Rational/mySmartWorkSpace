@@ -102,7 +102,7 @@ public sealed class BrowserHarness : IAsyncDisposable
         }
     }
 
-    public static async Task<BrowserHarness> StartAsync(string profileDirectory)
+    public static async Task<BrowserHarness> StartAsync(string profileDirectory, MySmartWorkSpace.Core.Ports.IUserSettings? settings = null)
     {
         var harness = new BrowserHarness(profileDirectory);
         await harness._ui.InvokeAsync(async () =>
@@ -122,12 +122,23 @@ public sealed class BrowserHarness : IAsyncDisposable
                 Content = host,
             };
             harness._window.Show();
-            harness.Browser = new WebView2Browser(host);
+            harness.Browser = new WebView2Browser(host, settings);
             await harness.Browser.SwitchProfileAsync(profileDirectory);
             return true;
         });
         return harness;
     }
+
+    public Task<double> ZoomAsync(double? value = null) => _ui.InvokeAsync(() =>
+    {
+        var view = (Microsoft.Web.WebView2.Wpf.WebView2)_host!.Child;
+        if (value is not null)
+        {
+            view.ZoomFactor = value.Value;
+        }
+
+        return view.ZoomFactor;
+    });
 
     public async ValueTask DisposeAsync()
     {
