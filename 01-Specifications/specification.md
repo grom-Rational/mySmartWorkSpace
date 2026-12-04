@@ -229,7 +229,7 @@ Plugins binden andere Anwendungen („Brücken zwischen Systemen“) ein. Ausfü
 
 ## 11. Navigation und Ansichten
 
-1. **Seitenleiste:** Unter dem Sparky-Symbol in der Titelleiste steht „mySmartWorkSpace“ als Seitenleisten-Kopf in gleicher Höhe wie die anderen Kopfbereiche. Plugins stehen über Chats. „Plugin hinzufügen“ und „Neuer Chat“ haben einen dezenten Hintergrund. „Plugin hinzufügen“ öffnet die Plugin-Seite der Konfiguration, auch wenn noch kein Plugin installiert ist. Wissen, Konfiguration und Version stehen unten, die Buttons linksbündig.
+1. **Seitenleiste:** Das Sparky-Symbol steht vor „mySmartWorkSpace“ im Seitenleisten-Kopf in gleicher Höhe wie die anderen Kopfbereiche. Plugins stehen über Chats. „Plugin hinzufügen“ und „Neuer Chat“ haben einen dezenten Hintergrund. „Plugin hinzufügen“ öffnet die Plugin-Seite der Konfiguration, auch wenn noch kein Plugin installiert ist. Wissen, Konfiguration und Version stehen unten, die Buttons linksbündig.
 2. **Chats:** Aktiv und Archiv werden in der Seitenleiste umgeschaltet. „Neuer Chat“ bleibt im Archiv sichtbar, ist dort aber deaktiviert; archivierte Chats sind nur lesbar. Die bisherigen Projekte und Datenpfade „Allgemein“ und „Archiv“ bleiben intern erhalten, die Projektwahl entfällt.
 3. **Wissen:** Ein fester Button öffnet die Wissensübersicht mit Suche über Titel, Inhalt und Schlagwörter sowie Lesen und Löschen. Das Wissen gehört weiterhin zu „Allgemein“.
 4. **Kopfbereiche und Laschen:** Chat, Plugin und Browser haben gleich hohe Kopfbereiche. Der Plugin-Kopf zeigt seinen Namen und „Neu laden“, ohne Zurück-Button. Navigation und Browser lassen sich über mittige Laschen und die bestehenden Tastenkürzel ein- und ausklappen; ihre Breite bleibt veränderbar.
