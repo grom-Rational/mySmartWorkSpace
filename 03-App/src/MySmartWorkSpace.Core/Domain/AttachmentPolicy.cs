@@ -24,9 +24,26 @@ public static class AttachmentPolicy
     /// <summary>"PNG, JPG, …" for dialogs and messages.</summary>
     public static string SupportedList => "PNG, JPG, GIF, WebP, PDF, TXT, CSV, MD";
 
-    /// <summary>Filter for the open-file dialog.</summary>
-    public static string DialogFilter =>
-        Loc.T("Bilder und Dokumente", "Images and documents") + "|" + string.Join(';', MimeTypes.Keys.Select(k => "*" + k));
+    /// <summary>Filter for the open-file dialog: only the supported extensions, visible in the label (no "all files").</summary>
+    public static string DialogFilter
+    {
+        get
+        {
+            static string Entry(string label, IEnumerable<string> exts)
+            {
+                var pattern = string.Join(';', exts.Select(e => "*" + e));
+                return $"{label} ({pattern.Replace(";", ", ", StringComparison.Ordinal)})|{pattern}";
+            }
+
+            var images = MimeTypes.Where(m => IsImage(m.Value)).Select(m => m.Key);
+            var texts = MimeTypes.Where(m => m.Value.StartsWith("text/", StringComparison.Ordinal)).Select(m => m.Key);
+            return string.Join('|',
+                Entry(Loc.T("Alle unterstützten Dateien", "All supported files"), MimeTypes.Keys),
+                Entry(Loc.T("Bilder", "Images"), images),
+                Entry("PDF", [".pdf"]),
+                Entry(Loc.T("Textdateien", "Text files"), texts));
+        }
+    }
 
     public static string? MimeTypeFor(string path) => MimeTypes.GetValueOrDefault(Path.GetExtension(path ?? string.Empty));
 
