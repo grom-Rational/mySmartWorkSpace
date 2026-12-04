@@ -23,6 +23,9 @@ public sealed class RenderServiceE2ETests : IAsyncLifetime
     public Task InitializeAsync()
     {
         _service = _ui.InvokeAsync(() => new WebView2RenderService(_ui.Dispatcher, workDirectory: Path.Combine(_dir.Path, "render"))).GetAwaiter().GetResult();
+        // CI runners are slow (first WebView2 start, cold caches); the 15 s product limit is too tight there.
+        // The timeout behaviour itself is covered by ATimeout_ThrowsAwayThePage_AndTheNextRenderWorks.
+        _service.Timeout = TimeSpan.FromSeconds(60);
         return Task.CompletedTask;
     }
 

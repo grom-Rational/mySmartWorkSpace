@@ -45,7 +45,13 @@ try {
     '--framework', 'webview2', '--exclude', '.*\.pdb|LIESMICH\.txt'
   )
   if ($SignParams) { $packArgs += @('--signParams', $SignParams) }
-  dotnet vpk @packArgs
+  # vpk writes warnings to stderr. When the caller redirects 2>&1 (e.g. "deploy.ps1 ... 2>&1 | Select-Object"),
+  # Windows PowerShell 5.1 turns them into errors and, with ErrorActionPreference=Stop, kills vpk (exit -1).
+  # So vpk runs with Continue, and its output goes straight to the host.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { dotnet vpk @packArgs 2>&1 | ForEach-Object { "$_" } | Out-Host }
+  finally { $ErrorActionPreference = $previous }
   if ($LASTEXITCODE -ne 0) { throw "vpk pack failed ($LASTEXITCODE)" }
 
   # Entry point for users on the share: shows a window at once, copies the big setup locally and starts it there.
