@@ -38,6 +38,16 @@ internal sealed class FakeDialogs : MySmartWorkSpace.App.ViewModels.IDialogServi
         Asked.Add(message);
         return Answer;
     }
+
+    public bool ConfirmCredentials { get; set; }
+
+    public List<string> ConfirmedTitles { get; } = [];
+
+    public bool Confirm(string title, string message, string confirmText)
+    {
+        ConfirmedTitles.Add(title);
+        return ConfirmCredentials;
+    }
 }
 
 internal sealed class FakeBrowserSurface : IBrowserSurface
@@ -107,10 +117,14 @@ internal sealed class FakeAgent : IAgentPort
 
     public TaskCompletionSource<AgentStatus>? PendingLogin { get; private set; }
 
+    /// <summary>The consent callback the view model handed to the login (the runtime would call it).</summary>
+    public Func<Task<bool>>? ConfirmPlaintextStorage { get; private set; }
+
     public Task<AgentStatus> GetStatusAsync(CancellationToken ct = default) => Task.FromResult(Status);
 
-    public Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default)
+    public Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default, Func<Task<bool>>? confirmPlaintextStorage = null)
     {
+        ConfirmPlaintextStorage = confirmPlaintextStorage;
         PendingLogin = new TaskCompletionSource<AgentStatus>();
         return Task.FromResult(new DeviceLogin("ABCD-1234", "https://github.com/login/device", PendingLogin.Task));
     }

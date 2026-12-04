@@ -7,7 +7,7 @@
 ## In 3 Minuten startklar
 
 1. **Installieren:** `mySmartWorkSpace-Setup.exe` aus `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` starten. Keine Administratorrechte nötig.
-2. **Anmelden:** Beim ersten Start **„Mit GitHub anmelden“** klicken und den angezeigten Code auf GitHub eingeben.
+2. **Anmelden:** Beim ersten Start **„Mit GitHub anmelden“** klicken und den angezeigten Code auf GitHub eingeben. Auf PCs ohne angemeldete Copilot CLI fragt die App einmal, ob die Anmeldung unverschlüsselt im Datenordner (`%LOCALAPPDATA%\mySmartWorkSpace\copilot`, nur für dein Windows-Konto lesbar) gespeichert werden darf. Ohne Zustimmung bleibt die Anmeldung nicht erhalten.
 3. **Loslegen:** Einfach schreiben, zum Beispiel:
    - „Öffne das Intranet und such mir die Telefonnummer von Frau Meier.“
    - „Fass mir dieses PDF in fünf Punkten zusammen.“ (Datei vorher anhängen)

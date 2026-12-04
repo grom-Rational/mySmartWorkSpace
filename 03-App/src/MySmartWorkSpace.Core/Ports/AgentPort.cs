@@ -86,8 +86,12 @@ public interface IAgentPort
     /// <summary>Language models available to the signed-in account (empty when unknown; never throws).</summary>
     Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AgentModel>>([]);
 
-    /// <summary>Starts a GitHub device-code login; <see cref="DeviceLogin.Completion"/> finishes once the user authorized.</summary>
-    Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default) => throw new NotSupportedException("Login wird nicht unterstützt.");
+    /// <summary>
+    /// Starts a GitHub device-code login; <see cref="DeviceLogin.Completion"/> finishes once the user authorized.
+    /// Without a system credential store the runtime asks <paramref name="confirmPlaintextStorage"/> whether the
+    /// credential may be saved unencrypted in the app's data folder; without a callback it is not saved.
+    /// </summary>
+    Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default, Func<Task<bool>>? confirmPlaintextStorage = null) => throw new NotSupportedException("Login wird nicht unterstützt.");
 }
 
 public enum AgentConnection

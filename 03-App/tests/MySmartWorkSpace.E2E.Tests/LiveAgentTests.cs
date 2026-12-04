@@ -32,12 +32,24 @@ public sealed class LiveAgentTests : IDisposable
 
     /// <summary>Regression: the login helper session must be accepted by the runtime (Empty mode needs an explicit tool set).</summary>
     [Fact]
-    public async Task Agent_BeginLogin_ReturnsDeviceCode()
+    public async Task Agent_BeginLogin_ReturnsDeviceCode_AndEnablesPlaintextStorageAfterConsent()
     {
-        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
-        var login = await agent.BeginLoginAsync();
+        var copilotDir = Path.Combine(_dir.Path, "copilot");
+        await using var agent = new CopilotAgent(copilotDir);
+        var login = await agent.BeginLoginAsync(confirmPlaintextStorage: () => Task.FromResult(true));
         Assert.False(string.IsNullOrWhiteSpace(login.UserCode));
         Assert.StartsWith("https://", login.VerificationUri, StringComparison.Ordinal);
+        Assert.Contains("\"storeTokenPlaintext\": true", File.ReadAllText(Path.Combine(copilotDir, "settings.json")));
+    }
+
+    [Fact]
+    public async Task Agent_BeginLogin_WithoutConsent_FailsAndStoresNothing()
+    {
+        var copilotDir = Path.Combine(_dir.Path, "copilot");
+        await using var agent = new CopilotAgent(copilotDir);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => agent.BeginLoginAsync(confirmPlaintextStorage: () => Task.FromResult(false)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => agent.BeginLoginAsync());
+        Assert.False(File.Exists(Path.Combine(copilotDir, "settings.json")));
     }
 
     [Fact]

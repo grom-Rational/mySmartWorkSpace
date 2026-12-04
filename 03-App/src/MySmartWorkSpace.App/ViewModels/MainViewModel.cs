@@ -242,13 +242,44 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
     }
 
+    // The runtime asks from a background thread; WPF dialogs must open on the UI thread of the caller.
+    private Task<bool> ConfirmPlaintextStorageAsync(SynchronizationContext? ui)
+    {
+        bool Ask() => _dialogs.Confirm(
+            Loc.T("Anmeldung speichern", "Save sign-in"),
+            Loc.T(
+                "Auf diesem PC steht kein sicherer Speicher für die Anmeldung zur Verfügung. Soll die GitHub-Anmeldung unverschlüsselt im Datenordner von mySmartWorkSpace (%LOCALAPPDATA%\\mySmartWorkSpace\\copilot) gespeichert werden? Nur dein Windows-Konto hat darauf Zugriff. Ohne Zustimmung musst du dich bei jedem Start neu anmelden.",
+                "This PC has no secure store for the sign-in. Save the GitHub sign-in unencrypted in the mySmartWorkSpace data folder (%LOCALAPPDATA%\\mySmartWorkSpace\\copilot)? Only your Windows account can access it. Without consent you have to sign in again at every start."),
+            Loc.T("Speichern", "Save"));
+
+        if (ui is null)
+        {
+            return Task.FromResult(Ask());
+        }
+
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ui.Post(_ =>
+        {
+            try
+            {
+                answer.SetResult(Ask());
+            }
+            catch (Exception ex)
+            {
+                answer.SetException(ex);
+            }
+        }, null);
+        return answer.Task;
+    }
+
     /// <summary>GitHub device-code login: shows the code, opens the GitHub page in the app browser, waits.</summary>
     public async Task SignInAsync()
     {
         IsConnecting = true;
         try
         {
-            var login = await _agent.BeginLoginAsync();
+            var ui = SynchronizationContext.Current;
+            var login = await _agent.BeginLoginAsync(confirmPlaintextStorage: () => ConfirmPlaintextStorageAsync(ui));
             LoginCode = login.UserCode;
             SetConnectionText(() => Loc.T("Code auf GitHub eingeben – die Seite ist rechts im Browser geöffnet.", "Enter the code on GitHub – the page is open in the browser on the right."));
             try

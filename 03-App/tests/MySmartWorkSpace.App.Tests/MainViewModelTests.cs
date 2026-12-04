@@ -131,6 +131,38 @@ public sealed class MainViewModelTests : IAsyncLifetime
         Assert.True(_vm.IsReady);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SignIn_AsksUser_BeforeStoringCredentialUnencrypted(bool agreed)
+    {
+        await using var vm = CreateVm(_dialogs);
+        await vm.InitializeAsync();
+        _agent.Status = new AgentStatus(AgentConnection.NotSignedIn);
+        await vm.CheckConnectionAsync();
+
+        var signIn = vm.SignInAsync();
+        _dialogs.ConfirmCredentials = agreed;
+        var allowed = await _agent.ConfirmPlaintextStorage!();
+
+        Assert.Equal(agreed, allowed);
+        Assert.Single(_dialogs.ConfirmedTitles);
+        _agent.PendingLogin!.SetResult(new AgentStatus(AgentConnection.Ready, "octocat"));
+        await signIn;
+    }
+
+    [Fact]
+    public async Task SignIn_WithoutDialogService_NeverAllowsUnencryptedStorage()
+    {
+        _agent.Status = new AgentStatus(AgentConnection.NotSignedIn);
+        await _vm.CheckConnectionAsync();
+
+        var signIn = _vm.SignInAsync();
+        Assert.False(await _agent.ConfirmPlaintextStorage!());
+        _agent.PendingLogin!.SetResult(new AgentStatus(AgentConnection.Ready, "octocat"));
+        await signIn;
+    }
+
     [Fact]
     public async Task ModelSelection_ListsModels_DefaultFirst()
     {

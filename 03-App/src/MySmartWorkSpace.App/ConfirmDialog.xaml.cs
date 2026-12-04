@@ -42,4 +42,7 @@ internal sealed class WpfDialogService(Window owner) : IDialogService
 {
     public bool ConfirmDelete(string title, string message) =>
         new ConfirmDialog(title, message, Loc.T("Löschen", "Delete")) { Owner = owner }.ShowDialog() == true;
+
+    public bool Confirm(string title, string message, string confirmText) =>
+        new ConfirmDialog(title, message, confirmText, destructive: false) { Owner = owner }.ShowDialog() == true;
 }

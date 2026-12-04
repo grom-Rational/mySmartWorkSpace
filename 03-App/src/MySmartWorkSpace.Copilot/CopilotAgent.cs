@@ -148,8 +148,9 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         }
     }
 
-    public async Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default)
+    public async Task<DeviceLogin> BeginLoginAsync(CancellationToken ct = default, Func<Task<bool>>? confirmPlaintextStorage = null)
     {
+        await EnsureLoginStorageAllowedAsync(confirmPlaintextStorage).ConfigureAwait(false);
         var client = await GetClientAsync(ct).ConfigureAwait(false);
 
         // The public login API lives on a session; a short-lived helper session is enough.
@@ -191,6 +192,52 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The Empty client mode never uses the system credential store, so the runtime keeps a sign-in only if its
+    /// setting <c>storeTokenPlaintext</c> is on (in the app's own Copilot folder). That is switched on once, after the user agreed.
+    /// </summary>
+    private async Task EnsureLoginStorageAllowedAsync(Func<Task<bool>>? confirmPlaintextStorage)
+    {
+        var path = Path.Combine(_baseDirectory, "settings.json");
+        var settings = ReadSettings(path);
+        if (settings["storeTokenPlaintext"] is System.Text.Json.Nodes.JsonValue enabled && enabled.TryGetValue<bool>(out var on) && on)
+        {
+            return;
+        }
+
+        if (confirmPlaintextStorage is null || !await confirmPlaintextStorage().ConfigureAwait(false))
+        {
+            LogLogin("plaintext storage of the sign-in declined by the user");
+            throw new InvalidOperationException(
+                "Ohne Zustimmung zur Speicherung kann die Anmeldung nicht behalten werden. Alternativ in der Copilot CLI oder in VS Code bei GitHub anmelden, die App übernimmt diese Anmeldung.");
+        }
+
+        settings["storeTokenPlaintext"] = true;
+        Directory.CreateDirectory(_baseDirectory);
+        await File.WriteAllTextAsync(path, settings.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })).ConfigureAwait(false);
+        LogLogin("plaintext storage of the sign-in allowed by the user");
+
+        // the runtime reads its settings at start
+        await RestartClientAsync().ConfigureAwait(false);
+    }
+
+    private static System.Text.Json.Nodes.JsonObject ReadSettings(string path)
+    {
+        try
+        {
+            if (File.Exists(path) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is System.Text.Json.Nodes.JsonObject existing)
+            {
+                return existing;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // unreadable settings are replaced
+        }
+
+        return [];
+    }
+
     private async Task<AgentStatus> CompleteLoginAsync(CopilotClient client, CopilotSession session, string flowId, CancellationToken ct)
     {
         try
@@ -227,7 +274,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                         if (result.Status == Microsoft.Copilot.Rpc.AuthLoginResultStatus.NeedsPlaintextConsent)
                         {
                             return new AgentStatus(AgentConnection.NotSignedIn,
-                                Message: "Die Anmeldung kann auf diesem PC nicht sicher gespeichert werden (Windows-Anmeldeinformationsverwaltung nicht verfügbar).");
+                                Message: "Die Anmeldung kann auf diesem PC nicht sicher gespeichert werden (Windows-Anmeldeinformationsverwaltung nicht verfügbar) und die Speicherung im Datenordner wurde nicht freigegeben.");
                         }
 
                         return new AgentStatus(AgentConnection.NotSignedIn, Message: $"Anmeldung nicht abgeschlossen ({result.Status}).");
