@@ -147,6 +147,39 @@ public sealed class LiveAgentTests : IDisposable
         Assert.Contains("SILBERMOEWE-42", answer.ToString());
     }
 
+    /// <summary>Spec 9.5: an attached image reaches the model (vision).</summary>
+    [Fact]
+    public async Task Agent_ReadsAttachedImage()
+    {
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        var file = Path.Combine(_dir.Path, "bild.png");
+        using (var bmp = new System.Drawing.Bitmap(600, 150))
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        using (var font = new System.Drawing.Font("Arial", 40, System.Drawing.FontStyle.Bold))
+        {
+            g.Clear(System.Drawing.Color.White);
+            g.DrawString("KRANICH 77", font, System.Drawing.Brushes.Black, 20, 40);
+            bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        }
+
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(Guid.NewGuid().ToString(), false, system, Path.GetTempPath(), kb, new NoBrowser()));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+
+        var answer = new StringBuilder();
+        await foreach (var evt in conversation.SendAsync("Welcher Text steht auf dem angehängten Bild? Antworte nur mit dem Text.",
+            [new AgentAttachment(file, "bild.png", "image/png")], timeout.Token))
+        {
+            if (evt is AgentMessage message)
+            {
+                answer.AppendLine(message.Text);
+            }
+        }
+
+        Assert.Contains("KRANICH", answer.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Agent_ListsModels_AndResumesConversationWithOtherModel()
     {

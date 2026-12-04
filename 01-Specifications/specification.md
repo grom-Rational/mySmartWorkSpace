@@ -209,7 +209,7 @@ zeiterfassung/
 4. **Veraltete Refs (Version 1.2):** Findet eine Aktion ihr Element nicht mehr (Seite neu gerendert), nimmt die App einen frischen Snapshot und verwendet das eindeutige Element mit gleicher Rolle und gleichem Namen; die Antwort nennt die neue Ref. Ist das nicht eindeutig, enthält die Fehlermeldung direkt den aktuellen Snapshot.
 5. **Anhänge im Chat:** Bilder (PNG, JPG, GIF, WebP) und Dokumente (PDF, TXT, CSV, MD) per Büroklammer, Drag & Drop oder Strg+V (Dateien oder Bild aus der Zwischenablage). Max. 5 Dateien à 10 MB pro Nachricht; andere Typen werden mit Hinweis abgelehnt.
    - Vor dem Senden als Chips über dem Eingabefeld (Vorschau bei Bildern, ✕ entfernt). Nur Anhänge ohne Text sind erlaubt (Standardtext „Bitte schau dir die angehängten Dateien an.“).
-   - Beim Senden werden sie nach `chats/{thread}/attachments/` kopiert (Namenskonflikte → „ (2)“), in `messages.jsonl` an der Nachricht vermerkt und als `AttachmentFile` an Copilot übergeben. In der Nutzerblase sichtbar, Doppelklick öffnet die Datei.
+   - Beim Senden werden sie nach `chats/{thread}/attachments/` kopiert (Namenskonflikte → „ (2)“), in `messages.jsonl` an der Nachricht vermerkt und an Copilot übergeben: Textdateien direkt im Prompt, Bilder/PDFs als Base64-Blob (im Modus `Empty` hat das Modell keine Dateiwerkzeuge, ein reiner Dateiverweis reicht nicht). In der Nutzerblase sichtbar, Doppelklick öffnet die Datei.
    - Hinweise während einer laufenden Antwort nehmen keine Anhänge mit. Office-Dateien folgen später.
 
 ## 10. Plugins (Branch PluginConcept)

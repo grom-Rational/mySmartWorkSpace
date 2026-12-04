@@ -459,8 +459,29 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                     var options = new MessageOptions { Prompt = prompt };
                     if (attachments is { Count: > 0 })
                     {
-                        // Spec 9.5: the model reads images/PDFs itself (verified in 02-Prototype/AttachmentSpike).
-                        options.Attachments = [.. attachments.Select(a => (Attachment)new AttachmentFile { Path = a.Path, DisplayName = a.DisplayName, MimeType = a.MimeType })];
+                        // Spec 9.5: in Empty mode the model has no file tools, so content travels inline.
+                        // Text files go into the prompt, images/PDFs as base64 blobs (verified in 02-Prototype/AttachmentSpike).
+                        var text = new System.Text.StringBuilder(prompt);
+                        var blobs = new List<Attachment>();
+                        foreach (var a in attachments)
+                        {
+                            if (a.MimeType.StartsWith("text/", StringComparison.Ordinal))
+                            {
+                                var content = await File.ReadAllTextAsync(a.Path, ct).ConfigureAwait(false);
+                                text.Append("\n\n--- Anhang: ").Append(a.DisplayName).Append(" ---\n").Append(content).Append("\n--- Ende ").Append(a.DisplayName).Append(" ---");
+                            }
+                            else
+                            {
+                                var data = await File.ReadAllBytesAsync(a.Path, ct).ConfigureAwait(false);
+                                blobs.Add(new AttachmentBlob { Data = Convert.ToBase64String(data), DisplayName = a.DisplayName, MimeType = a.MimeType });
+                            }
+                        }
+
+                        options.Prompt = text.ToString();
+                        if (blobs.Count > 0)
+                        {
+                            options.Attachments = blobs;
+                        }
                     }
 
                     await session.SendAsync(options).ConfigureAwait(false);
