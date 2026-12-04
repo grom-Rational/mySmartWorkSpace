@@ -73,6 +73,13 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         KnowledgeSection = new SidebarSection<KnowledgeEntry>(Knowledge, KnowledgeVisibleLimit, null, collapsed.Contains(SidebarSections.Knowledge), c => SaveCollapsed(SidebarSections.Knowledge, c));
 
         SendCommand = new AsyncRelayCommand(SendAsync, CanSend);
+        RemoveAttachmentCommand = new RelayCommand<AttachmentItem?>(a =>
+        {
+            if (a is not null && PendingAttachments.Remove(a))
+            {
+                OnAttachmentsChanged();
+            }
+        });
         CancelCommand = new RelayCommand(() => _turnCts?.Cancel(), () => IsBusy);
         NewThreadCommand = new AsyncRelayCommand(() => SelectThreadAsync(null), () => SelectedProject is not null && !IsBusy && !IsArchive);
         BeginRenameCommand = new RelayCommand(BeginRename, () => SelectedThread is not null);
@@ -352,6 +359,51 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         OnPropertyChanged(nameof(SelectedThread));
     }
     public AsyncRelayCommand SendCommand { get; }
+
+    /// <summary>Files waiting in the composer; they go out with the next message (spec 9.5).</summary>
+    public ObservableCollection<AttachmentItem> PendingAttachments { get; } = [];
+
+    public bool HasPendingAttachments => PendingAttachments.Count > 0;
+
+    public RelayCommand<AttachmentItem?> RemoveAttachmentCommand { get; }
+
+    /// <summary>Adds files to the next message; files that do not fit the policy are skipped and reported in the status.</summary>
+    public IReadOnlyList<string> AddAttachments(IEnumerable<string> paths)
+    {
+        var errors = new List<string>();
+        foreach (var path in paths ?? [])
+        {
+            if (PendingAttachments.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var size = System.IO.File.Exists(path) ? new System.IO.FileInfo(path).Length : 0;
+            if (AttachmentPolicy.Check(path, size, PendingAttachments.Count) is { } error)
+            {
+                errors.Add(error);
+                continue;
+            }
+
+            PendingAttachments.Add(AttachmentItem.FromFile(path));
+        }
+
+        if (errors.Count > 0)
+        {
+            Status = string.Join(" ", errors);
+        }
+
+        OnAttachmentsChanged();
+        return errors;
+    }
+
+    private void OnAttachmentsChanged()
+    {
+        OnPropertyChanged(nameof(HasPendingAttachments));
+        SendCommand.NotifyCanExecuteChanged();
+    }
+
+    private static string AttachmentPrompt() => Loc.T("Bitte schau dir die angehängten Dateien an.", "Please have a look at the attached files.");
 
     public RelayCommand CancelCommand { get; }
 
@@ -726,7 +778,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             return;
         }
 
-        foreach (var m in MessageViewModel.FromMessages(await _chats.GetMessagesAsync(SelectedProject.Id, thread.Id, ct)))
+        var projectId = SelectedProject.Id;
+        foreach (var m in MessageViewModel.FromMessages(
+                     await _chats.GetMessagesAsync(projectId, thread.Id, ct),
+                     a => _chats.GetAttachmentPath(projectId, thread.Id, a)))
         {
             Messages.Add(m);
         }
@@ -736,15 +791,25 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     {
         var project = SelectedProject;
         var prompt = Input.Trim();
-        if (project is null || prompt.Length == 0 || IsArchive)
+        if (project is null || IsArchive || (prompt.Length == 0 && (IsBusy || PendingAttachments.Count == 0)))
         {
             return;
         }
 
         if (IsBusy)
         {
+            // Hints only carry text; pending files stay for the next message.
             await SteerAsync(prompt);
             return;
+        }
+
+        var files = PendingAttachments.ToList();
+        PendingAttachments.Clear();
+        OnAttachmentsChanged();
+        var titleSource = prompt.Length > 0 ? prompt : string.Join(", ", files.Select(f => f.Name));
+        if (prompt.Length == 0)
+        {
+            prompt = AttachmentPrompt();
         }
 
         ClearUndo();
@@ -766,14 +831,21 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             var resume = thread is not null && Messages.Count > 0;
             if (thread is null)
             {
-                thread = await _chats.CreateThreadAsync(project.Id, MakeTitle(prompt), ct);
+                thread = await _chats.CreateThreadAsync(project.Id, MakeTitle(titleSource), ct);
                 Threads.Insert(0, thread);
                 ApplySelectedThread(thread);
                 BeginRenameCommand.NotifyCanExecuteChanged();
             }
 
             turnThread = thread;
-            await AddMessageAsync(project, thread, ChatRole.User, prompt);
+            var stored = new List<ChatAttachment>();
+            foreach (var file in files)
+            {
+                stored.Add(await _chats.AddAttachmentAsync(project.Id, thread.Id, file.Path, ct));
+            }
+
+            await AddMessageAsync(project, thread, ChatRole.User, prompt, stored);
+            var agentFiles = stored.Select(a => new AgentAttachment(_chats.GetAttachmentPath(project.Id, thread.Id, a), a.DisplayName, a.MimeType)).ToList();
             _ui = SynchronizationContext.Current;
             _turnTarget = (project, thread);
             var conversation = await EnsureConversationAsync(project, thread, resume, ct);
@@ -781,7 +853,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             var succeeded = true;
             Steerable = true;
 
-            await foreach (var evt in conversation.SendAsync(prompt, ct))
+            await foreach (var evt in conversation.SendAsync(prompt, agentFiles, ct))
             {
                 if (_breakLive)
                 {
@@ -1120,7 +1192,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             ? tool.ToolName
             : $"{tool.ToolName} {SnapshotFormatter.Truncate(tool.Arguments, 200)}";
 
-    private bool CanSend() => SelectedProject is not null && !IsArchive && !string.IsNullOrWhiteSpace(Input) && (!IsBusy || Steerable);
+    private bool CanSend() => SelectedProject is not null && !IsArchive
+        && (!string.IsNullOrWhiteSpace(Input) ? !IsBusy || Steerable : PendingAttachments.Count > 0 && !IsBusy);
 
     private async Task<IAgentConversation> EnsureConversationAsync(Project project, ChatThread thread, bool resume, CancellationToken ct)
     {
@@ -1218,10 +1291,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
     }
 
-    private async Task AddMessageAsync(Project project, ChatThread thread, ChatRole role, string text)
+    private async Task AddMessageAsync(Project project, ChatThread thread, ChatRole role, string text, IReadOnlyList<ChatAttachment>? attachments = null)
     {
-        var message = new ChatMessage(role, text, _clock.GetUtcNow());
-        Messages.Add(MessageViewModel.From(message));
+        var message = new ChatMessage(role, text, _clock.GetUtcNow()) { Attachments = attachments is { Count: > 0 } ? attachments : null };
+        Messages.Add(MessageViewModel.From(message, a => _chats.GetAttachmentPath(project.Id, thread.Id, a)));
         await _chats.AppendMessageAsync(project.Id, thread.Id, message, CancellationToken.None);
     }
 

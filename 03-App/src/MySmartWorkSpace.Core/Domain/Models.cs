@@ -45,7 +45,14 @@ public sealed record ChatMessage(ChatRole Role, string Text, DateTimeOffset Time
     /// <summary>Nesting level; steps of a sub-agent are shown indented.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Depth { get; init; }
+
+    /// <summary>Files the user attached to this message (spec 9.5); stored in the chat's attachments folder.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ChatAttachment>? Attachments { get; init; }
 }
+
+/// <summary>A stored attachment. <see cref="FileName"/> is the name inside the chat's attachments folder.</summary>
+public sealed record ChatAttachment(string FileName, string DisplayName, string MimeType, long Size);
 
 public static class ActivityKinds
 {

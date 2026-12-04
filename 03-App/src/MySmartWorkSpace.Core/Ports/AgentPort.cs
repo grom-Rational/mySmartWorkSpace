@@ -100,6 +100,9 @@ public enum AgentConnection
 
 public sealed record AgentStatus(AgentConnection State, string? Login = null, string? Message = null);
 
+/// <summary>A file sent along with a message (full path on disk).</summary>
+public sealed record AgentAttachment(string Path, string DisplayName, string MimeType);
+
 public sealed record DeviceLogin(string UserCode, string VerificationUri, Task<AgentStatus> Completion);
 
 public interface IAgentConversation : IAsyncDisposable
@@ -108,6 +111,12 @@ public interface IAgentConversation : IAsyncDisposable
 
     /// <summary>Sends a user message and streams events until the turn is complete.</summary>
     IAsyncEnumerable<AgentEvent> SendAsync(string prompt, CancellationToken ct = default);
+
+    /// <summary>Sends a user message with attached files (images, PDFs, text) the model reads itself (spec 9.5).</summary>
+    IAsyncEnumerable<AgentEvent> SendAsync(string prompt, IReadOnlyList<AgentAttachment> attachments, CancellationToken ct = default) =>
+        attachments is null || attachments.Count == 0
+            ? SendAsync(prompt, ct)
+            : throw new NotSupportedException("This agent does not support attachments.");
 
     /// <summary>
     /// Hands a hint to the turn that is running right now, without stopping it.

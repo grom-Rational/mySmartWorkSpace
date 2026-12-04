@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -86,6 +86,12 @@ public partial class MainWindow : Window
 
     private void InputBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && DataContext is MainViewModel pasteVm && TryPasteAttachments(pasteVm))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && DataContext is MainViewModel vm)
         {
             e.Handled = true;
@@ -93,6 +99,88 @@ public partial class MainWindow : Window
             {
                 vm.SendCommand.Execute(null);
             }
+        }
+    }
+
+    // ---- Attachments (spec 9.5) ----
+
+    private void Attach_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Multiselect = true,
+            Filter = Core.Domain.AttachmentPolicy.DialogFilter,
+            Title = Core.Localization.Loc.T("Dateien anhängen", "Attach files"),
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            vm.AddAttachments(dialog.FileNames);
+            InputBox.Focus();
+        }
+    }
+
+    private void Chat_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Chat_Drop(object sender, DragEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            vm.AddAttachments(files.Where(System.IO.File.Exists));
+            InputBox.Focus();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Ctrl+V with an image (screenshot) or copied files attaches them; plain text pastes as usual.</summary>
+    private static bool TryPasteAttachments(MainViewModel vm)
+    {
+        try
+        {
+            if (Clipboard.ContainsFileDropList())
+            {
+                vm.AddAttachments(Clipboard.GetFileDropList().Cast<string>().Where(System.IO.File.Exists));
+                return true;
+            }
+
+            if (Clipboard.ContainsImage() && Clipboard.GetImage() is { } image)
+            {
+                var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mySmartWorkSpace-paste");
+                System.IO.Directory.CreateDirectory(dir);
+                var path = System.IO.Path.Combine(dir, $"{Core.Localization.Loc.T("Bild", "Image")}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+                using (var stream = System.IO.File.Create(path))
+                {
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    encoder.Save(stream);
+                }
+
+                vm.AddAttachments([path]);
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or System.IO.IOException)
+        {
+            // Clipboard busy or unreadable: fall back to the normal paste.
+        }
+
+        return false;
+    }
+
+    private void Attachment_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && sender is FrameworkElement { DataContext: AttachmentItem item } && System.IO.File.Exists(item.Path))
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Path) { UseShellExecute = true })?.Dispose();
+            e.Handled = true;
         }
     }
 

@@ -440,7 +440,9 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
             }
         }
 
-        public async IAsyncEnumerable<AgentEvent> SendAsync(string prompt, [EnumeratorCancellation] CancellationToken ct = default)
+        public IAsyncEnumerable<AgentEvent> SendAsync(string prompt, CancellationToken ct = default) => SendAsync(prompt, [], ct);
+
+        public async IAsyncEnumerable<AgentEvent> SendAsync(string prompt, IReadOnlyList<AgentAttachment> attachments, [EnumeratorCancellation] CancellationToken ct = default)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
             await _turnGate.WaitAsync(ct).ConfigureAwait(false);
@@ -454,7 +456,14 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                 _turnActive = true;
                 try
                 {
-                    await session.SendAsync(new MessageOptions { Prompt = prompt }).ConfigureAwait(false);
+                    var options = new MessageOptions { Prompt = prompt };
+                    if (attachments is { Count: > 0 })
+                    {
+                        // Spec 9.5: the model reads images/PDFs itself (verified in 02-Prototype/AttachmentSpike).
+                        options.Attachments = [.. attachments.Select(a => (Attachment)new AttachmentFile { Path = a.Path, DisplayName = a.DisplayName, MimeType = a.MimeType })];
+                    }
+
+                    await session.SendAsync(options).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

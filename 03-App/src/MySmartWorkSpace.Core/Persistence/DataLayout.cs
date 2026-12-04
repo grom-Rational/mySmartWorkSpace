@@ -6,7 +6,7 @@ namespace MySmartWorkSpace.Core.Persistence;
 /// {root}/projects/{projectId}/project.json
 ///                             instructions.md
 ///                             memory/MEMORY.md, memory/{slug}.md
-///                             chats/{threadId}/thread.json, messages.jsonl
+///                             chats/{threadId}/thread.json, messages.jsonl, attachments/
 ///                             browser-profile/
 /// {root}/copilot/   (Copilot SDK session state)
 /// </code>
@@ -56,6 +56,9 @@ public sealed class DataLayout
     public string Chats(string projectId) => Path.Combine(Project(projectId), "chats");
 
     public string Chat(string projectId, string threadId) => Path.Combine(Chats(projectId), Validate(threadId));
+
+    /// <summary>Copies of the files the user attached in a chat: chats/{threadId}/attachments/.</summary>
+    public string ChatAttachments(string projectId, string threadId) => Path.Combine(Chat(projectId, threadId), "attachments");
 
     public string BrowserProfile(string projectId) => Path.Combine(Project(projectId), "browser-profile");
 

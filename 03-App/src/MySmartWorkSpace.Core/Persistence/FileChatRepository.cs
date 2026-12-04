@@ -147,6 +147,36 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
         }
     }
 
+    public async Task<ChatAttachment> AddAttachmentAsync(string projectId, string threadId, string sourcePath, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        var mime = AttachmentPolicy.MimeTypeFor(sourcePath)
+            ?? throw new InvalidOperationException($"File type not supported: {Path.GetFileName(sourcePath)}");
+        var dir = layout.ChatAttachments(projectId, threadId);
+        Directory.CreateDirectory(dir);
+        var displayName = Path.GetFileName(sourcePath);
+        var safe = string.Concat(displayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var target = Path.Combine(dir, safe);
+        for (var i = 2; File.Exists(target); i++)
+        {
+            target = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(safe)} ({i}){Path.GetExtension(safe)}");
+        }
+
+        await using (var source = File.OpenRead(sourcePath))
+        await using (var copy = File.Create(target))
+        {
+            await source.CopyToAsync(copy, ct).ConfigureAwait(false);
+        }
+
+        return new ChatAttachment(Path.GetFileName(target), displayName, mime, new FileInfo(target).Length);
+    }
+
+    public string GetAttachmentPath(string projectId, string threadId, ChatAttachment attachment)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        return Path.Combine(layout.ChatAttachments(projectId, threadId), Path.GetFileName(attachment.FileName));
+    }
+
     private async Task UpdateThreadAsync(string projectId, string threadId, Func<ChatThread, ChatThread> update, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);

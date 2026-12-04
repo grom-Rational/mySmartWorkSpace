@@ -195,6 +195,29 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+        <!-- An attached file: image preview or document card (spec 9.5). Double-click opens it. -->
+        <DataTemplate x:Key="AttachmentChipTemplate" DataType="{x:Type vm:AttachmentItem}">
+            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8"
+                    Padding="4" Margin="0,0,6,6" Cursor="Hand" ToolTip="{Binding Path}" MouseLeftButtonDown="Attachment_MouseLeftButtonDown">
+                <Grid>
+                    <Image x:Name="Preview" Source="{Binding Thumbnail}" MaxHeight="72" MaxWidth="160" Stretch="Uniform" Visibility="Collapsed" />
+                    <StackPanel x:Name="FileCard" Orientation="Horizontal" Margin="4,2,8,2">
+                        <TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{StaticResource AccentBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding SizeText}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsImage}" Value="True">
+                    <Setter TargetName="Preview" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="FileCard" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
         <!-- One chat message. Layout differs per role: user = right bubble, assistant = avatar + text, tool = chip, error = red card. -->
         <DataTemplate x:Key="MessageTemplate" DataType="{x:Type vm:MessageViewModel}">
             <Grid x:Name="Root" Margin="0,0,0,18">
@@ -208,7 +231,17 @@
                 <!-- User -->
                 <Border x:Name="UserLayout" Visibility="Collapsed" HorizontalAlignment="Right" MaxWidth="560"
                         Background="{StaticResource UserBubbleBrush}" CornerRadius="16,16,4,16" Padding="16,10">
-                    <TextBox Style="{StaticResource BareTextBox}" Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True" FontSize="15" />
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Attachments}" ItemTemplate="{StaticResource AttachmentChipTemplate}" Margin="0,0,0,6"
+                                      Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVisibility}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <TextBox Style="{StaticResource BareTextBox}" Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" IsReadOnly="True" FontSize="15" />
+                    </StackPanel>
                 </Border>
 
                 <!-- Activity block (tool steps, thoughts) -->
@@ -510,7 +543,7 @@
                       AutomationProperties.Name="{loc:L De='Breite der Chat-Übersicht ändern', En='Resize chat list'}" />
 
         <!-- ================= Chat ================= -->
-        <Grid Grid.Column="2">
+        <Grid Grid.Column="2" Background="Transparent" AllowDrop="True" DragOver="Chat_DragOver" Drop="Chat_Drop">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -631,14 +664,37 @@
                         CornerRadius="18" Padding="16,12,10,10" Effect="{StaticResource CardShadow}">
                     <Grid>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBox x:Name="InputBox" Style="{StaticResource BareTextBox}" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
+                        <!-- Pending attachments (spec 9.5) -->
+                        <ItemsControl Grid.Row="0" ItemsSource="{Binding PendingAttachments}" Margin="0,0,0,8"
+                                      AutomationProperties.AutomationId="PendingAttachments"
+                                      Visibility="{Binding HasPendingAttachments, Converter={StaticResource BoolToVisibility}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AttachmentChipTemplate}" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource IconButton}" Content="&#xE711;" Width="20" Height="20" FontSize="9"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,2,0"
+                                                Background="{StaticResource SurfaceBrush}" ToolTip="{loc:L De='Entfernen', En='Remove'}"
+                                                Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBox x:Name="InputBox" Grid.Row="1" Style="{StaticResource BareTextBox}" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
                                  AutomationProperties.AutomationId="InputBox"
                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="220" VerticalScrollBarVisibility="Auto"
                                  FontSize="15" PreviewKeyDown="InputBox_PreviewKeyDown" />
-                        <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="15" IsHitTestVisible="False"
+                        <TextBlock Grid.Row="1" Foreground="{StaticResource MutedBrush}" FontSize="15" IsHitTestVisible="False"
                                    Margin="2,0,0,0" VerticalAlignment="Top">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -656,7 +712,7 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <DockPanel Grid.Row="1" Margin="0,6,0,0">
+                        <DockPanel Grid.Row="2" Margin="0,6,0,0">
                             <!-- Send (while Sparky works: send a hint) / Stop -->
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="SendButton" Style="{StaticResource PrimaryButton}" Command="{Binding SendCommand}"
@@ -691,6 +747,11 @@
                                     <Border Width="11" Height="11" CornerRadius="2" Background="{StaticResource TextBrush}" />
                                 </Button>
                             </StackPanel>
+
+                            <!-- Attach files -->
+                            <Button DockPanel.Dock="Left" x:Name="AttachButton" Style="{StaticResource IconButton}" Content="&#xE723;" FontSize="15"
+                                    Margin="-6,0,6,0" VerticalAlignment="Center" Click="Attach_Click" AutomationProperties.AutomationId="AttachButton"
+                                    ToolTip="{loc:L De='Bilder oder Dokumente anhängen (auch per Drag &amp; Drop oder Strg+V)', En='Attach images or documents (also via drag &amp; drop or Ctrl+V)'}" />
 
                             <!-- Model -->
                             <ComboBox DockPanel.Dock="Left" x:Name="ModelSelector" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"

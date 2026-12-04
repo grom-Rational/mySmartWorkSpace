@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.CompilerServices;
 using MySmartWorkSpace.App.ViewModels;
 using MySmartWorkSpace.Core.Domain;
@@ -27,6 +28,65 @@ public sealed class MainViewModelTests : IAsyncLifetime
     {
         await _vm.DisposeAsync();
         _dir.Dispose();
+    }
+
+    [Fact]
+    public async Task Attachments_AreCopiedIntoChat_SentToAgent_AndShownAfterReload()
+    {
+        var source = Path.Combine(_dir.Path, "beleg.png");
+        await File.WriteAllBytesAsync(source, [1, 2, 3, 4]);
+        Assert.Empty(_vm.AddAttachments([source]));
+        Assert.True(_vm.HasPendingAttachments);
+        Assert.True(_vm.SendCommand.CanExecute(null)); // files alone are enough
+
+        _agent.Enqueue(new AgentMessage("Rechnung R-1"), new AgentTurnCompleted());
+        await _vm.SendAsync();
+
+        Assert.False(_vm.HasPendingAttachments);
+        var sent = Assert.Single(Assert.Single(_agent.SentAttachments));
+        Assert.Equal("beleg.png", sent.DisplayName);
+        Assert.Equal("image/png", sent.MimeType);
+        Assert.StartsWith(_layout.ChatAttachments("allgemein", _vm.SelectedThread!.Id), sent.Path);
+        Assert.True(File.Exists(sent.Path));
+
+        File.Delete(source); // the chat keeps its own copy
+        var thread = _vm.SelectedThread;
+        await _vm.SelectThreadAsync(null);
+        await _vm.SelectThreadAsync(thread);
+        var user = _vm.Messages.First(m => m.Role == ChatRole.User);
+        Assert.Equal("Bitte schau dir die angehängten Dateien an.", user.Text);
+        var shown = Assert.Single(user.Attachments);
+        Assert.Equal("beleg.png", shown.Name);
+        Assert.True(File.Exists(shown.Path));
+    }
+
+    [Fact]
+    public async Task Attachments_PolicyRejectsUnsupportedLargeAndTooMany()
+    {
+        var exe = Path.Combine(_dir.Path, "tool.exe");
+        await File.WriteAllBytesAsync(exe, [1]);
+        var big = Path.Combine(_dir.Path, "big.pdf");
+        await using (var f = File.Create(big))
+        {
+            f.SetLength(AttachmentPolicy.MaxBytes + 1);
+        }
+
+        var errors = _vm.AddAttachments([exe, big]);
+        Assert.Equal(2, errors.Count);
+        Assert.False(_vm.HasPendingAttachments);
+        Assert.Contains("nicht unterstützt", _vm.Status);
+
+        var files = Enumerable.Range(1, AttachmentPolicy.MaxFiles + 1).Select(i => Path.Combine(_dir.Path, $"n{i}.txt")).ToList();
+        foreach (var file in files)
+        {
+            await File.WriteAllTextAsync(file, "x");
+        }
+
+        Assert.Single(_vm.AddAttachments(files));
+        Assert.Equal(AttachmentPolicy.MaxFiles, _vm.PendingAttachments.Count);
+
+        _vm.RemoveAttachmentCommand.Execute(_vm.PendingAttachments[0]);
+        Assert.Equal(AttachmentPolicy.MaxFiles - 1, _vm.PendingAttachments.Count);
     }
 
     [Fact]

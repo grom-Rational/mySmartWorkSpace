@@ -29,6 +29,12 @@ public interface IChatRepository
 
     /// <summary>Deletes a thread with all messages. Missing threads are ignored.</summary>
     Task DeleteThreadAsync(string projectId, string threadId, CancellationToken ct = default);
+
+    /// <summary>Copies a file into the chat's attachments folder (the original may be deleted afterwards).</summary>
+    Task<ChatAttachment> AddAttachmentAsync(string projectId, string threadId, string sourcePath, CancellationToken ct = default);
+
+    /// <summary>Full path of a stored attachment.</summary>
+    string GetAttachmentPath(string projectId, string threadId, ChatAttachment attachment);
 }
 
 public interface IKnowledgeBase

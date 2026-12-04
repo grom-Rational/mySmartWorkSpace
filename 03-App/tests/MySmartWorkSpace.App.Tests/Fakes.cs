@@ -96,6 +96,9 @@ internal sealed class FakeAgent : IAgentPort
 
     public void Enqueue(params AgentEvent[] events) => Scripts.Enqueue((_, _, ct) => Play(events, ct));
 
+    /// <summary>Attachments of every sent message, in order.</summary>
+    public List<IReadOnlyList<AgentAttachment>> SentAttachments { get; } = [];
+
     public AgentStatus Status { get; set; } = new(AgentConnection.Ready, "octocat");
 
     public List<AgentModel> Models { get; } = [new("model-a", "Model A"), new("model-b", "Model B")];
@@ -138,7 +141,13 @@ internal sealed class FakeAgent : IAgentPort
         public string ThreadId => request.ThreadId;
 
         public IAsyncEnumerable<AgentEvent> SendAsync(string prompt, CancellationToken ct = default) =>
-            owner.Scripts.Dequeue()(request, prompt, ct);
+            SendAsync(prompt, [], ct);
+
+        public IAsyncEnumerable<AgentEvent> SendAsync(string prompt, IReadOnlyList<AgentAttachment> attachments, CancellationToken ct = default)
+        {
+            owner.SentAttachments.Add(attachments);
+            return owner.Scripts.Dequeue()(request, prompt, ct);
+        }
 
         public Task<bool> SteerAsync(string text, CancellationToken ct = default)
         {

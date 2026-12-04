@@ -122,6 +122,31 @@ public sealed class LiveAgentTests : IDisposable
         Assert.False(await conversation.SteerAsync("Hallo"));
     }
 
+    /// <summary>Spec 9.5: a file attached to the message reaches the model.</summary>
+    [Fact]
+    public async Task Agent_ReadsAttachedFile()
+    {
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        var file = Path.Combine(_dir.Path, "notiz.txt");
+        await File.WriteAllTextAsync(file, "Die Losung fuer heute lautet SILBERMOEWE-42.");
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(Guid.NewGuid().ToString(), false, system, Path.GetTempPath(), kb, new NoBrowser()));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+
+        var answer = new StringBuilder();
+        await foreach (var evt in conversation.SendAsync("Wie lautet die Losung in der angehängten Datei?",
+            [new AgentAttachment(file, "notiz.txt", "text/plain")], timeout.Token))
+        {
+            if (evt is AgentMessage message)
+            {
+                answer.AppendLine(message.Text);
+            }
+        }
+
+        Assert.Contains("SILBERMOEWE-42", answer.ToString());
+    }
+
     [Fact]
     public async Task Agent_ListsModels_AndResumesConversationWithOtherModel()
     {

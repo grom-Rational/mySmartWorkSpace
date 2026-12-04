@@ -40,6 +40,11 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
     /// <summary>Set for <see cref="ChatRole.Tool"/> entries: the steps Sparky took.</summary>
     public ActivityBlockViewModel? Activity { get; private init; }
 
+    /// <summary>Files the user attached to this message.</summary>
+    public IReadOnlyList<AttachmentItem> Attachments { get; init; } = [];
+
+    public bool HasAttachments => Attachments.Count > 0;
+
     public static MessageViewModel ForActivity(ActivityBlockViewModel block, DateTimeOffset timestamp) =>
         new(ChatRole.Tool, string.Empty, timestamp) { Activity = block };
 
@@ -83,7 +88,7 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
     }
 
     /// <summary>Persisted cards store "text\nOutcome"; split them again for display.</summary>
-    public static MessageViewModel From(ChatMessage message)
+    public static MessageViewModel From(ChatMessage message, Func<ChatAttachment, string>? resolveAttachment = null)
     {
         if (message.Role == ChatRole.Approval)
         {
@@ -96,11 +101,16 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
             return ForActivity(ActivityBlockViewModel.FromMessages([message]), message.Timestamp);
         }
 
-        return new(message.Role, message.Text, message.Timestamp);
+        return new(message.Role, message.Text, message.Timestamp)
+        {
+            Attachments = message.Attachments is { Count: > 0 } stored && resolveAttachment is not null
+                ? [.. stored.Select(a => AttachmentItem.FromStored(a, resolveAttachment(a)))]
+                : [],
+        };
     }
 
     /// <summary>Messages of a stored chat; consecutive tool steps become one folded activity block.</summary>
-    public static IEnumerable<MessageViewModel> FromMessages(IEnumerable<ChatMessage> messages)
+    public static IEnumerable<MessageViewModel> FromMessages(IEnumerable<ChatMessage> messages, Func<ChatAttachment, string>? resolveAttachment = null)
     {
         List<ChatMessage>? run = null;
         foreach (var message in messages)
@@ -117,7 +127,7 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
                 run = null;
             }
 
-            yield return From(message);
+            yield return From(message, resolveAttachment);
         }
 
         if (run is not null)
