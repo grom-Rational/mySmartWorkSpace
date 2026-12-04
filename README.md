@@ -2,28 +2,44 @@
 
 [![build](https://github.com/grom-Rational/mySmartWorkSpace/actions/workflows/build.yml/badge.svg)](https://github.com/grom-Rational/mySmartWorkSpace/actions/workflows/build.yml)
 
-Windows-Desktop-App mit dem Assistenten **Sparky**. Du chattest mit Sparky, und Sparky bedient für dich einen Browser, den ihr beide gemeinsam nutzt. Abläufe, die einmal funktioniert haben, merkt sich Sparky dauerhaft. Im Hintergrund arbeitet GitHub Copilot.
+**Dein Assistent Sparky für die tägliche Büroarbeit.** Du schreibst Sparky, was du brauchst. Sparky bedient dafür einen Browser, den ihr gemeinsam nutzt, liest Dateien und Bilder, die du ihm gibst, und merkt sich, was er einmal gelernt hat. Im Hintergrund arbeitet GitHub Copilot.
 
-## Funktionen
+## In 3 Minuten startklar
 
+1. **Installieren:** `mySmartWorkSpace-Setup.exe` aus `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` starten. Keine Administratorrechte nötig.
+2. **Anmelden:** Beim ersten Start **„Mit GitHub anmelden“** klicken und den angezeigten Code auf GitHub eingeben.
+3. **Loslegen:** Einfach schreiben, zum Beispiel:
+   - „Öffne das Intranet und such mir die Telefonnummer von Frau Meier.“
+   - „Fass mir dieses PDF in fünf Punkten zusammen.“ (Datei vorher anhängen)
+   - „Merk dir: Unser Teammeeting ist dienstags um 9:30 Uhr.“
+
+Voraussetzungen: Windows 10/11 (x64) und ein GitHub-Konto mit Copilot-Berechtigung.
+
+## Was Sparky kann
+
+### Arbeiten im Browser
+- **Gemeinsamer Browser** (rechts): Sparky navigiert, klickt, füllt Formulare aus und liest Seiten, auch in eingebetteten Fenstern und Dialogen. Du kannst jederzeit selbst eingreifen. Logins bleiben gespeichert, die Anmeldung mit dem Windows-Konto (SSO) läuft automatisch. Der Browser lässt sich abdocken, z. B. auf einen zweiten Monitor.
+- **Website-Skills**: Sparky lernt selbst, wie einzelne Websites bedient werden, und wird dadurch mit der Zeit schneller.
+- **Excel**: Sparky liest Excel-Dateien aus SharePoint/OneDrive, die im Browser geöffnet sind, und durchsucht sie.
+
+### Dateien und Bilder
+- **Anhänge**: Bilder (PNG, JPG, GIF, WebP) und Dokumente (PDF, TXT, CSV, MD) gibst du Sparky über die **Büroklammer**, per **Drag & Drop** in den Chat oder mit **Strg+V** (auch Screenshots aus der Zwischenablage). Bis zu 5 Dateien mit je 10 MB pro Nachricht. Sparky liest den Inhalt, beschreibt Bilder und erkennt Text darin. Die Dateien bleiben im Chat; ein Doppelklick öffnet sie.
+
+### Chat und Wissen
 - **Chat mit Sparky**: Antworten erscheinen live. Was Sparky gerade tut, siehst du in einem Aktivitäts-Block im Chat: seine Gedanken (soweit das Modell sie liefert), jeden Schritt mit Argumenten und Ergebnis, Dauer und Fehlversuche. Der Block ist während der Arbeit offen und klappt danach zu einer Zeile zusammen („14 Schritte · 1 Min 12 s · 1 Fehler“). Chats bleiben über Neustarts hinweg erhalten (Schritte mit gekürzten Ergebnissen, Gedanken nicht).
 - **Hinweise während der Arbeit**: Das Eingabefeld bleibt aktiv, solange Sparky arbeitet. Ein Hinweis (**Enter**) erreicht Sparky vor seinem nächsten Schritt, ohne dass du abbrechen musst. **Stopp** bricht weiter komplett ab.
 - **Diagramme, Bilder und HTML im Chat**: Sparky zeichnet Balken-, Linien-, XY-, Kreis-, Radar- und weitere Diagramme (` ```chart `), Flowcharts und andere Mermaid-Diagramme (` ```mermaid `), HTML-Karten/-Tabellen (` ```html `), SVG (` ```svg `) und Bilder (Markdown-Bilder aus dem Projektordner oder als Data-URL; Bilder aus dem Web erst nach Klick auf „Bild laden“). Jede Darstellung hat Aktionen: Kopieren, PNG speichern, Vergrößern, Daten als Tabelle kopieren und bei HTML/SVG „Code anzeigen“. Die Darstellung passt sich Hell/Dunkel an. Ungültige Angaben erscheinen als Quelltext mit roter Fehlerursache. HTML wird bereinigt und ohne Skripte und ohne Netzzugriff dargestellt. Gerendert wird offline in einem unsichtbaren, isolierten WebView2; gespeichert wird nur der Text, nach einem Neustart wird neu gezeichnet. Grenzen: höchstens 5000 Datenpunkte, 15 s Renderzeit, 2000 px Breite. Mindmaps lassen sich nicht als SVG speichern.
-- **Gemeinsamer Browser** (WebView2): Sparky navigiert, klickt, füllt Formulare aus und liest Seiten. Du kannst jederzeit selbst eingreifen. Logins bleiben gespeichert, die Anmeldung mit dem Windows-Konto (SSO) läuft automatisch. Der Browser lässt sich abdocken, z. B. auf einen zweiten Monitor.
 - **Wissen**: Mit „Merk dir …“ oder `/remember …` speichert Sparky Wissen dauerhaft. Gespeichertes Wissen siehst du in der Seitenleiste und kannst es dort anzeigen oder löschen.
-- **Website-Skills**: Sparky lernt selbst, wie einzelne Websites bedient werden, und wird dadurch mit der Zeit schneller.
-- **Excel**: Sparky liest Excel-Dateien aus SharePoint/OneDrive, die im Browser geöffnet sind, und durchsucht sie.
-- **Sicherheit**: Vor kritischen Aktionen wie Freigeben, Löschen, Senden, Buchen oder Bezahlen fragt Sparky nach. Du entscheidest mit **Erlauben** oder **Ablehnen**.
 - **Projekte**: „Allgemein“ für die tägliche Arbeit, „Archiv“ für erledigte Chats (dort nur lesbar).
 
-## Installation (für Anwender)
+### Sicherheit
+- Vor kritischen Aktionen wie Freigeben, Löschen, Senden, Buchen oder Bezahlen fragt Sparky nach. Du entscheidest mit **Erlauben** oder **Ablehnen**.
+- Logins, MFA und Captchas erledigst du selbst im Browser. Passwörter bekommt Sparky nicht zu sehen.
+- Alle Daten bleiben lokal auf deinem Rechner (siehe [Daten](#daten)).
 
-1. `mySmartWorkSpace-Setup.exe` aus dem Ordner `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` starten. Das kleine Startprogramm zeigt sofort ein Fenster, kopiert das große Setup (`mySmartWorkSpaceApp-win-Setup.exe`) mit Fortschritt in den lokalen Temp-Ordner, prüft es per SHA256 und startet es von dort (direkt vom Share dauert es 10–20 s, bis Windows die große EXE geprüft hat und überhaupt etwas zu sehen ist). Administratorrechte sind nicht nötig. Die App wird in `%LOCALAPPDATA%\mySmartWorkSpaceApp` installiert, Startmenü und Desktop erhalten eine Verknüpfung. Fehlt die Edge WebView2 Runtime, installiert das Setup sie mit.
-2. Beim ersten Start **„Mit GitHub anmelden“** wählen und den angezeigten Code auf GitHub eingeben.
+## Installation und Update
 
-Voraussetzungen:
-- Windows 10/11 (x64)
-- GitHub-Konto mit Copilot-Berechtigung
+**Installieren:** `mySmartWorkSpace-Setup.exe` aus `\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest` starten. Das kleine Startprogramm kopiert das eigentliche Setup mit Fortschrittsanzeige auf deinen Rechner, prüft es und startet es. Die App landet in `%LOCALAPPDATA%\mySmartWorkSpaceApp`, Startmenü und Desktop erhalten eine Verknüpfung. Fehlt die Edge WebView2 Runtime, installiert das Setup sie mit.
 
 **Update:** Beim Start prüft die App den Ordner auf dem Share. Gibt es eine neue Version, fragt sie, ob sie jetzt aktualisieren soll („Später“ ist möglich), und startet danach neu. Ist der Share nicht erreichbar, startet die App ohne Meldung. Deine Daten bleiben erhalten.
 
@@ -36,14 +52,20 @@ Voraussetzungen:
 | Bereich | Inhalt |
 |---|---|
 | Links | Projekt („Allgemein“/„Archiv“), Plugins, Chats, gespeichertes Wissen, Version. Jeder Bereich lässt sich per Klick auf die Überschrift ein- und ausklappen (der Zustand bleibt erhalten). Chats zeigen 7, Wissen 5 Einträge, der Rest steht hinter „N weitere“. Der geöffnete Chat bleibt immer sichtbar |
-| Mitte | Chat: **Enter** sendet, **Shift+Enter** fügt eine neue Zeile ein |
+| Mitte | Chat mit Sparky, darunter Eingabefeld, Büroklammer für Anhänge und Modell-Auswahl |
 | Rechts | Browser, gemeinsam mit Sparky genutzt (abdockbar) |
+
+| Taste / Aktion | Wirkung |
+|---|---|
+| **Enter** | Senden (während Sparky arbeitet: Hinweis an Sparky) |
+| **Shift+Enter** | Neue Zeile |
+| **Strg+V** | Text, Dateien oder Screenshot einfügen |
+| Dateien in den Chat ziehen | Als Anhang hinzufügen |
+| **Stopp** | Sparky komplett abbrechen |
 
 Rechtsklick-Menüs:
 - **Chat**: Archivieren, Wiederherstellen (im Archiv) oder Löschen (auch mit **Entf**).
 - **Wissen**: Anzeigen oder Löschen. Gelöschtes Wissen landet 30 Tage lang im Papierkorb `memory\.trash`.
-
-Logins, MFA und Captchas erledigst du selbst im Browser. Passwörter bekommt Sparky nicht zu sehen.
 
 ## Eigene Skills (ohne Programmierung)
 
@@ -71,7 +93,7 @@ Alle Daten liegen lokal in `%LOCALAPPDATA%\mySmartWorkSpace`. Der Ordner lässt 
 
 ```
 projects\<projekt>\memory\*.md        Wissen (lesbares Markdown)
-projects\<projekt>\chats\             Chat-Verläufe
+projects\<projekt>\chats\             Chat-Verläufe (Anhänge in chats\<chat>\attachments\)
 projects\<projekt>\browser-profile\   Browser-Logins
 skills\                               globale und gelernte Website-Skills
 plugins\<name>\                       Plugins (plugin.json + DLLs), plugins.json = deaktivierte, plugins.log = Protokoll
@@ -81,9 +103,10 @@ copilot\                              Sitzungen von GitHub Copilot
 
 ## Bekannte Grenzen
 
-- Inhalte in iframes und im Shadow-DOM erkennt Sparky nicht.
-- Sparky kann keine Dateien hochladen.
-- Excel-Dateien kann Sparky nur lesen und sieht dabei den zuletzt gespeicherten Stand.
+- Inhalte im Shadow-DOM erkennt Sparky nicht.
+- Sparky kann keine Dateien auf Websites hochladen.
+- Word-, Excel- und PowerPoint-Dateien lassen sich noch nicht im Chat anhängen (Tipp: als PDF speichern).
+- Excel-Dateien im Browser kann Sparky nur lesen und sieht dabei den zuletzt gespeicherten Stand.
 
 ---
 
@@ -132,6 +155,15 @@ dotnet test MySmartWorkSpace.slnx --filter "Category=Live"    # echter Copilot (
 Das Modell lässt sich mit der Umgebungsvariablen `GROM_MODEL` überschreiben.
 
 ### Paket und Release
+
+**Wo liegt welcher Build?**
+
+| Ort | Inhalt |
+|---|---|
+| Share `...\mySmartWorkSpace\Latest` | Freigegebene Version für Anwender (Setup + Updates), per `deploy.ps1` |
+| [GitHub Releases](https://github.com/grom-Rational/mySmartWorkSpace/releases) | ZIP + Setup je Tag `v*` |
+| [GitHub Actions](https://github.com/grom-Rational/mySmartWorkSpace/actions/workflows/build.yml) | Artefakte jedes Pushs auf `main` (Lauf öffnen > „Artifacts“) |
+| `03-App\artifacts\` | Lokale Builds aus `package.ps1` / `package-setup.ps1` |
 
 - Lokal: `03-App\build\package.ps1 -Version 1.0.0` erzeugt `03-App\artifacts\mySmartWorkSpace-1.0.0-win-x64.zip` (self-contained).
 - Setup: `03-App\build\package-setup.ps1 -Version 1.0.0` ruft `package.ps1` auf und erzeugt mit [Velopack](https://velopack.io) (`dotnet vpk`, als lokales Tool in `03-App\dotnet-tools.json` fest verdrahtet) den Ordner `03-App\artifacts\releases` (Setup.exe, Update-Pakete, Index-Dateien) und das Startprogramm `mySmartWorkSpace-Setup.exe` (`03-App\tools\SetupLauncher`, eigenständig veröffentlicht, ohne Versionsnummer und deterministisch gebaut, damit die Datei in jedem Release byte-identisch bleibt und Virenscanner/SmartScreen sie nach dem ersten Mal kennen; `publish-to-share.ps1` überschreibt sie dann nicht). Neben der Setup.exe liegt `mySmartWorkSpaceApp-win-Setup.exe.sha256`, gegen die das Startprogramm die lokale Kopie prüft. Die doppelte Copilot-Runtime-Datei `runtime.node` (identisch zu `copilot_runtime.dll`, 159 MB) wird nicht mitveröffentlicht (`DeleteDuplicateCopilotRuntime` in `MySmartWorkSpace.App.csproj`). Mit `-Feed <Share>` werden frühere Releases einbezogen, sodass kleine Delta-Pakete entstehen. Mit `-SignParams '<signtool-Parameter>'` werden die Dateien signiert (derzeit unsigniert, falls AppLocker/SmartScreen blockieren, ein Zertifikat beschaffen).
