@@ -100,6 +100,38 @@ function New-PluginZip([string]$Folder, [string]$Zip) {
 }
 
 <#
+  Copies a file in chunks and hashes the bytes that are sent. The destination is NOT read back (the first read of a freshly written
+  file on the share stalls for minutes, probably a scan on the file server); SMB is signed, so the transfer is integrity-protected,
+  and the size check catches a short copy. Returns the SHA-256 (upper-case hex); removes the destination and throws on a failed check.
+#>
+function Copy-FileHashed([string]$Source, [string]$Destination) {
+  $Source = (Resolve-Path -LiteralPath $Source).Path
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $in = New-Object IO.FileStream($Source, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read, 4MB, [IO.FileOptions]::SequentialScan)
+  try {
+    $out = New-Object IO.FileStream($Destination, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None, 4MB, [IO.FileOptions]::WriteThrough)
+    try {
+      $buffer = New-Object byte[] (4MB)
+      while (($read = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        [void]$sha.TransformBlock($buffer, 0, $read, $null, 0)
+        $out.Write($buffer, 0, $read)
+      }
+      [void]$sha.TransformFinalBlock($buffer, 0, 0)
+      $out.Flush()
+    }
+    finally { $out.Dispose() }
+  }
+  finally { $in.Dispose() }
+  $sent = [BitConverter]::ToString($sha.Hash).Replace('-', '')
+  $local = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash   # local read: shows whether the source changed while copying
+  if ($sent -ne $local -or (Get-Item -LiteralPath $Destination).Length -ne (Get-Item -LiteralPath $Source).Length) {
+    Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    throw "Check failed after copying '$Source' (size, or the source changed during the copy)."
+  }
+  $sent
+}
+
+<#
   Copies the ZIP and its checksum file to <Share>\<id>\. Refuses a version that is not higher than the
   highest one already there (rollback = publish the old build with a NEW, higher version) unless -Force.
   Returns the target ZIP path.
@@ -131,8 +163,8 @@ function Publish-PluginZip {
   New-Item -ItemType Directory -Force -Path $directory | Out-Null
   $target = Join-Path $directory $fileName
   $partial = "$target.partial"
-  Copy-Item -LiteralPath $Zip $partial -Force
-  $hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
+  # The checksum is taken from the bytes sent (not read back from the share: the first read of a freshly written file stalls there for minutes).
+  $hash = (Copy-FileHashed -Source $Zip -Destination $partial).ToLowerInvariant()
   [IO.File]::WriteAllText("$target.sha256", "$hash  $fileName`n", (New-Object System.Text.UTF8Encoding($false)))
   Move-Item -LiteralPath $partial $target -Force
   $target

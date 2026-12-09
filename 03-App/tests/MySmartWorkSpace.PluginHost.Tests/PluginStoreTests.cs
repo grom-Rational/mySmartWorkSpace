@@ -329,7 +329,8 @@ public class PluginCatalogTests
         var plugin = manager.Plugins.Single();
         Assert.True(plugin.IsDev);
         Assert.False(plugin.CanUpdate);
-        Assert.False(plugin.HasNotice);
+        Assert.True(plugin.HasNotice);
+        Assert.Contains("2.0.0", plugin.NoticeText);
         await Assert.ThrowsAsync<PluginLoadException>(() => manager.UpdateAsync(plugin));
     }
 

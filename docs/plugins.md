@@ -29,7 +29,7 @@ Besonderheiten:
 
 - Ist der Share nicht erreichbar (kein Netzwerk/VPN), steht „Der Plugin-Share ist nicht erreichbar“ in der Übersicht. Installierte Plugins laufen unverändert, der App-Start wird nie gebremst (Prüfung im Hintergrund, Zeitlimit 8 Sekunden). „Erneut prüfen“ wiederholt die Abfrage.
 - Ein Plugin, das eine neuere Plugin-Schnittstelle braucht als die App, wird grau mit „Benötigt neuere App-Version“ angezeigt und lässt sich nicht installieren.
-- Ordner, die von Hand (oder mit `build-plugin.ps1 -Install`) angelegt wurden, zählen als installiert. Steht in deren `plugin.json` `"dev": true`, bietet der Katalog nie ein Update an und überschreibt sie nie.
+- Ordner, die von Hand (oder mit `build-plugin.ps1 -Install`) angelegt wurden, zählen als installiert. Steht in deren `plugin.json` `"dev": true`, bietet der Katalog nie ein Update an und überschreibt sie nie. Die Plugin-Übersicht kennzeichnet solche Stände als „Entwicklungsstand“ und nennt eine neuere Share-Version; zum Aktualisieren den Ordner entfernen oder `dev` ausschalten.
 - Ist ein ZIP beschädigt (Prüfsumme stimmt nicht) oder passen `id`/`version` in `plugin.json` nicht zum Dateinamen, wird es nicht angeboten bzw. die Installation abgelehnt; Einzelheiten stehen in `plugins.log`.
 
 Der Plugin-Share ist der Ordner `plugins` im Release-Ordner der App (`\\sdelanfiler15\pe\PE_BereichElektronik\Software Installation\mySmartWorkSpace\Latest\plugins`). Für Tests oder einen anderen Ort: Umgebungsvariable `MYSMARTWORKSPACE_PLUGIN_SOURCE`.

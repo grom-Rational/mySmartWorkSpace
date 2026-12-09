@@ -139,7 +139,16 @@ public sealed class PluginInfo(string directory) : INotifyPropertyChanged
                 return Loc.T($"Wird nach dem Neustart auf Version {AvailableUpdate?.VersionText} aktualisiert.", $"Will be updated to version {AvailableUpdate?.VersionText} after the restart.");
             }
 
-            if (AvailableUpdate is null || IsDev)
+            if (IsDev)
+            {
+                return AvailableUpdate is null
+                    ? Loc.T("Entwicklungsstand: wird nicht durch den Share ersetzt.", "Development build: it is not replaced by the share.")
+                    : Loc.T(
+                        $"Entwicklungsstand: wird nicht aktualisiert, obwohl der Share Version {AvailableUpdate.VersionText} hat. Zum Aktualisieren den Plugin-Ordner entfernen oder \"dev\" in plugin.json ausschalten.",
+                        $"Development build: not updated although the share has version {AvailableUpdate.VersionText}. To update, remove the plugin folder or switch \"dev\" off in plugin.json.");
+            }
+
+            if (AvailableUpdate is null)
             {
                 return string.Empty;
             }
