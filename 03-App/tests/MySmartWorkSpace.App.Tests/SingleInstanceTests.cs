@@ -2,12 +2,13 @@ using System.IO;
 
 namespace MySmartWorkSpace.App.Tests;
 
-public sealed class EarlySplashTests
+public sealed class SingleInstanceTests
 {
     [Theory]
     [InlineData]
     [InlineData("--unknown")]
-    public void ShouldShow_NormalStart_IsTrue(params string[] args) => Assert.True(EarlySplash.ShouldShow(args));
+    [InlineData("--restart")]
+    public void AppliesTo_NormalStart_IsTrue(params string[] args) => Assert.True(SingleInstance.AppliesTo(args));
 
     [Theory]
     [InlineData("--veloapp-install", "1.6.0")]
@@ -16,12 +17,11 @@ public sealed class EarlySplashTests
     [InlineData("--smoke-test", "result.txt")]
     [InlineData("--render-icon", "x.ico")]
     [InlineData("--render-png", "x.png")]
-    [InlineData("--render-splash", "x.bin")]
     [InlineData("--sparky-gallery")]
-    public void ShouldShow_HooksAndTools_IsFalse(params string[] args) => Assert.False(EarlySplash.ShouldShow(args));
+    public void AppliesTo_HooksAndTools_IsFalse(params string[] args) => Assert.False(SingleInstance.AppliesTo(args));
 
     [Fact]
-    public void SingleInstanceName_DependsOnDataFolder_NotOnCase()
+    public void NameFor_DependsOnDataFolder_NotOnCase()
     {
         var folder = Path.Combine(Path.GetTempPath(), "msw-data");
         Assert.Equal(SingleInstance.NameFor(folder), SingleInstance.NameFor(folder.ToUpperInvariant() + @"\"));

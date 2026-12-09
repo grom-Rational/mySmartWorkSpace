@@ -15,6 +15,21 @@ internal static class SingleInstance
     private static Mutex? _mutex;
     private static EventWaitHandle? _activate;
 
+    /// <summary>The tools that start without a main window (and the test mode) are not limited to one instance.</summary>
+    public static bool AppliesTo(string[] args)
+    {
+        foreach (var arg in args)
+        {
+            if (arg.StartsWith("--veloapp", StringComparison.OrdinalIgnoreCase)
+                || arg is "--smoke-test" or "--render-png" or "--render-icon" or "--sparky-gallery")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>The name depends on the data folder, so tests and other data folders (MYSMARTWORKSPACE_DATA_DIR) run side by side.</summary>
     internal static string NameFor(string? dataDirectory)
     {

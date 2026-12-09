@@ -34,9 +34,6 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Sparky\Sparky.ico" />
-    <!-- Pictures of the native early splash (read by EarlySplash before WPF is up), generated with the command line option render-splash. -->
-    <EmbeddedResource Include="Sparky\EarlySplash.light.bin" LogicalName="EarlySplash.light.bin" />
-    <EmbeddedResource Include="Sparky\EarlySplash.dark.bin" LogicalName="EarlySplash.dark.bin" />
   </ItemGroup>
   <ItemGroup>
     <!-- Offline libraries and page of the diagram renderer (loaded from disk by the isolated render WebView2). -->

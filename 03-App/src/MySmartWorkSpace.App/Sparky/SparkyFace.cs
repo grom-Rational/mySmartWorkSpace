@@ -119,10 +119,8 @@ public sealed class SparkyFace : UserControl
     {
         if (IsAnimated && IsLoaded)
         {
-            // Starts in the middle of the cycle (offset 0), so the face does not jump when it begins to float (e.g. after the static picture of the native splash).
             _float.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-2.5, 2.5, TimeSpan.FromSeconds(1.8))
             {
-                BeginTime = TimeSpan.FromSeconds(-0.9),
                 AutoReverse = true,
                 RepeatBehavior = RepeatBehavior.Forever,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
