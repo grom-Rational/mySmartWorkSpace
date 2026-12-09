@@ -580,6 +580,13 @@
             <!-- Header -->
             <Border Grid.Row="0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" />
             <DockPanel Grid.Row="0" Margin="28,0,28,0" VerticalAlignment="Center">
+                <Button DockPanel.Dock="Right" Command="{Binding ChangeWorkspaceCommand}" Margin="12,0,0,0"
+                        AutomationProperties.AutomationId="ChatWorkspace" ToolTip="{Binding WorkspacePath}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:L De='Arbeitsordner', En='Workspace'}" />
+                        <TextBlock Text="{Binding WorkspacePath}" TextTrimming="CharacterEllipsis" MaxWidth="260" FontSize="11" />
+                    </StackPanel>
+                </Button>
                 <TextBox x:Name="RenameBox" Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold"
                          Padding="4,2" MaxLength="120" VerticalAlignment="Center"
                          IsVisibleChanged="RenameBox_IsVisibleChanged" LostKeyboardFocus="RenameBox_LostKeyboardFocus">

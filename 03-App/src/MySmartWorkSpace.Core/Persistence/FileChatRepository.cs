@@ -44,7 +44,12 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
     public async Task<ChatThread> CreateThreadAsync(string projectId, string title, CancellationToken ct = default)
     {
         var now = _clock.GetUtcNow();
-        var thread = new ChatThread(Guid.NewGuid().ToString(), projectId, string.IsNullOrWhiteSpace(title) ? "Neuer Chat" : title.Trim(), now, now);
+        var id = Guid.NewGuid().ToString();
+        var thread = new ChatThread(id, projectId, string.IsNullOrWhiteSpace(title) ? "Neuer Chat" : title.Trim(), now, now)
+        {
+            Workspace = new ChatWorkspace(ManagedId: id),
+            OwnWorkspaceId = id,
+        };
         await FileIo.WriteJsonAtomicAsync(ThreadFile(projectId, thread.Id), thread, ct).ConfigureAwait(false);
         return thread;
     }
@@ -141,7 +146,12 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
 
             Directory.CreateDirectory(layout.Chats(toProjectId));
             Directory.Move(source, target);
-            var moved = thread with { ProjectId = toProjectId, IsPinned = false };
+            var moved = thread with
+            {
+                ProjectId = toProjectId,
+                IsPinned = false,
+                Workspace = thread.Workspace ?? new ChatWorkspace(LegacyProjectId: fromProjectId),
+            };
             await FileIo.WriteJsonAtomicAsync(Path.Combine(target, "thread.json"), moved, ct).ConfigureAwait(false);
             return moved;
         }
@@ -166,6 +176,39 @@ public sealed class FileChatRepository(DataLayout layout, TimeProvider? clock = 
         {
             _gate.Release();
         }
+    }
+
+    public async Task<ChatThread> SetWorkspaceAsync(ChatThread thread, ChatWorkspace workspace, string? ownWorkspaceId, CancellationToken ct = default)
+    {
+        ChatThread? updated = null;
+        await UpdateThreadAsync(thread.ProjectId, thread.Id, current =>
+            updated = current with { Workspace = workspace, OwnWorkspaceId = ownWorkspaceId }, ct).ConfigureAwait(false);
+        return updated!;
+    }
+
+    public async Task<IReadOnlyList<ChatThread>> ReadWorkspaceReferencesAsync(CancellationToken ct = default)
+    {
+        var threads = new List<ChatThread>();
+        foreach (var project in Directory.EnumerateDirectories(layout.ProjectsDirectory))
+        {
+            var chats = Path.Combine(project, "chats");
+            if (!ChatWorkspaceService.CheckTreePath(chats, allowMissing: true))
+            {
+                continue;
+            }
+
+            foreach (var chat in Directory.EnumerateDirectories(chats))
+            {
+                ChatWorkspaceService.CheckTreePath(chat);
+                var thread = await FileIo.ReadJsonAsync<ChatThread>(Path.Combine(chat, "thread.json"), ct).ConfigureAwait(false);
+                if (thread is not null)
+                {
+                    threads.Add(thread);
+                }
+            }
+        }
+
+        return threads;
     }
 
     public async Task<ChatAttachment> AddAttachmentAsync(string projectId, string threadId, string sourcePath, CancellationToken ct = default)

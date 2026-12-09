@@ -1,4 +1,9 @@
+using MySmartWorkSpace.Core.Persistence;
+
 namespace MySmartWorkSpace.App.ViewModels;
+
+public sealed record WorkspaceOption(string Label, string Path);
+public sealed record WorkspaceSelection(int? OptionIndex, string? LinkedPath);
 
 /// <summary>Confirmation dialogs; replaced by a fake in tests.</summary>
 public interface IDialogService
@@ -8,6 +13,9 @@ public interface IDialogService
 
     /// <summary>Shows a confirmation with a normal primary button. Returns true if confirmed.</summary>
     bool Confirm(string title, string message, string confirmText);
+
+    WorkspaceSelection? PickWorkspace(IReadOnlyList<WorkspaceOption> options) => null;
+    WorkspaceDeleteChoice ChooseWorkspaceDeletion(IReadOnlyList<string> paths) => WorkspaceDeleteChoice.Keep;
 }
 
 /// <summary>Used when no dialog service is given (tests, headless): confirms deletions, but never agrees to unencrypted credential storage.</summary>

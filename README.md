@@ -31,6 +31,7 @@ Voraussetzungen: Windows 10/11 (x64) und ein GitHub-Konto mit Copilot-Berechtigu
 - **Diagramme, Bilder und HTML im Chat**: Sparky zeichnet Balken-, Linien-, XY-, Kreis-, Radar- und weitere Diagramme (` ```chart `), Flowcharts und andere Mermaid-Diagramme (` ```mermaid `), HTML-Karten/-Tabellen (` ```html `), SVG (` ```svg `) und Bilder (Markdown-Bilder aus dem Projektordner oder als Data-URL; Bilder aus dem Web erst nach Klick auf „Bild laden“). Jede Darstellung hat Aktionen: Kopieren, PNG speichern, Vergrößern, Daten als Tabelle kopieren und bei HTML/SVG „Code anzeigen“. Die Darstellung passt sich Hell/Dunkel an. Ungültige Angaben erscheinen als Quelltext mit roter Fehlerursache. HTML wird bereinigt und ohne Skripte und ohne Netzzugriff dargestellt. Gerendert wird offline in einem unsichtbaren, isolierten WebView2; gespeichert wird nur der Text, nach einem Neustart wird neu gezeichnet. Grenzen: höchstens 5000 Datenpunkte, 15 s Renderzeit, 2000 px Breite. Mindmaps lassen sich nicht als SVG speichern.
 - **Wissen**: Mit „Merk dir …“ oder `/remember …` speichert Sparky Wissen dauerhaft. Über **Wissen** in der Seitenleiste kannst du Einträge suchen, lesen und löschen.
 - **Chat-Archiv**: Unter **Chats** wechselst du zwischen **Aktiv** und **Archiv**. Archivierte Chats sind nur lesbar und lassen sich wiederherstellen.
+- **Arbeitsordner**: Neue Chats haben einen eigenen Ordner; bestehende behalten ihren bisherigen Projektordner. Über **Arbeitsordner** im Chatkopf oder auf Anfrage an Sparky kannst du den Ordner wechseln, ohne Dateien zu verschieben. Passende Chats können denselben Ordner verwenden. Sparky räumt nur den temporären Unterordner eines Auftrags automatisch auf. Python- und PowerShell-Skripte starten erst nach deiner Freigabe und laufen mit deinen Windows-Rechten, nicht in einer Sandbox. Beim Löschen eines Chats bleiben eingebundene oder noch geteilte Ordner erhalten.
 - **Angeheftete Chats**: Bis zu fünf aktive Chats lassen sich per Rechtsklick anpinnen. Sie stehen oben und bleiben nach einem Neustart angepinnt. Über das Pin-Symbol oder das Kontextmenü löst du sie wieder; beim Archivieren wird der Pin entfernt.
 
 ### Sicherheit
@@ -99,6 +100,7 @@ Alle Daten liegen lokal in `%LOCALAPPDATA%\mySmartWorkSpace`. Der Ordner lässt 
 ```
 projects\<projekt>\memory\*.md        Wissen (lesbares Markdown)
 projects\<projekt>\chats\             Chat-Verläufe (Anhänge in chats\<chat>\attachments\)
+workspaces\<id>\                      Von der App verwaltete Chat-Arbeitsordner
 projects\<projekt>\browser-profile\   Browser-Logins
 skills\                               globale und gelernte Website-Skills
 plugins\<name>\                       Plugins (plugin.json + DLLs), plugins.json = deaktivierte, plugins.log = Protokoll

@@ -43,7 +43,10 @@ public sealed record AgentConversationRequest(
     IBrowserPort Browser,
     IActionApproval? Approval = null,
     string? Model = null,
-    IUserDisplay? Display = null);
+    IUserDisplay? Display = null,
+    Skills.WorkspaceToolContext? Workspace = null,
+    string? ProjectDirectory = null,
+    bool RequireResume = false);
 
 /// <summary>A language model the signed-in account can use.</summary>
 public sealed record AgentModel(string? Id, string Name);

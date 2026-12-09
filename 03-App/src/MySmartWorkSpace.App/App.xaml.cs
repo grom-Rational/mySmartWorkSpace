@@ -110,15 +110,17 @@ public partial class App : Application
                 ], learnRoot: layout.SkillsDirectory, approval: ctx.Approval))
                 .AddPlugins(_plugins);
             _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
+            var chats = new FileChatRepository(layout);
             _viewModel = new MainViewModel(
                 new FileProjectRepository(layout),
-                new FileChatRepository(layout),
+                chats,
                 new FileKnowledgeBaseFactory(layout),
                 _agent,
                 _browser,
                 skillReview: new MySmartWorkSpace.Core.Skills.SkillReviewPolicy(),
                 dialogs: new WpfDialogService(window),
                 settings: settings,
+                workspaces: new ChatWorkspaceService(layout, chats),
                 userFirstName: ViewModels.StartScreen.FirstName(ViewModels.StartScreen.WindowsDisplayName(), Environment.UserName));
             _viewModel.PropertyChanged += (_, args) =>
             {

@@ -23,6 +23,10 @@ public sealed class DataLayout
 
     public string ProjectsDirectory => Path.Combine(Root, "projects");
 
+    public string WorkspacesDirectory => Path.Combine(Root, "workspaces");
+
+    public string Workspace(string id) => Path.Combine(WorkspacesDirectory, Validate(id));
+
     public string CopilotDirectory => Path.Combine(Root, "copilot");
 
     public string SettingsFile => Path.Combine(Root, "settings.json");

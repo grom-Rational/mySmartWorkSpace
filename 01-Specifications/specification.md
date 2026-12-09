@@ -211,6 +211,10 @@ zeiterfassung/
    - Vor dem Senden als Chips über dem Eingabefeld (Vorschau bei Bildern, ✕ entfernt). Nur Anhänge ohne Text sind erlaubt (Standardtext „Bitte schau dir die angehängten Dateien an.“).
    - Beim Senden werden sie nach `chats/{thread}/attachments/` kopiert (Namenskonflikte → „ (2)“), in `messages.jsonl` an der Nachricht vermerkt und an Copilot übergeben: Textdateien direkt im Prompt, Bilder/PDFs als Base64-Blob (im Modus `Empty` hat das Modell keine Dateiwerkzeuge, ein reiner Dateiverweis reicht nicht). In der Nutzerblase sichtbar, Doppelklick öffnet die Datei.
    - Hinweise während einer laufenden Antwort nehmen keine Anhänge mit. Office-Dateien folgen später.
+6. **Arbeitsordner:** Neue Chats erhalten einen eigenen Arbeitsordner. Bestehende Chats behalten den Projektordner, ohne dass interne App-Daten für Dateiwerkzeuge geöffnet werden. Ein bestätigter Wechsel im Chat oder im Chatkopf gilt ab dem nächsten Auftrag und erhält Verlauf und Dateien. Chats können denselben Ordner nutzen; pro physischem Ordner läuft höchstens ein Auftrag.
+   - Dateiwerkzeuge bleiben im Arbeitsordner. Dauerhafte Dateilöschungen und Änderungen vorhandener Dateien in eingebundenen Ordnern brauchen Freigabe. Für Python- und PowerShell-Skriptdateien zeigt jede Freigabe Skript, Argumente, Interpreter und Ordner. Keine allgemeine Shell und keine Sandbox; Abbruch oder Laufzeitlimit von fünf Minuten beendet den Prozessbaum.
+   - Nur der temporäre Unterordner eines Auftrags wird nach bestätigtem Prozessende aufgeräumt, auch bei Fehler oder Abbruch. Fehler werden angezeigt; sicher zuordenbare Reste können erneut bereinigt werden.
+   - Archivieren löscht keine Arbeitsdateien. Beim Löschen des letzten zugeordneten Chats wird ein leerer verwalteter Ordner ohne Zusatzfrage entfernt. Ist er nicht leer, ist Behalten die Voreinstellung. Eingebundene und von anderen Chats referenzierte Ordner werden nicht mitgelöscht.
 
 ## 10. Plugins (Branch PluginConcept)
 

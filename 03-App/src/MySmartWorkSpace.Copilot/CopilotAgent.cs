@@ -4,6 +4,7 @@ using MySmartWorkSpace.Core.Agent;
 using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Ports;
 using MySmartWorkSpace.Core.Skills;
+using MySmartWorkSpace.Core.Localization;
 using Microsoft.Copilot;
 
 namespace MySmartWorkSpace.Copilot;
@@ -33,7 +34,11 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(request);
         var client = await GetClientAsync(ct).ConfigureAwait(false);
         var browser = request.Approval is null ? request.Browser : new GuardedBrowser(request.Browser, request.Approval);
-        var skills = _skills.Create(new SkillContext(request.Knowledge, browser, request.WorkingDirectory, request.Approval, request.Display));
+        var skills = _skills.Create(new SkillContext(request.Knowledge, browser, request.ProjectDirectory ?? request.WorkingDirectory, request.Approval, request.Display)).ToList();
+        if (request.Workspace is not null)
+        {
+            skills.Add(new WorkspaceSkill(request.Workspace, request.Approval));
+        }
         var tools = CopilotTools.Create(skills);
         var toolSet = new ToolSet();
         foreach (var tool in tools)
@@ -45,6 +50,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         var permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll };
         var events = new SessionEventOptions { Streaming = true };
         var toolOptions = new SessionToolOptions { Definitions = [.. tools], AvailableTools = toolSet };
+        var hooks = request.Workspace is null ? new SessionHookOptions() : new SessionHookOptions { EnableRepositoryHooks = false };
 
         CopilotSession? session = null;
         var model = string.IsNullOrWhiteSpace(request.Model) ? _model : request.Model;
@@ -58,17 +64,39 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
                     Permissions = permissions,
                     SystemMessage = systemMessage,
                     Events = events,
+                    Hooks = hooks,
                     WorkingDirectory = request.WorkingDirectory,
                 }).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && !request.RequireResume)
+            {
+                // Session state missing or unreadable: continue with a fresh session under the same id.
+                session = null;
+            }
+        }
+
+        if (session is not null)
+        {
+            try
+            {
+                if (request.Workspace is not null || request.RequireResume)
+                {
+                    var directory = await session.Rpc.Metadata.SetWorkingDirectoryAsync(request.WorkingDirectory, ct).ConfigureAwait(false);
+                    if (!string.Equals(Path.GetFullPath(directory.WorkingDirectory), Path.GetFullPath(request.WorkingDirectory), StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException(Loc.T("Copilot verwendet nicht den gewählten Arbeitsordner.", "Copilot did not adopt the selected workspace."));
+                    }
+                }
+
                 if (model is not null)
                 {
                     await session.SetModelAsync(model, ct).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch
             {
-                // Session state missing or unreadable: continue with a fresh session under the same id.
-                session = null;
+                await session.DisposeAsync().ConfigureAwait(false);
+                throw;
             }
         }
 
@@ -80,6 +108,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
             Permissions = permissions,
             SystemMessage = systemMessage,
             Events = events,
+            Hooks = hooks,
             WorkingDirectory = request.WorkingDirectory,
         }).ConfigureAwait(false);
 

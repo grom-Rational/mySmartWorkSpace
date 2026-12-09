@@ -8,8 +8,12 @@ public sealed record Project(string Id, string Name, DateTimeOffset CreatedAt);
 /// <summary>A single conversation inside a project. The id doubles as the agent session id.</summary>
 public sealed record ChatThread(string Id, string ProjectId, string Title, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, bool IsPinned = false)
 {
+    public ChatWorkspace? Workspace { get; init; }
+    public string? OwnWorkspaceId { get; init; }
     public const int MaxPinned = 5;
 }
+
+public sealed record ChatWorkspace(string? ManagedId = null, string? LinkedPath = null, string? LegacyProjectId = null);
 
 public enum ChatRole
 {

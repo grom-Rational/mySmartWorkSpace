@@ -5,6 +5,7 @@ using MySmartWorkSpace.App.Browser;
 using MySmartWorkSpace.Core.Agent;
 using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Localization;
+using MySmartWorkSpace.Core.Persistence;
 using MySmartWorkSpace.Core.Ports;
 using MySmartWorkSpace.Core.Skills;
 
@@ -27,6 +28,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private readonly TimeProvider _clock;
     private readonly SkillReviewPolicy? _skillReview;
     private readonly IDialogService _dialogs;
+    private readonly ChatWorkspaceService? _workspaces;
+    private ChatWorkspaceService.Turn? _workspaceTurn;
 
     private Project? _general;
     private Project? _archive;
@@ -54,7 +57,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         SkillReviewPolicy? skillReview = null,
         IDialogService? dialogs = null,
         string? userFirstName = null,
-        IUserSettings? settings = null)
+        IUserSettings? settings = null,
+        ChatWorkspaceService? workspaces = null)
     {
         _settings = settings;
         _firstName = userFirstName;
@@ -66,6 +70,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         _clock = clock ?? TimeProvider.System;
         _skillReview = skillReview;
         _dialogs = dialogs ?? new AlwaysConfirm();
+        _workspaces = workspaces;
 
         var collapsed = settings?.CollapsedSections ?? new HashSet<string>();
         PluginsSection = new SidebarSection(collapsed.Contains(SidebarSections.Plugins), c => SaveCollapsed(SidebarSections.Plugins, c));
@@ -81,6 +86,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             }
         });
         CancelCommand = new RelayCommand(() => _turnCts?.Cancel(), () => IsBusy);
+        ChangeWorkspaceCommand = new AsyncRelayCommand(() => RunSafeAsync(ChangeWorkspaceAsync),
+            () => _workspaces is not null && SelectedProject is not null && !IsArchive && !IsBusy);
         NewThreadCommand = new AsyncRelayCommand(() => SelectThreadAsync(null), () => SelectedProject is not null && !IsBusy && !IsArchive);
         BeginRenameCommand = new RelayCommand(BeginRename, () => SelectedThread is not null);
         CommitRenameCommand = new AsyncRelayCommand(() => RunSafeAsync(CommitRenameAsync));
@@ -103,6 +110,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private AgentConnection? _connection;
     private Func<string> _connectionText = ConnectingText;
     private string? _conversationLanguage;
+    private string? _conversationDirectory;
     private string? _loginCode;
     private bool _isConnecting;
 
@@ -389,8 +397,104 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         _selectedThread = thread;
         ChatsSection.Refresh();
         OnPropertyChanged(nameof(SelectedThread));
+        OnPropertyChanged(nameof(WorkspacePath));
     }
     public AsyncRelayCommand SendCommand { get; }
+    public AsyncRelayCommand ChangeWorkspaceCommand { get; }
+    public string? WorkspacePath => SelectedThread is { } thread ? _workspaces?.GetPath(thread) : null;
+
+    private async Task ChangeWorkspaceAsync()
+    {
+        if (_workspaces is not { } service || SelectedProject is not { } project)
+        {
+            return;
+        }
+
+        var thread = SelectedThread;
+        var own = thread?.OwnWorkspaceId ?? Guid.NewGuid().ToString();
+        var choices = new List<(ChatWorkspace Workspace, WorkspaceOption Option)>
+        {
+            (new ChatWorkspace(ManagedId: own), new WorkspaceOption(Loc.T("Eigener Arbeitsordner", "Own workspace"), "")),
+        };
+        foreach (var other in Threads.Where(other => other.Id != thread?.Id))
+        {
+            var assignment = service.Assignment(other);
+            if (choices.Any(choice => choice.Workspace == assignment))
+            {
+                continue;
+            }
+
+            var path = service.GetPath(other);
+            choices.Add((assignment, new WorkspaceOption($"{other.Title} — {path}", path)));
+        }
+
+        var selection = _dialogs.PickWorkspace(choices.Select(choice => choice.Option).ToArray());
+        if (selection is null)
+        {
+            return;
+        }
+
+        var workspace = selection.OptionIndex is int index ? choices[index].Workspace : service.Link(selection.LinkedPath!);
+        var preview = service.GetPath(workspace);
+        if (!_dialogs.Confirm(Loc.T("Arbeitsordner wechseln", "Change workspace"), preview, Loc.T("Übernehmen", "Apply")))
+        {
+            return;
+        }
+
+        if (thread is null)
+        {
+            thread = await _chats.CreateThreadAsync(project.Id, Loc.T("Neuer Chat", "New chat"));
+            InsertByDate(thread);
+            ApplySelectedThread(thread);
+        }
+
+        await SaveWorkspaceAsync(thread, workspace, workspace.ManagedId == own ? own : thread.OwnWorkspaceId, CancellationToken.None);
+    }
+
+    private async Task SaveWorkspaceAsync(ChatThread thread, ChatWorkspace workspace, string? own, CancellationToken ct)
+    {
+        var updated = await _workspaces!.ChangeAsync(thread, workspace, own, ct);
+        var index = Threads.ToList().FindIndex(candidate => candidate.Id == updated.Id);
+        if (index >= 0)
+        {
+            Threads[index] = updated;
+        }
+
+        if (SelectedThread?.Id == updated.Id)
+        {
+            ApplySelectedThread(updated);
+        }
+    }
+
+    private async Task<string> ProposeWorkspaceAsync(string path, CancellationToken ct)
+    {
+        var turn = GetWorkspaceTurn();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, turn.Cancellation);
+        ct = cancellation.Token;
+        using var lease = await turn.EnterToolAsync(ct);
+        var workspace = _workspaces!.Link(path);
+        var confirmed = await ApproveAsync(new ActionApprovalRequest(
+            Loc.T($"ab dem nächsten Auftrag den Arbeitsordner „{workspace.LinkedPath}“ verwenden", $"use “{workspace.LinkedPath}” as the workspace from the next turn"), null), ct);
+        if (!confirmed)
+        {
+            return Loc.T("Ordnerwechsel abgelehnt.", "Workspace change declined.");
+        }
+
+        await OnUiAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_turnTarget is not { } target || SelectedThread is not { } current || current.Id != target.Thread.Id)
+            {
+                throw new InvalidOperationException(Loc.T("Kein aktiver Chat.", "No active chat."));
+            }
+
+            await SaveWorkspaceAsync(current, workspace, current.OwnWorkspaceId, ct);
+        });
+        return Loc.T("Ordnerwechsel für den nächsten Auftrag gespeichert.", "Workspace change saved for the next turn.");
+    }
+
+    private ChatWorkspaceService.Turn GetWorkspaceTurn() =>
+        _workspaceTurn ?? throw new InvalidOperationException(Loc.T("Kein aktiver Arbeitsauftrag.", "No active workspace turn."));
 
     /// <summary>Files waiting in the composer; they go out with the next message (spec 9.5).</summary>
     public ObservableCollection<AttachmentItem> PendingAttachments { get; } = [];
@@ -696,6 +800,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         RestoreThreadCommand.NotifyCanExecuteChanged();
         UndoArchiveCommand.NotifyCanExecuteChanged();
         DeleteThreadCommand.NotifyCanExecuteChanged();
+        ChangeWorkspaceCommand.NotifyCanExecuteChanged();
         TogglePinCommand.NotifyCanExecuteChanged();
         DeleteKnowledgeCommand.NotifyCanExecuteChanged();
         BeginRenameCommand.NotifyCanExecuteChanged();
@@ -721,6 +826,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         SetProperty(ref _selectedProject, project, nameof(SelectedProject));
         OnPropertyChanged(nameof(ProjectDirectory));
         OnPropertyChanged(nameof(IsArchive));
+        ChangeWorkspaceCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsActiveChats));
         OnPropertyChanged(nameof(IsArchivedChats));
         ClearUndo();
@@ -813,7 +919,24 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
 
         var projectId = SelectedProject.Id;
-        await RemoveFromListAsync(thread, () => _chats.DeleteThreadAsync(projectId, thread.Id));
+        if (_workspaces is null)
+        {
+            await RemoveFromListAsync(thread, () => _chats.DeleteThreadAsync(projectId, thread.Id));
+        }
+        else
+        {
+            if (SelectedThread?.Id == thread.Id)
+            {
+                await CloseConversationAsync();
+            }
+
+            if (!await _workspaces.DeleteChatAsync(thread, _dialogs.ChooseWorkspaceDeletion))
+            {
+                return;
+            }
+
+            await RemoveFromListAsync(thread, () => Task.CompletedTask);
+        }
         try
         {
             await _agent.DeleteThreadAsync(thread.Id);
@@ -936,7 +1059,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         try
         {
             var thread = SelectedThread;
-            var resume = thread is not null && Messages.Count > 0;
+            var resume = thread is not null && Messages.Any(message => message.Role is ChatRole.User or ChatRole.Assistant);
             if (thread is null)
             {
                 thread = await _chats.CreateThreadAsync(project.Id, MakeTitle(titleSource), ct);
@@ -946,6 +1069,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             }
 
             turnThread = thread;
+            if (_workspaces is not null)
+            {
+                _workspaceTurn = await _workspaces.BeginAsync(thread, ct);
+            }
+
             var stored = new List<ChatAttachment>();
             foreach (var file in files)
             {
@@ -1047,6 +1175,19 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         finally
         {
             Steerable = false;
+            if (_workspaceTurn is { } workspaceTurn)
+            {
+                _workspaceTurn = null;
+                try
+                {
+                    await workspaceTurn.DisposeAsync();
+                }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+                {
+                    Status = Loc.T($"Arbeitsordner nicht vollständig aufgeräumt: {ex.Message}", $"Workspace cleanup incomplete: {ex.Message}");
+                }
+            }
+
             followUp = _queuedPrompt;
             _queuedPrompt = null;
             _turnCts.Dispose();
@@ -1306,7 +1447,10 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private async Task<IAgentConversation> EnsureConversationAsync(Project project, ChatThread thread, bool resume, CancellationToken ct)
     {
         var model = SelectedModel?.Id;
-        if (_conversation is not null && _conversation.ThreadId == thread.Id && _conversationModel == model && _conversationLanguage == Loc.Language)
+        var projectDirectory = _projects.GetProjectDirectory(project.Id);
+        var directory = _workspaceTurn?.Path ?? projectDirectory;
+        if (_conversation is not null && _conversation.ThreadId == thread.Id && _conversationModel == model && _conversationLanguage == Loc.Language
+            && string.Equals(_conversationDirectory, directory, StringComparison.OrdinalIgnoreCase))
         {
             return _conversation;
         }
@@ -1318,9 +1462,13 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             await _projects.GetInstructionsAsync(project.Id, ct),
             await knowledge.GetIndexMarkdownAsync(ct));
         _conversation = await _agent.OpenAsync(
-            new AgentConversationRequest(thread.Id, resume, prompt, _projects.GetProjectDirectory(project.Id), knowledge, _browser, this, model, this), ct);
+            new AgentConversationRequest(thread.Id, resume, prompt, directory, knowledge, _browser, this, model, this,
+                _workspaceTurn is null ? null : new WorkspaceToolContext(GetWorkspaceTurn, ProposeWorkspaceAsync),
+                projectDirectory, RequireResume: _workspaceTurn is not null && thread.Workspace is not null
+                    && Messages.Any(message => message.Role == ChatRole.Assistant)), ct);
         _conversationModel = model;
         _conversationLanguage = Loc.Language;
+        _conversationDirectory = directory;
         return _conversation;
     }
 

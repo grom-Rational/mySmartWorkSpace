@@ -22,6 +22,52 @@ public sealed class LiveAgentTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
+    public async Task Agent_ResumesSameHistoryWithNewWorkspace()
+    {
+        var kb = new FileKnowledgeBase(Path.Combine(_dir.Path, "memory"));
+        var layout = new DataLayout(Path.Combine(_dir.Path, "data"));
+        var chats = new FileChatRepository(layout);
+        var workspaces = new ChatWorkspaceService(layout, chats);
+        var thread = await chats.CreateThreadAsync("e2e", "Workspace resume");
+        var second = Directory.CreateDirectory(Path.Combine(_dir.Path, "second")).FullName;
+        const string marker = "ATLAS-NEBEL-714";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));
+        var system = SystemPromptBuilder.Build(TestProject, "", await kb.GetIndexMarkdownAsync(ct));
+        await using (var turn = await workspaces.BeginAsync(thread, ct))
+        await using (var conversation = await agent.OpenAsync(Request(turn, resume: false), ct))
+        {
+            Assert.Contains("OK", await ReplyAsync(conversation, $"Merke dir exakt dieses Kennwort für meine nächste Nachricht: {marker}. Antworte jetzt nur OK."));
+        }
+
+        thread = await workspaces.ChangeAsync(thread, workspaces.Link(second), thread.OwnWorkspaceId, ct);
+        await using (var turn = await workspaces.BeginAsync(thread, ct))
+        await using (var conversation = await agent.OpenAsync(Request(turn, resume: true), ct))
+        {
+            var reply = await ReplyAsync(conversation, "Rufe workspace_info auf und gib den vollständigen Arbeitsordner und mein vorheriges Kennwort wieder.");
+            Assert.Contains(marker, reply);
+            Assert.Contains("second", reply, StringComparison.OrdinalIgnoreCase);
+        }
+
+        AgentConversationRequest Request(ChatWorkspaceService.Turn turn, bool resume) => new(
+            thread.Id, resume, system, turn.Path, kb, new NoBrowser(),
+            Workspace: new(() => turn, (_, _) => throw new InvalidOperationException()), RequireResume: resume);
+
+        async Task<string> ReplyAsync(IAgentConversation conversation, string prompt)
+        {
+            var answer = new StringBuilder();
+            await foreach (var evt in conversation.SendAsync(prompt, ct))
+            {
+                if (evt is AgentError error) throw new InvalidOperationException(error.Message);
+                if (evt is AgentMessage message) answer.AppendLine(message.Text);
+            }
+
+            return answer.ToString();
+        }
+    }
+
+    [Fact]
     public async Task Agent_ReportsReadyStatus_WithLogin()
     {
         await using var agent = new CopilotAgent(Path.Combine(_dir.Path, "copilot"));

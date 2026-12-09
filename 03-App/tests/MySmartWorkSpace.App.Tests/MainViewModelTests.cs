@@ -31,6 +31,42 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WorkspaceSwitchReopensAgentWithSameThreadAndPreservesTranscript()
+    {
+        var layout = new DataLayout(Path.Combine(_dir.Path, "data"));
+        var chats = new FileChatRepository(layout);
+        var linked = Directory.CreateDirectory(Path.Combine(_dir.Path, "linked")).FullName;
+        var agent = new FakeAgent();
+        var dialogs = new FakeDialogs { SelectedWorkspace = new WorkspaceSelection(null, linked) };
+        await using var vm = new MainViewModel(new FileProjectRepository(layout), chats, new FileKnowledgeBaseFactory(layout),
+            agent, new FakeBrowserSurface(), dialogs: dialogs, workspaces: new ChatWorkspaceService(layout, chats));
+        await vm.InitializeAsync();
+        agent.Enqueue(new AgentMessage("First reply"), new AgentTurnCompleted());
+        vm.Input = "First request";
+        await vm.SendAsync();
+        var id = vm.SelectedThread!.Id;
+        var own = vm.WorkspacePath;
+        Assert.NotEqual(linked, own);
+
+        await vm.ChangeWorkspaceCommand.ExecuteAsync(null);
+        Assert.Equal(own, vm.WorkspacePath);
+        dialogs.ConfirmCredentials = true;
+        await vm.ChangeWorkspaceCommand.ExecuteAsync(null);
+        Assert.Equal(linked, vm.WorkspacePath);
+        Assert.Contains(vm.Messages, message => message.Text == "First reply");
+
+        agent.Enqueue(new AgentMessage("Second reply"), new AgentTurnCompleted());
+        vm.Input = "Second request";
+        await vm.SendAsync();
+        Assert.Equal(2, agent.Opened.Count);
+        Assert.Equal(id, agent.Opened[1].ThreadId);
+        Assert.Equal(linked, agent.Opened[1].WorkingDirectory);
+        Assert.True(agent.Opened[1].Resume);
+        Assert.True(agent.Opened[1].RequireResume);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(linked));
+    }
+
+    [Fact]
     public async Task Attachments_AreCopiedIntoChat_SentToAgent_AndShownAfterReload()
     {
         var source = Path.Combine(_dir.Path, "beleg.png");

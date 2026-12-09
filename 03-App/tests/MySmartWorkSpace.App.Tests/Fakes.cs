@@ -29,6 +29,11 @@ public sealed class TempDir : IDisposable
 
 internal sealed class FakeDialogs : MySmartWorkSpace.App.ViewModels.IDialogService
 {
+    public MySmartWorkSpace.App.ViewModels.WorkspaceSelection? SelectedWorkspace { get; set; }
+
+    public MySmartWorkSpace.App.ViewModels.WorkspaceSelection? PickWorkspace(IReadOnlyList<MySmartWorkSpace.App.ViewModels.WorkspaceOption> options)
+        => SelectedWorkspace;
+
     public bool Answer { get; set; } = true;
 
     public List<string> Asked { get; } = [];
