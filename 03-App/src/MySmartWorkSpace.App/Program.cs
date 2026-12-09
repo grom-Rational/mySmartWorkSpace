@@ -12,10 +12,26 @@ public static class Program
     public static int Main(string[] args)
     {
         StartupTrace.Mark("Main entered");
-        // First of all, before anything that has to be loaded: the user should see a reaction to the click in the start menu.
         if (EarlySplash.ShouldShow(args))
         {
-            EarlySplash.Start();
+            // After "Restart" the old instance is still shutting down: show the splash while waiting for it.
+            var restart = Array.IndexOf(args, AppRestart.Argument) >= 0;
+            if (restart)
+            {
+                EarlySplash.Start();
+            }
+
+            if (!SingleInstance.TryAcquire(waitForPrevious: restart))
+            {
+                EarlySplash.Close();
+                return 0;
+            }
+
+            // First of all, before anything that has to be loaded: the user should see a reaction to the click in the start menu.
+            if (!restart)
+            {
+                EarlySplash.Start();
+            }
         }
 
         return Run();

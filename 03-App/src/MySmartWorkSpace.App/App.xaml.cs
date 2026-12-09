@@ -45,6 +45,7 @@ public partial class App : Application
 
         try
         {
+            SingleInstance.Listen(() => Dispatcher.BeginInvoke(ShowMainWindow));
             if (e.Args.Contains("--sparky-gallery"))
             {
                 MainWindow = new Sparky.SparkyGalleryWindow();
@@ -184,6 +185,25 @@ public partial class App : Application
             MessageBox.Show(ex.ToString(), Loc.T("mySmartWorkSpace konnte nicht starten", "mySmartWorkSpace could not start"), MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
+    }
+
+    /// <summary>Another start of the app asked the running one to show itself (see <see cref="SingleInstance"/>). While loading or shutting down there is nothing to show.</summary>
+    private void ShowMainWindow()
+    {
+        if (_closingStarted || MainWindow is not { IsVisible: true } window || window is Sparky.SplashWindow)
+        {
+            return;
+        }
+
+        if (window.WindowState == WindowState.Minimized)
+        {
+            SystemCommands.RestoreWindow(window);
+        }
+
+        window.Activate();
+        // Activate alone may only flash the taskbar button; toggling Topmost brings the window to the front.
+        window.Topmost = true;
+        window.Topmost = false;
     }
 
     /// <summary>Plugin share set by MYSMARTWORKSPACE_PLUGIN_SOURCE (tests, other locations), or null.</summary>

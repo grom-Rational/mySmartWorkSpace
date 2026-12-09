@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace MySmartWorkSpace.App.Tests;
 
 public sealed class EarlySplashTests
@@ -17,4 +19,13 @@ public sealed class EarlySplashTests
     [InlineData("--render-splash", "x.bin")]
     [InlineData("--sparky-gallery")]
     public void ShouldShow_HooksAndTools_IsFalse(params string[] args) => Assert.False(EarlySplash.ShouldShow(args));
+
+    [Fact]
+    public void SingleInstanceName_DependsOnDataFolder_NotOnCase()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "msw-data");
+        Assert.Equal(SingleInstance.NameFor(folder), SingleInstance.NameFor(folder.ToUpperInvariant() + @"\"));
+        Assert.NotEqual(SingleInstance.NameFor(folder), SingleInstance.NameFor(folder + "-other"));
+        Assert.NotEqual(SingleInstance.NameFor(folder), SingleInstance.NameFor(null));
+    }
 }
