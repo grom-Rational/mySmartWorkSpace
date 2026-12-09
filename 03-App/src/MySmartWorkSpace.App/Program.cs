@@ -11,13 +11,16 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        StartupTrace.Mark("Main entered");
         // Must run first: Velopack calls the exe with special arguments during install, update and uninstall.
         VelopackApp.Build()
             .OnBeforeUninstallFastCallback(_ => AskToDeleteUserData())
             .Run();
+        StartupTrace.Mark("Velopack done");
 
         var app = new App();
         app.InitializeComponent();
+        StartupTrace.Mark("App.xaml loaded");
         return app.Run();
     }
 

@@ -22,10 +22,12 @@ public partial class App : Application
     private PluginManager? _plugins;
     private Render.WebView2RenderService? _renderService;
     private long _lastErrorDialog;
+    private Sparky.SplashWindow? _splash;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        StartupTrace.Mark("OnStartup");
         var smokeResultFile = GetSmokeResultFile(e.Args);
         DispatcherUnhandledException += (_, args) =>
         {
@@ -70,10 +72,21 @@ public partial class App : Application
             var layout = DataLayout.Default();
             var settings = new FileUserSettings(layout.SettingsFile);
             Loc.Language = settings.Language;
-            var splash = smokeResultFile is null ? new Sparky.SplashWindow(Sparky.SparkyStyle.Current, Loc.T("Version ", "Version ") + AppInfo.Version).RunAsync() : Task.CompletedTask;
+            var splash = Task.CompletedTask;
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (smokeResultFile is null)
+            {
+                _splash = new Sparky.SplashWindow(Sparky.SparkyStyle.Current, Loc.T("Version ", "Version ") + AppInfo.Version);
+                splash = _splash.RunAsync(ready.Task);
+                // Back to the message loop so the splash is painted before the heavy work below blocks the UI thread.
+                await Task.WhenAny(_splash.Rendered, Task.Delay(TimeSpan.FromSeconds(3)));
+            }
+
+            StartupTrace.Mark("Splash shown, starting heavy work");
             // Deleted knowledge stays recoverable in memory\.trash for 30 days.
             new FileKnowledgeBase(layout.Memory("allgemein")).PurgeTrash(TimeSpan.FromDays(30), DateTime.UtcNow);
             var window = new MainWindow();
+            StartupTrace.Mark("MainWindow created");
             // The splash was created first and is therefore the MainWindow by default. With ShutdownMode OnMainWindowClose the app
             // would end as soon as the splash fades out while the plugins are still loading (slow cold start).
             MainWindow = window;
@@ -85,7 +98,9 @@ public partial class App : Application
                 Dispatcher, new WebView2PluginBrowserFactory(() => layout.BrowserProfile("allgemein"), Dispatcher), PluginSource());
             _plugins.Settings.IsDark = ThemeManager.IsDark;
             _plugins.Settings.Model = settings.Model;
+            StartupTrace.Mark("Loading plugins");
             await _plugins.LoadAllAsync();
+            StartupTrace.Mark("Plugins loaded");
             var skills = MySmartWorkSpace.Core.Skills.SkillRegistry.CreateDefault()
                 .Add(ctx => new MySmartWorkSpace.Skills.Office.ExcelSkill(ctx.Browser))
                 .Add(ctx => new MySmartWorkSpace.Core.Skills.ScriptSkillHost(ctx.Browser, [
@@ -114,8 +129,11 @@ public partial class App : Application
             window.Attach(_viewModel, _browser);
             window.AttachPlugins(_plugins, settings);
             window.Closing += OnMainWindowClosing;
+            window.ContentRendered += (_, _) => StartupTrace.Mark("MainWindow painted");
             window.Show();
+            StartupTrace.Mark("MainWindow shown");
             await _viewModel.InitializeAsync();
+            StartupTrace.Mark("ViewModel initialized");
             if (smokeResultFile is null)
             {
                 window.BrowserPlacementFile = Path.Combine(layout.Root, "browser-window.json");
@@ -127,6 +145,7 @@ public partial class App : Application
                 _ = _plugins.RefreshCatalogAsync();
             }
 
+            ready.TrySetResult();
             await splash;
             window.Activate();
 
@@ -144,6 +163,8 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            // The splash is topmost and would cover the error dialog.
+            _splash?.Close();
             if (smokeResultFile is not null)
             {
                 await File.WriteAllTextAsync(smokeResultFile, "FAIL: " + ex);

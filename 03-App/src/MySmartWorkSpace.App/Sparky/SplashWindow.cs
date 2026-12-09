@@ -68,12 +68,23 @@ public sealed class SplashWindow : Window
             Child = panel,
         };
         Opacity = 0;
+        ContentRendered += (_, _) =>
+        {
+            StartupTrace.Mark("WPF splash painted");
+            _rendered.TrySetResult();
+        };
     }
 
-    public static TimeSpan Duration { get; } = TimeSpan.FromSeconds(5);
+    private readonly TaskCompletionSource _rendered = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Shows the splash and completes when it has faded out.</summary>
-    public async Task RunAsync()
+    /// <summary>The splash is shortest on screen this long (the wink is part of it).</summary>
+    public static TimeSpan MinimumDuration { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Completes when the splash has been painted for the first time, so the caller can start heavy work only after the user sees it.</summary>
+    public Task Rendered => _rendered.Task;
+
+    /// <summary>Shows the splash, keeps it at least <see cref="MinimumDuration"/> and until <paramref name="ready"/> is done, then fades it out and closes it.</summary>
+    public async Task RunAsync(Task ready)
     {
         Show();
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350)));
@@ -82,13 +93,14 @@ public sealed class SplashWindow : Window
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
 
-        await Task.Delay(1400);
+        await Task.Delay(900);
         _face.Wink();
-        await Task.Delay(1900);
+        await Task.Delay(800);
         _face.Blink();
-        await Task.Delay(Duration - TimeSpan.FromMilliseconds(1400 + 1900 + 400));
+        await Task.Delay(MinimumDuration - TimeSpan.FromMilliseconds(900 + 800));
+        await ready;
 
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(400));
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(300));
         var done = new TaskCompletionSource();
         fade.Completed += (_, _) => done.TrySetResult();
         BeginAnimation(OpacityProperty, fade);
