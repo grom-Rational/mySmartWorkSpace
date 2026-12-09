@@ -12,6 +12,19 @@ public static class Program
     public static int Main(string[] args)
     {
         StartupTrace.Mark("Main entered");
+        // First of all, before anything that has to be loaded: the user should see a reaction to the click in the start menu.
+        if (EarlySplash.ShouldShow(args))
+        {
+            EarlySplash.Start();
+        }
+
+        return Run();
+    }
+
+    // Separate method: the JIT must not have to resolve Velopack and WPF while Main is compiled, before the early splash is started.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int Run()
+    {
         // Must run first: Velopack calls the exe with special arguments during install, update and uninstall.
         VelopackApp.Build()
             .OnBeforeUninstallFastCallback(_ => AskToDeleteUserData())

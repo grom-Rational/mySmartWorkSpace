@@ -69,6 +69,14 @@ public partial class App : Application
                 return;
             }
 
+            var splashIndex = Array.IndexOf(e.Args, "--render-splash");
+            if (splashIndex >= 0 && splashIndex + 1 < e.Args.Length)
+            {
+                Sparky.SplashWindow.WriteNativeCard(e.Args[splashIndex + 1], Sparky.SparkyStyle.Current);
+                Shutdown(0);
+                return;
+            }
+
             var layout = DataLayout.Default();
             var settings = new FileUserSettings(layout.SettingsFile);
             Loc.Language = settings.Language;
@@ -76,7 +84,7 @@ public partial class App : Application
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (smokeResultFile is null)
             {
-                _splash = new Sparky.SplashWindow(Sparky.SparkyStyle.Current, Loc.T("Version ", "Version ") + AppInfo.Version);
+                _splash = new Sparky.SplashWindow(Sparky.SparkyStyle.Current, Loc.T("Version ", "Version ") + AppInfo.Version, continuesNativeSplash: EarlySplash.IsVisible);
                 splash = _splash.RunAsync(ready.Task);
                 // Back to the message loop so the splash is painted before the heavy work below blocks the UI thread.
                 await Task.WhenAny(_splash.Rendered, Task.Delay(TimeSpan.FromSeconds(3)));
@@ -164,6 +172,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             // The splash is topmost and would cover the error dialog.
+            EarlySplash.Close();
             _splash?.Close();
             if (smokeResultFile is not null)
             {

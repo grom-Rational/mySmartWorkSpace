@@ -35,7 +35,7 @@ public static class ThemeManager
         IsDark = Resolve(new FileUserSettings(layout.SettingsFile).Theme);
     }
 
-    private static bool SystemPrefersDark()
+    internal static bool SystemPrefersDark()
     {
         try
         {
