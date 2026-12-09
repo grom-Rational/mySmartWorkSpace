@@ -1,11 +1,16 @@
 using System.Text;
+using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Localization;
 using MySmartWorkSpace.Core.Persistence;
 using MySmartWorkSpace.Core.Ports;
 
 namespace MySmartWorkSpace.Core.Skills;
 
-public sealed record WorkspaceToolContext(Func<ChatWorkspaceService.Turn> GetTurn, Func<string, CancellationToken, Task<string>> ProposeFolder);
+public sealed record WorkspaceToolContext(
+    Func<ChatWorkspaceService.Turn> GetTurn,
+    Func<string, CancellationToken, Task<string>> ProposeFolder,
+    Func<string, Stream, CancellationToken, Task>? ShowFile = null,
+    Func<IReadOnlyList<WorkspacePathLink>, CancellationToken, Task>? ShowPaths = null);
 
 public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval? approval) : ISkill
 {
@@ -13,12 +18,16 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
     public string Description => "Read, create, edit and delete files or request script execution in the chat workspace.";
     public string Instructions => "Call workspace_info to discover the active directory and this turn's temporary directory. "
         + "Use relative paths with the workspace tools. Save disposable scripts and intermediate files under the temporary directory. "
-        + "Put deliverables outside it and cite their paths. A confirmed folder switch takes effect on the next user turn.";
+        + "Put deliverables outside it. Use workspace_list to find files; set showInChat to true whenever the user asks to see paths or directory contents. "
+        + "Use workspace_show to display requested results or newly generated images directly in chat. "
+        + "The tool adds a chat attachment itself; do not output a Markdown local-file link instead. A confirmed folder switch takes effect on the next user turn.";
 
     public IReadOnlyList<AgentTool> Tools =>
     [
         new("workspace_info", "Get the active workspace and relative temporary directory.", Info),
-        new("workspace_list", "List a relative directory; use an empty path for the workspace root.", List),
+        new("workspace_list", "List a relative directory; use an empty path for the workspace root. Set showInChat to true to display Explorer links in the chat.",
+            new Func<string, bool, CancellationToken, Task<string>>(List)),
+        new("workspace_show", "Show a workspace file in the chat by relative path. Images (PNG, JPG, GIF, WebP) preview inline; PDF, TXT, CSV and MD appear as openable file cards. Maximum 10 MB per file.", ShowAsync),
         new("workspace_read", "Read a UTF-8 text file by relative path.", ReadAsync),
         new("workspace_write", "Write UTF-8 text to a relative path, creating parent directories if needed.", WriteAsync),
         new("workspace_delete", "Delete one file by relative path; does not delete directories.", DeleteAsync),
@@ -33,7 +42,7 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
         return Task.FromResult($"Workspace: {turn.Path}\nTemporary directory (relative): {turn.ScratchPath}");
     }
 
-    private async Task<string> List(string path, CancellationToken ct)
+    private async Task<string> List(string path, bool showInChat = false, CancellationToken ct = default)
     {
         var turn = context.GetTurn();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, turn.Cancellation);
@@ -42,10 +51,19 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
         var directory = path.Length == 0 ? turn.Root() : turn.Resolve(path);
         using var folder = turn.HoldDirectory(directory);
         var entries = Directory.EnumerateFileSystemEntries(directory)
-            .Select(entry => Path.GetRelativePath(turn.Path, entry))
-            .Where(turn.CanList)
+            .Select(entry => (FullPath: entry, RelativePath: Path.GetRelativePath(turn.Path, entry)))
+            .Where(entry => turn.CanList(entry.RelativePath))
             .Take(201).ToArray();
-        return string.Join('\n', entries.Take(200)) + (entries.Length > 200 ? "\n[truncated]" : "");
+        if (showInChat)
+        {
+            var show = context.ShowPaths ?? throw new InvalidOperationException(Loc.T("Pfadliste ist nicht verfügbar.", "Path list is unavailable."));
+            var paths = new List<WorkspacePathLink> { new(directory, directory) };
+            paths.AddRange(entries.Take(200).Select(entry => new WorkspacePathLink(entry.RelativePath,
+                Directory.Exists(entry.FullPath) ? entry.FullPath : directory)));
+            await show(paths, ct);
+        }
+
+        return string.Join('\n', entries.Take(200).Select(entry => entry.RelativePath)) + (entries.Length > 200 ? "\n[truncated]" : "");
     }
 
     private async Task<string> ReadAsync(string path, CancellationToken ct)
@@ -62,6 +80,27 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
         var text = new char[64 * 1024 + 1];
         var count = await reader.ReadBlockAsync(text.AsMemory(), ct);
         return new string(text, 0, Math.Min(count, text.Length - 1)) + (count == text.Length ? "\n[truncated]" : "");
+    }
+
+    private async Task<string> ShowAsync(string path, CancellationToken ct)
+    {
+        var show = context.ShowFile ?? throw new InvalidOperationException(Loc.T("Dateivorschau ist nicht verfügbar.", "File preview is unavailable."));
+        var turn = context.GetTurn();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, turn.Cancellation);
+        ct = cancellation.Token;
+        using var lease = await turn.EnterToolAsync(ct);
+        var target = turn.Resolve(path);
+        using var folder = turn.HoldDirectory(Path.GetDirectoryName(target)!);
+        await using var source = File.OpenRead(turn.Resolve(path));
+        ChatWorkspaceService.FolderIdentity.CheckRegularFile(source.SafeFileHandle, source.Name);
+        if (AttachmentPolicy.Check(target, source.Length, 0) is { } error)
+        {
+            throw new IOException(error);
+        }
+
+        var name = Path.GetFileName(target);
+        await show(name, source, ct);
+        return Loc.T($"Im Chat angezeigt: {name}", $"Displayed in chat: {name}");
     }
 
     private async Task<string> WriteAsync(string path, string content, CancellationToken ct)

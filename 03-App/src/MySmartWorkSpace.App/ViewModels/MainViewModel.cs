@@ -496,6 +496,48 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private ChatWorkspaceService.Turn GetWorkspaceTurn() =>
         _workspaceTurn ?? throw new InvalidOperationException(Loc.T("Kein aktiver Arbeitsauftrag.", "No active workspace turn."));
 
+    private Task ShowWorkspaceFileAsync(string name, System.IO.Stream source, CancellationToken ct) => OnUiAsync(async () =>
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_turnTarget is not { } target || SelectedThread?.Id != target.Thread.Id)
+        {
+            throw new InvalidOperationException(Loc.T("Kein aktiver Chat.", "No active chat."));
+        }
+
+        var attachment = await _chats.AddAttachmentAsync(target.Project.Id, target.Thread.Id, name, source, ct);
+        await AddMessageAsync(target.Project, target.Thread, ChatRole.Assistant, string.Empty, [attachment]);
+    });
+
+    private Task ShowWorkspacePathsAsync(IReadOnlyList<WorkspacePathLink> paths, CancellationToken ct) => OnUiAsync(async () =>
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_turnTarget is not { } target || SelectedThread?.Id != target.Thread.Id)
+        {
+            throw new InvalidOperationException(Loc.T("Kein aktiver Chat.", "No active chat."));
+        }
+
+        var message = new ChatMessage(ChatRole.Assistant, string.Empty, _clock.GetUtcNow()) { WorkspacePaths = paths };
+        await _chats.AppendMessageAsync(target.Project.Id, target.Thread.Id, message, ct);
+        Messages.Add(MessageViewModel.From(message));
+    });
+
+    public void OpenWorkspacePath(WorkspacePathLink link)
+    {
+        try
+        {
+            var directory = ChatWorkspaceService.GetExplorerDirectory(link);
+            var explorer = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var start = new System.Diagnostics.ProcessStartInfo(explorer) { UseShellExecute = false };
+            start.ArgumentList.Add(directory);
+            using var process = System.Diagnostics.Process.Start(start)
+                ?? throw new InvalidOperationException(Loc.T("Explorer konnte nicht gestartet werden.", "Explorer could not be started."));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Status = Loc.T($"Ordner konnte nicht geöffnet werden: {ex.Message}", $"Could not open folder: {ex.Message}");
+        }
+    }
+
     /// <summary>Files waiting in the composer; they go out with the next message (spec 9.5).</summary>
     public ObservableCollection<AttachmentItem> PendingAttachments { get; } = [];
 
@@ -1463,7 +1505,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             await knowledge.GetIndexMarkdownAsync(ct));
         _conversation = await _agent.OpenAsync(
             new AgentConversationRequest(thread.Id, resume, prompt, directory, knowledge, _browser, this, model, this,
-                _workspaceTurn is null ? null : new WorkspaceToolContext(GetWorkspaceTurn, ProposeWorkspaceAsync),
+                _workspaceTurn is null ? null : new WorkspaceToolContext(GetWorkspaceTurn, ProposeWorkspaceAsync, ShowWorkspaceFileAsync, ShowWorkspacePathsAsync),
                 projectDirectory, RequireResume: _workspaceTurn is not null && thread.Workspace is not null
                     && Messages.Any(message => message.Role == ChatRole.Assistant)), ct);
         _conversationModel = model;

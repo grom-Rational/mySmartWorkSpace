@@ -16,6 +16,18 @@ public sealed class ChatWorkspaceService(DataLayout layout, FileChatRepository c
 
     public string GetPath(ChatThread thread) => GetPath(Assignment(thread));
 
+    public static string GetExplorerDirectory(WorkspacePathLink link)
+    {
+        var path = Normalize(link.Directory);
+        CheckTreePath(path);
+        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+        {
+            throw UnsafePath(path);
+        }
+
+        return path;
+    }
+
     public ChatWorkspace Assignment(ChatThread thread) => thread.Workspace ?? new(LegacyProjectId: thread.ProjectId);
 
     public string GetPath(ChatWorkspace workspace) => workspace switch

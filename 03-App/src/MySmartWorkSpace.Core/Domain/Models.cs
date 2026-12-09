@@ -53,10 +53,15 @@ public sealed record ChatMessage(ChatRole Role, string Text, DateTimeOffset Time
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Depth { get; init; }
 
-    /// <summary>Files the user attached to this message (spec 9.5); stored in the chat's attachments folder.</summary>
+    /// <summary>Files attached by the user or displayed by Sparky; stored in the chat's attachments folder.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ChatAttachment>? Attachments { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorkspacePathLink>? WorkspacePaths { get; init; }
 }
+
+public sealed record WorkspacePathLink(string Label, string Directory);
 
 /// <summary>A stored attachment. <see cref="FileName"/> is the name inside the chat's attachments folder.</summary>
 public sealed record ChatAttachment(string FileName, string DisplayName, string MimeType, long Size);

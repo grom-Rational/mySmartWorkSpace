@@ -40,10 +40,11 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
     /// <summary>Set for <see cref="ChatRole.Tool"/> entries: the steps Sparky took.</summary>
     public ActivityBlockViewModel? Activity { get; private init; }
 
-    /// <summary>Files the user attached to this message.</summary>
+    /// <summary>Files attached to this message.</summary>
     public IReadOnlyList<AttachmentItem> Attachments { get; init; } = [];
 
     public bool HasAttachments => Attachments.Count > 0;
+    public IReadOnlyList<WorkspacePathLink> WorkspacePaths { get; private init; } = [];
 
     public static MessageViewModel ForActivity(ActivityBlockViewModel block, DateTimeOffset timestamp) =>
         new(ChatRole.Tool, string.Empty, timestamp) { Activity = block };
@@ -103,8 +104,9 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
 
         return new(message.Role, message.Text, message.Timestamp)
         {
+            WorkspacePaths = message.WorkspacePaths ?? [],
             Attachments = message.Attachments is { Count: > 0 } stored && resolveAttachment is not null
-                ? [.. stored.Select(a => AttachmentItem.FromStored(a, resolveAttachment(a)))]
+                ? [.. stored.Select(a => AttachmentItem.FromStored(a, resolveAttachment(a), inline: message.Role == ChatRole.Assistant))]
                 : [],
         };
     }

@@ -248,7 +248,8 @@
         <!-- An attached file: image preview or document card (spec 9.5). Double-click opens it. -->
         <DataTemplate x:Key="AttachmentChipTemplate" DataType="{x:Type vm:AttachmentItem}">
             <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8"
-                    Padding="4" Margin="0,0,6,6" Cursor="Hand" ToolTip="{Binding Path}" MouseLeftButtonDown="Attachment_MouseLeftButtonDown">
+                    Padding="4" Margin="0,0,6,6" Cursor="Hand" ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
+                    MouseLeftButtonDown="Attachment_MouseLeftButtonDown">
                 <Grid>
                     <Image x:Name="Preview" Source="{Binding Thumbnail}" MaxHeight="72" MaxWidth="160" Stretch="Uniform" Visibility="Collapsed" />
                     <StackPanel x:Name="FileCard" Orientation="Horizontal" Margin="4,2,8,2">
@@ -262,9 +263,13 @@
                 </Grid>
             </Border>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding IsImage}" Value="True">
+                <DataTrigger Binding="{Binding HasPreview}" Value="True">
                     <Setter TargetName="Preview" Property="Visibility" Value="Visible" />
                     <Setter TargetName="FileCard" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsInline}" Value="True">
+                    <Setter TargetName="Preview" Property="MaxHeight" Value="480" />
+                    <Setter TargetName="Preview" Property="MaxWidth" Value="720" />
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -275,7 +280,23 @@
                 <DockPanel x:Name="AssistantLayout">
                     <sparky:SparkyFace DockPanel.Dock="Left" Width="30" Height="30" IsAnimated="False" VerticalAlignment="Top" Margin="0,0,12,0"
                                        Variant="{x:Static sparky:SparkyStyle.Current}" />
-                    <md:MarkdownView Markdown="{Binding Text, Mode=OneWay}" IsStreaming="{Binding IsLive}" Margin="0,3,0,0" />
+                    <StackPanel>
+                        <md:MarkdownView Markdown="{Binding Text, Mode=OneWay}" IsStreaming="{Binding IsLive}" Margin="0,3,0,0" />
+                        <ItemsControl ItemsSource="{Binding Attachments}" ItemTemplate="{StaticResource AttachmentChipTemplate}"
+                                      HorizontalAlignment="Left" AutomationProperties.AutomationId="AssistantAttachments"
+                                      Visibility="{Binding HasAttachments, Converter={StaticResource BoolToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding WorkspacePaths}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextWrapping="Wrap" Margin="0,2" ToolTip="{Binding Directory}">
+                                        <Hyperlink Click="WorkspacePath_Click">
+                                            <Run Text="{Binding Label, Mode=OneWay}" />
+                                        </Hyperlink>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </DockPanel>
 
                 <!-- User -->

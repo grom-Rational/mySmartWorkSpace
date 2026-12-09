@@ -33,6 +33,7 @@ public interface IChatRepository
 
     /// <summary>Copies a file into the chat's attachments folder (the original may be deleted afterwards).</summary>
     Task<ChatAttachment> AddAttachmentAsync(string projectId, string threadId, string sourcePath, CancellationToken ct = default);
+    Task<ChatAttachment> AddAttachmentAsync(string projectId, string threadId, string displayName, Stream source, CancellationToken ct = default);
 
     /// <summary>Full path of a stored attachment.</summary>
     string GetAttachmentPath(string projectId, string threadId, ChatAttachment attachment);

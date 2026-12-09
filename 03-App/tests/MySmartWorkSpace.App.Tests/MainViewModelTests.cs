@@ -67,6 +67,64 @@ public sealed class MainViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WorkspaceImageIsShownAndSurvivesCleanupAndChatReload()
+    {
+        var layout = new DataLayout(Path.Combine(_dir.Path, "data"));
+        var chats = new FileChatRepository(layout);
+        var agent = new FakeAgent();
+        await using var vm = new MainViewModel(new FileProjectRepository(layout), chats, new FileKnowledgeBaseFactory(layout),
+            agent, new FakeBrowserSurface(), workspaces: new ChatWorkspaceService(layout, chats));
+        await vm.InitializeAsync();
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwPAfAAcAAf9+CLHQAAAAAElFTkSuQmCC");
+        string? original = null;
+        agent.Scripts.Enqueue((request, _, ct) => ShowChart(request, ct));
+        vm.Input = "Show the chart";
+        await vm.SendAsync();
+
+        var thread = vm.SelectedThread!;
+        var image = Assert.Single(Assert.Single(vm.Messages, message => message.HasAttachments).Attachments);
+        Assert.Equal("chart.png", image.Name);
+        Assert.True(image.IsInline);
+        Assert.True(image.IsImage);
+        Assert.NotNull(original);
+        Assert.False(File.Exists(original));
+        Assert.Equal(png, await File.ReadAllBytesAsync(image.Path));
+
+        await vm.SelectThreadAsync(null);
+        await vm.SelectThreadAsync(thread);
+        var reloaded = Assert.Single(Assert.Single(vm.Messages, message => message.HasAttachments).Attachments);
+        Assert.Equal(image.Path, reloaded.Path);
+        Assert.True(reloaded.HasPreview);
+        var paths = Assert.Single(vm.Messages, message => message.WorkspacePaths.Count > 0).WorkspacePaths;
+        var root = vm.WorkspacePath!;
+        Assert.Equal(root, ChatWorkspaceService.GetExplorerDirectory(paths[0]));
+        Assert.Equal(root, ChatWorkspaceService.GetExplorerDirectory(Assert.Single(paths, link => link.Label == "results.csv")));
+        Assert.Equal(Path.Combine(root, "plots"), ChatWorkspaceService.GetExplorerDirectory(Assert.Single(paths, link => link.Label == "plots")));
+
+        async IAsyncEnumerable<AgentEvent> ShowChart(AgentConversationRequest request, [EnumeratorCancellation] CancellationToken ct)
+        {
+            var context = Assert.IsType<MySmartWorkSpace.Core.Skills.WorkspaceToolContext>(request.Workspace);
+            var turn = context.GetTurn();
+            var relative = Path.Combine(turn.ScratchPath, "chart.png");
+            original = turn.Resolve(relative, allowMissing: true);
+            await File.WriteAllBytesAsync(original, png, ct);
+            var skill = new MySmartWorkSpace.Core.Skills.WorkspaceSkill(context, request.Approval);
+            var list = (Func<string, bool, CancellationToken, Task<string>>)skill.Tools.Single(tool => tool.Name == "workspace_list").Handler;
+            var show = (Func<string, CancellationToken, Task<string>>)skill.Tools.Single(tool => tool.Name == "workspace_show").Handler;
+            Assert.Contains(relative, await list(turn.ScratchPath, false, ct));
+            await Assert.ThrowsAsync<IOException>(() => show(@"..\chart.png", ct));
+            var script = turn.Resolve("hidden.py", allowMissing: true);
+            await File.WriteAllTextAsync(script, "print('hello')", ct);
+            await Assert.ThrowsAsync<IOException>(() => show("hidden.py", ct));
+            await show(relative, ct);
+            Directory.CreateDirectory(turn.Resolve("plots", allowMissing: true));
+            await File.WriteAllTextAsync(turn.Resolve("results.csv", allowMissing: true), "x,y", ct);
+            await list("", true, ct);
+            yield return new AgentTurnCompleted();
+        }
+    }
+
+    [Fact]
     public async Task Attachments_AreCopiedIntoChat_SentToAgent_AndShownAfterReload()
     {
         var source = Path.Combine(_dir.Path, "beleg.png");

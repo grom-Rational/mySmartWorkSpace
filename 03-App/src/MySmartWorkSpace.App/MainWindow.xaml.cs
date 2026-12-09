@@ -184,6 +184,16 @@ public partial class MainWindow : Window
         }
     }
 
+    private void WorkspacePath_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel
+            && sender is System.Windows.Documents.Hyperlink { DataContext: Core.Domain.WorkspacePathLink link })
+        {
+            viewModel.OpenWorkspacePath(link);
+            e.Handled = true;
+        }
+    }
+
     private void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
 
     private void Maximize_Click(object sender, RoutedEventArgs e)

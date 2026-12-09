@@ -6,7 +6,7 @@ using MySmartWorkSpace.Core.Domain;
 namespace MySmartWorkSpace.App.ViewModels;
 
 /// <summary>A file attached to a message: pending in the composer or stored with a sent message (spec 9.5).</summary>
-public sealed class AttachmentItem(string path, string name, string mimeType, long size)
+public sealed class AttachmentItem(string path, string name, string mimeType, long size, bool inline = false)
 {
     private ImageSource? _thumbnail;
     private bool _thumbnailLoaded;
@@ -20,6 +20,8 @@ public sealed class AttachmentItem(string path, string name, string mimeType, lo
     public long Size { get; } = size;
 
     public bool IsImage => AttachmentPolicy.IsImage(MimeType);
+    public bool IsInline { get; } = inline;
+    public bool HasPreview => Thumbnail is not null;
 
     public string SizeText => Size switch
     {
@@ -28,7 +30,7 @@ public sealed class AttachmentItem(string path, string name, string mimeType, lo
         _ => $"{Size / 1024.0 / 1024.0:0.0} MB",
     };
 
-    /// <summary>Small preview for images, loaded on first use without locking the file.</summary>
+    /// <summary>Image preview, loaded on first use without holding the file open.</summary>
     public ImageSource? Thumbnail
     {
         get
@@ -41,13 +43,14 @@ public sealed class AttachmentItem(string path, string name, string mimeType, lo
                     var image = new BitmapImage();
                     image.BeginInit();
                     image.CacheOption = BitmapCacheOption.OnLoad;
-                    image.DecodePixelHeight = 120;
-                    image.UriSource = new Uri(Path);
+                    image.DecodePixelHeight = IsInline ? 540 : 120;
+                    using var source = File.OpenRead(Path);
+                    image.StreamSource = source;
                     image.EndInit();
                     image.Freeze();
                     _thumbnail = image;
                 }
-                catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException or InvalidOperationException)
+                catch (Exception ex) when (ex is IOException or NotSupportedException or FormatException or InvalidOperationException)
                 {
                     _thumbnail = null;
                 }
@@ -60,6 +63,6 @@ public sealed class AttachmentItem(string path, string name, string mimeType, lo
     public static AttachmentItem FromFile(string path) =>
         new(path, System.IO.Path.GetFileName(path), AttachmentPolicy.MimeTypeFor(path) ?? "application/octet-stream", new FileInfo(path).Length);
 
-    public static AttachmentItem FromStored(ChatAttachment attachment, string fullPath) =>
-        new(fullPath, attachment.DisplayName, attachment.MimeType, attachment.Size);
+    public static AttachmentItem FromStored(ChatAttachment attachment, string fullPath, bool inline = false) =>
+        new(fullPath, attachment.DisplayName, attachment.MimeType, attachment.Size, inline);
 }
