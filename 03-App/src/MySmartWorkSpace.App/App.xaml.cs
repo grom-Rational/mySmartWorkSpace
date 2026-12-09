@@ -74,6 +74,9 @@ public partial class App : Application
             // Deleted knowledge stays recoverable in memory\.trash for 30 days.
             new FileKnowledgeBase(layout.Memory("allgemein")).PurgeTrash(TimeSpan.FromDays(30), DateTime.UtcNow);
             var window = new MainWindow();
+            // The splash was created first and is therefore the MainWindow by default. With ShutdownMode OnMainWindowClose the app
+            // would end as soon as the splash fades out while the plugins are still loading (slow cold start).
+            MainWindow = window;
             _renderService = new Render.WebView2RenderService(Dispatcher);
             Render.RenderServices.Current = _renderService;
             _browser = new WebView2Browser(window.BrowserHost, settings);
@@ -110,7 +113,6 @@ public partial class App : Application
             };
             window.Attach(_viewModel, _browser);
             window.AttachPlugins(_plugins, settings);
-            MainWindow = window;
             window.Closing += OnMainWindowClosing;
             window.Show();
             await _viewModel.InitializeAsync();
