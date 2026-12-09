@@ -16,6 +16,11 @@ namespace MySmartWorkSpace.App;
 internal static class EarlySplash
 {
     private static readonly TimeSpan SafetyTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>Size of the card in device-independent pixels (the WPF splash window); the picture has twice as many pixels and is scaled to the screen's DPI.</summary>
+    internal const int LogicalWidth = 420;
+    internal const int LogicalHeight = 360;
+    internal const int PictureScale = 2;
     private static volatile bool _closeRequested;
     private static IntPtr _window;
     private static TimerProc? _timeout;
@@ -62,9 +67,9 @@ internal static class EarlySplash
             Native.SetThreadDpiAwarenessContext(new IntPtr(-2));
             var (cardWidth, cardHeight, cardPixels) = LoadCard(ReadIsDark());
             var scale = Math.Max(96, (int)Native.GetDpiForSystem()) / 96.0;
-            var width = (int)Math.Round(cardWidth * scale);
-            var height = (int)Math.Round(cardHeight * scale);
-            var pixels = width == cardWidth ? cardPixels : Scale(cardPixels, cardWidth, cardHeight, width, height);
+            var width = (int)Math.Round(LogicalWidth * scale);
+            var height = (int)Math.Round(LogicalHeight * scale);
+            var pixels = width == cardWidth && height == cardHeight ? cardPixels : Scale(cardPixels, cardWidth, cardHeight, width, height);
             if (_closeRequested)
             {
                 return;
@@ -193,7 +198,7 @@ internal static class EarlySplash
         return (width, height, pixels);
     }
 
-    /// <summary>Bilinear scaling of premultiplied BGRA pixels (the card is drawn for 96 DPI, the screen may have more).</summary>
+    /// <summary>Bilinear scaling of premultiplied BGRA pixels (the picture is drawn for twice the 96 DPI, the screen may have less or more).</summary>
     private static byte[] Scale(byte[] source, int sourceWidth, int sourceHeight, int width, int height)
     {
         var result = new byte[width * height * 4];

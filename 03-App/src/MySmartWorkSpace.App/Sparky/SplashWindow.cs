@@ -15,7 +15,10 @@ public sealed class SplashWindow : Window
 {
     private const int CardWidth = 420;
     private const int CardHeight = 360;
+    private const double VersionOpacity = 0.7;
     private readonly SparkyFace _face;
+    private readonly TextBlock _greeting;
+    private readonly TextBlock _version;
     private readonly bool _continuesNativeSplash;
 
     public SplashWindow(SparkyVariant variant, string version, bool continuesNativeSplash = false, bool staticImage = false)
@@ -37,7 +40,8 @@ public sealed class SplashWindow : Window
         var startScale = continuesNativeSplash ? 1 : 0.6;
         face.RenderTransform = new ScaleTransform(startScale, startScale);
 
-        // The text that depends on language and version stays invisible (but keeps its space) in the picture of the native splash.
+        // The text that depends on language and version stays invisible (but keeps its space) in the picture of the native splash,
+        // and it fades in after this window has taken over from it.
         var textVisibility = staticImage ? Visibility.Hidden : Visibility.Visible;
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(face);
@@ -50,24 +54,27 @@ public sealed class SplashWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 18, 0, 4),
         });
-        panel.Children.Add(new TextBlock
+        _greeting = new TextBlock
         {
             Text = Core.Localization.Loc.T("Hallo, ich bin Sparky!", "Hello, I'm Sparky!"),
             FontSize = 14,
             Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Visibility = textVisibility,
-        });
-        panel.Children.Add(new TextBlock
+            Opacity = continuesNativeSplash ? 0 : 1,
+        };
+        panel.Children.Add(_greeting);
+        _version = new TextBlock
         {
             Text = version,
             FontSize = 11,
             Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 14, 0, 0),
-            Opacity = 0.7,
+            Opacity = continuesNativeSplash ? 0 : VersionOpacity,
             Visibility = textVisibility,
-        });
+        };
+        panel.Children.Add(_version);
 
         Content = new Border
         {
@@ -99,12 +106,16 @@ public sealed class SplashWindow : Window
     public async Task RunAsync(Task ready)
     {
         Show();
-        var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_continuesNativeSplash ? 250 : 350));
-        // Whatever the native card did so far: from here on this window is the splash.
-        fadeIn.Completed += (_, _) => EarlySplash.Close();
-        BeginAnimation(OpacityProperty, fadeIn);
-        if (!_continuesNativeSplash)
+        if (_continuesNativeSplash)
         {
+            await TakeOverAsync();
+        }
+        else
+        {
+            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(350));
+            // The native card may have appeared in the meantime: from here on this window is the splash.
+            fadeIn.Completed += (_, _) => EarlySplash.Close();
+            BeginAnimation(OpacityProperty, fadeIn);
             var pop = new DoubleAnimation(0.6, 1, TimeSpan.FromMilliseconds(650)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } };
             var scale = (ScaleTransform)_face.RenderTransform;
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
@@ -127,6 +138,39 @@ public sealed class SplashWindow : Window
     }
 
     /// <summary>
+    /// Takes over from the native card without a visible change: this window is shown invisible, becomes opaque at once (no cross-fade, which would
+    /// show the two shadows on top of each other), and the native card goes away only after two frames of this window are on screen. Then the texts fade in.
+    /// </summary>
+    private async Task TakeOverAsync()
+    {
+        await _rendered.Task;
+        Opacity = 1;
+        StartupTrace.Mark("WPF splash opaque");
+        await NextFramesAsync(2);
+        EarlySplash.Close();
+        StartupTrace.Mark("Native splash closed");
+        _greeting.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(400)));
+        _version.BeginAnimation(OpacityProperty, new DoubleAnimation(0, VersionOpacity, TimeSpan.FromMilliseconds(400)) { BeginTime = TimeSpan.FromMilliseconds(120) });
+    }
+
+    private static Task NextFramesAsync(int count)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var seen = 0;
+        EventHandler? handler = null;
+        handler = (_, _) =>
+        {
+            if (++seen >= count)
+            {
+                CompositionTarget.Rendering -= handler;
+                done.TrySetResult();
+            }
+        };
+        CompositionTarget.Rendering += handler;
+        return done.Task;
+    }
+
+    /// <summary>
     /// Writes the picture the native <see cref="EarlySplash"/> shows (this card without the language-dependent texts, in the current theme):
     /// width and height as two Int32, then the premultiplied BGRA pixels, deflate-compressed. Used via <c>--render-splash &lt;file&gt;</c> to produce
     /// the embedded EarlySplash.light.bin and EarlySplash.dark.bin (run it once per theme: MYSMARTWORKSPACE_DATA_DIR with a settings.json that sets the Theme).
@@ -139,14 +183,18 @@ public sealed class SplashWindow : Window
         card.Measure(new Size(CardWidth, CardHeight));
         card.Arrange(new Rect(0, 0, CardWidth, CardHeight));
         card.UpdateLayout();
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(CardWidth, CardHeight, 96, 96, PixelFormats.Pbgra32);
+        // Twice the resolution: the picture is scaled down (or a bit up) to the screen's DPI and stays almost as sharp as the WPF splash that follows.
+        var width = CardWidth * EarlySplash.PictureScale;
+        var height = CardHeight * EarlySplash.PictureScale;
+        var dpi = 96.0 * EarlySplash.PictureScale;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, dpi, dpi, PixelFormats.Pbgra32);
         bitmap.Render(card);
-        var pixels = new byte[CardWidth * CardHeight * 4];
-        bitmap.CopyPixels(pixels, CardWidth * 4, 0);
+        var pixels = new byte[width * height * 4];
+        bitmap.CopyPixels(pixels, width * 4, 0);
 
         using var file = System.IO.File.Create(path);
-        file.Write(BitConverter.GetBytes(CardWidth));
-        file.Write(BitConverter.GetBytes(CardHeight));
+        file.Write(BitConverter.GetBytes(width));
+        file.Write(BitConverter.GetBytes(height));
         using var deflate = new System.IO.Compression.DeflateStream(file, System.IO.Compression.CompressionLevel.SmallestSize);
         deflate.Write(pixels);
     }
