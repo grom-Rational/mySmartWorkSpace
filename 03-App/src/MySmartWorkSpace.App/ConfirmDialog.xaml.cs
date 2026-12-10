@@ -38,6 +38,16 @@ public partial class ConfirmDialog : Window
         };
     }
 
+    internal void OfferWorkspaceDeletion(IReadOnlyList<string> paths)
+    {
+        DeleteWorkspaceCheckBox.Visibility = Visibility.Visible;
+        DeleteWorkspaceText.Text = (paths.Count == 1
+            ? Loc.T("Auch diesen Arbeitsordner löschen:", "Also delete this workspace:")
+            : Loc.T("Auch diese Arbeitsordner löschen:", "Also delete these workspaces:")) + "\n" + string.Join('\n', paths);
+    }
+
+    internal bool DeleteWorkspace => DeleteWorkspaceCheckBox.IsChecked == true;
+
     private void Confirm_Click(object sender, RoutedEventArgs e) => DialogResult = true;
 }
 
@@ -49,14 +59,16 @@ internal sealed class WpfDialogService(Window owner) : IDialogService
     public bool Confirm(string title, string message, string confirmText) =>
         new ConfirmDialog(title, message, confirmText, destructive: false) { Owner = owner }.ShowDialog() == true;
 
-    public WorkspaceDeleteChoice ChooseWorkspaceDeletion(IReadOnlyList<string> paths)
+    public WorkspaceDeleteChoice ConfirmChatDeletion(string title, string message, IReadOnlyList<string> paths)
     {
-        var choice = WorkspaceDeleteChoice.Cancel;
-        ShowChoice(Loc.T("Arbeitsordner behalten oder löschen", "Keep or delete workspace"),
-            Loc.T("Diese Arbeitsordner enthalten Dateien:\n", "These workspaces contain files:\n") + string.Join('\n', paths),
-            [(Loc.T("Nur Chat löschen", "Delete chat only"), () => { choice = WorkspaceDeleteChoice.Keep; return true; }),
-             (Loc.T("Chat und Ordner löschen", "Delete chat and folders"), () => { choice = WorkspaceDeleteChoice.Delete; return true; })]);
-        return choice;
+        var dialog = new ConfirmDialog(title, message, Loc.T("Chat löschen", "Delete chat")) { Owner = owner };
+        if (paths.Count > 0)
+        {
+            dialog.OfferWorkspaceDeletion(paths);
+        }
+
+        return dialog.ShowDialog() != true ? WorkspaceDeleteChoice.Cancel
+            : dialog.DeleteWorkspace ? WorkspaceDeleteChoice.Delete : WorkspaceDeleteChoice.Keep;
     }
 
     public WorkspaceSelection? PickWorkspace(IReadOnlyList<WorkspaceOption> options)

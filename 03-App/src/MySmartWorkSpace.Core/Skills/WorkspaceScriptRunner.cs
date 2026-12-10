@@ -13,8 +13,6 @@ internal static class WorkspaceScriptRunner
 {
     private const int OutputLimit = 12_000;
 
-    internal static string WindowsPowerShell() => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-
     internal static string FindPython(string workspace)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

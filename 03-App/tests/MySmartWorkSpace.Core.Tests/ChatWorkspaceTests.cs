@@ -30,14 +30,18 @@ public sealed class ChatWorkspaceTests : IDisposable
         second = Assert.Single(await restarted.ListThreadsAsync("archive", timeout.Token));
         var report = Path.Combine(service.GetPath(first), "report.txt");
         Assert.Equal(service.GetPath(first), service.GetPath(second));
-        Assert.True(await service.DeleteChatAsync(first, _ => throw new InvalidOperationException("Shared folder must not be offered."), timeout.Token));
+        Assert.True(await service.DeleteChatAsync(first, paths =>
+        {
+            Assert.Empty(paths);
+            return Task.FromResult(WorkspaceDeleteChoice.Keep);
+        }, timeout.Token));
         Assert.True(File.Exists(report));
         Assert.False(await service.DeleteChatAsync(second, paths =>
         {
             Assert.Equal(service.GetPath(second), Assert.Single(paths));
-            return WorkspaceDeleteChoice.Cancel;
+            return Task.FromResult(WorkspaceDeleteChoice.Cancel);
         }, timeout.Token));
-        Assert.True(await service.DeleteChatAsync(second, _ => WorkspaceDeleteChoice.Delete, timeout.Token));
+        Assert.True(await service.DeleteChatAsync(second, _ => Task.FromResult(WorkspaceDeleteChoice.Delete), timeout.Token));
         Assert.False(File.Exists(report));
     }
 
@@ -77,12 +81,16 @@ public sealed class ChatWorkspaceTests : IDisposable
             Assert.False(Directory.Exists(scratch));
             Assert.True(File.Exists(keep));
         }
-        Assert.True(await service.DeleteChatAsync(thread, _ => throw new InvalidOperationException("Linked folder must not be offered.")));
+        Assert.True(await service.DeleteChatAsync(thread, paths =>
+        {
+            Assert.Empty(paths);
+            return Task.FromResult(WorkspaceDeleteChoice.Keep);
+        }));
         Assert.True(File.Exists(keep));
     }
 
     [Fact]
-    public async Task ToolsApproveEditsAndScripts_AndRunPowerShellInTheTurnFolder()
+    public async Task ToolsApproveEditsAndRejectNonPythonScripts()
     {
         var (_, chats, service) = Setup();
         var linked = Directory.CreateDirectory(Path.Combine(_temp.Path, "linked")).FullName;
@@ -92,32 +100,41 @@ public sealed class ChatWorkspaceTests : IDisposable
         var approval = new Approval();
         var skill = new WorkspaceSkill(new(() => turn, (_, _) => throw new InvalidOperationException()), approval);
         var write = (Func<string, string, CancellationToken, Task<string>>)skill.Tools.Single(tool => tool.Name == "workspace_write").Handler;
-        var run = (Func<string, string[], CancellationToken, Task<string>>)skill.Tools.Single(tool => tool.Name == "workspace_powershell").Handler;
-        var script = Path.Combine(turn.ScratchPath, "test.ps1");
+        Assert.DoesNotContain(skill.Tools, tool => tool.Name == "workspace_powershell");
+        var run = (Func<string, string[], CancellationToken, Task<string>>)skill.Tools.Single(tool => tool.Name == "workspace_python").Handler;
         await write("keep.txt", "unchanged", default);
         await write("keep.txt", "declined", default);
         Assert.Equal("unchanged", await File.ReadAllTextAsync(Path.Combine(linked, "keep.txt")));
-        await write(script, "param([string]$Text)\nWrite-Output ([Environment]::CurrentDirectory)\nWrite-Output $Text", default);
-        await run(script, ["two words"], default);
-        Assert.Equal(2, approval.Requests.Count);
-        approval.Allow = true;
-        try
-        {
-            var result = await run(script, ["two words"], default);
-            Assert.Contains("Exit code: 0", result);
-            Assert.Contains(linked, result, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("two words", result);
-        }
-        catch (IOException ex) when (ex.Message.Contains("PSSecurityException", StringComparison.Ordinal))
-        {
-            // The app must honor the machine's ExecutionPolicy instead of adding -ExecutionPolicy Bypass.
-            Assert.Contains("Exit code:", ex.Message);
-        }
+        await write("test.ps1", "Write-Output test", default);
+        await Assert.ThrowsAsync<IOException>(() => run("test.ps1", [], default));
+        Assert.Single(approval.Requests);
+    }
 
+    [PythonFact]
+    public async Task PythonRequiresApprovalAndRunsInTheTurnFolder()
+    {
+        var (_, chats, service) = Setup();
+        var thread = await chats.CreateThreadAsync("project", "Python");
+        await using var turn = await service.BeginAsync(thread, default);
+        var approval = new Approval();
+        var skill = new WorkspaceSkill(new(() => turn, (_, _) => throw new InvalidOperationException()), approval);
+        var run = (Func<string, string[], CancellationToken, Task<string>>)skill.Tools.Single(tool => tool.Name == "workspace_python").Handler;
+        var script = Path.Combine(turn.ScratchPath, "test.py");
+        var output = Path.Combine(turn.Path, "ran.txt");
+        await File.WriteAllTextAsync(turn.Resolve(script, allowMissing: true),
+            "import os, sys\nfrom pathlib import Path\nPath('ran.txt').write_text(sys.argv[1])\nprint(os.getcwd())");
+        await run(script, ["two words"], default);
+        Assert.False(File.Exists(output));
+        approval.Allow = true;
+        var result = await run(script, ["two words"], default);
+        Assert.Contains("Exit code: 0", result);
+        Assert.Contains(turn.Path, result, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("two words", await File.ReadAllTextAsync(output));
+        Assert.Equal(2, approval.Requests.Count);
         Assert.Contains("two words", approval.Requests.Last().Action);
     }
 
-    [Fact]
+    [PythonFact]
     public async Task StopWaitsForChildProcessBeforeScratchCleanup()
     {
         var (_, chats, service) = Setup();
@@ -127,10 +144,11 @@ public sealed class ChatWorkspaceTests : IDisposable
         await using var turn = await service.BeginAsync(thread, stop.Token);
         var scratch = Path.Combine(turn.Path, turn.ScratchPath);
         var marker = Path.Combine(scratch, "child.pid");
-        var run = WorkspaceScriptRunner.RunAsync(turn, WorkspaceScriptRunner.WindowsPowerShell(),
-            ["-NoProfile", "-NonInteractive", "-Command",
-             "$child = Start-Process -FilePath ($PSHOME + '\\powershell.exe') -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 300' -PassThru; "
-             + "[IO.File]::WriteAllText((Join-Path $env:TEMP 'child.pid'), $child.Id.ToString()); Start-Sleep -Seconds 300"], stop.Token);
+        var python = WorkspaceScriptRunner.FindPython(turn.Path);
+        var run = WorkspaceScriptRunner.RunAsync(turn, python,
+            ["-E", "-s", "-c", "import os, subprocess, sys, time\nfrom pathlib import Path\n"
+                + "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'])\n"
+                + "(Path(os.environ['TEMP']) / 'child.pid').write_text(str(child.pid))\ntime.sleep(300)"], stop.Token);
         try
         {
             while (!File.Exists(marker) || new FileInfo(marker).Length == 0)
@@ -168,6 +186,21 @@ public sealed class ChatWorkspaceTests : IDisposable
     }
 
     public void Dispose() => _temp.Dispose();
+
+    private sealed class PythonFactAttribute : FactAttribute
+    {
+        public PythonFactAttribute()
+        {
+            try
+            {
+                WorkspaceScriptRunner.FindPython(Path.GetTempPath());
+            }
+            catch (FileNotFoundException)
+            {
+                Skip = "Python is not available on PATH.";
+            }
+        }
+    }
 
     private sealed class Approval : IActionApproval
     {

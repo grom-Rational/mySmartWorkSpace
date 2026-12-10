@@ -15,7 +15,8 @@ public interface IDialogService
     bool Confirm(string title, string message, string confirmText);
 
     WorkspaceSelection? PickWorkspace(IReadOnlyList<WorkspaceOption> options) => null;
-    WorkspaceDeleteChoice ChooseWorkspaceDeletion(IReadOnlyList<string> paths) => WorkspaceDeleteChoice.Keep;
+    WorkspaceDeleteChoice ConfirmChatDeletion(string title, string message, IReadOnlyList<string> paths) =>
+        ConfirmDelete(title, message) ? WorkspaceDeleteChoice.Keep : WorkspaceDeleteChoice.Cancel;
 }
 
 /// <summary>Used when no dialog service is given (tests, headless): confirms deletions, but never agrees to unencrypted credential storage.</summary>

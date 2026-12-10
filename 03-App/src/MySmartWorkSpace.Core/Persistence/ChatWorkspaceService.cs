@@ -92,19 +92,13 @@ public sealed class ChatWorkspaceService(DataLayout layout, FileChatRepository c
         }
     }
 
-    public async Task<bool> DeleteChatAsync(ChatThread thread, Func<IReadOnlyList<string>, WorkspaceDeleteChoice> choose, CancellationToken ct = default)
+    public async Task<bool> DeleteChatAsync(ChatThread thread, Func<IReadOnlyList<string>, Task<WorkspaceDeleteChoice>> confirm, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
         try
         {
             var ids = ManagedIds(thread).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (ids.Length == 0)
-            {
-                await chats.DeleteThreadAsync(thread.ProjectId, thread.Id, ct);
-                return true;
-            }
-
-            var references = await chats.ReadWorkspaceReferencesAsync(ct);
+            var references = ids.Length == 0 ? [] : await chats.ReadWorkspaceReferencesAsync(ct);
             var candidates = new List<(string Path, FolderIdentity Identity, bool Empty)>();
             foreach (var id in ids)
             {
@@ -124,7 +118,7 @@ public sealed class ChatWorkspaceService(DataLayout layout, FileChatRepository c
             }
 
             var withContents = candidates.Where(candidate => !candidate.Empty).Select(candidate => candidate.Path).ToArray();
-            var choice = withContents.Length == 0 ? WorkspaceDeleteChoice.Keep : choose(withContents);
+            var choice = await confirm(withContents);
             if (choice == WorkspaceDeleteChoice.Cancel)
             {
                 return false;

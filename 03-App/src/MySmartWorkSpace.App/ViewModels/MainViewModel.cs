@@ -955,24 +955,30 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             return;
         }
 
-        if (!_dialogs.ConfirmDelete(Loc.T("Chat löschen", "Delete chat"), Loc.T($"Chat „{thread.Title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.", $"Really delete the chat “{thread.Title}”? This cannot be undone.")))
-        {
-            return;
-        }
-
+        var title = Loc.T("Chat löschen", "Delete chat");
+        var message = Loc.T($"Chat „{thread.Title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.", $"Really delete the chat “{thread.Title}”? This cannot be undone.");
         var projectId = SelectedProject.Id;
         if (_workspaces is null)
         {
+            if (!_dialogs.ConfirmDelete(title, message))
+            {
+                return;
+            }
+
             await RemoveFromListAsync(thread, () => _chats.DeleteThreadAsync(projectId, thread.Id));
         }
         else
         {
-            if (SelectedThread?.Id == thread.Id)
+            if (!await _workspaces.DeleteChatAsync(thread, async paths =>
             {
-                await CloseConversationAsync();
-            }
+                var choice = _dialogs.ConfirmChatDeletion(title, message, paths);
+                if (choice != WorkspaceDeleteChoice.Cancel && SelectedThread?.Id == thread.Id)
+                {
+                    await CloseConversationAsync();
+                }
 
-            if (!await _workspaces.DeleteChatAsync(thread, _dialogs.ChooseWorkspaceDeletion))
+                return choice;
+            }))
             {
                 return;
             }

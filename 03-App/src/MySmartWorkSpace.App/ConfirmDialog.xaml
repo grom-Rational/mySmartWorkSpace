@@ -10,6 +10,9 @@
         <StackPanel>
             <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
             <TextBlock x:Name="MessageText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" LineHeight="20" />
+            <CheckBox x:Name="DeleteWorkspaceCheckBox" Visibility="Collapsed" Margin="0,14,0,0" VerticalContentAlignment="Center">
+                <TextBlock x:Name="DeleteWorkspaceText" TextWrapping="Wrap" />
+            </CheckBox>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button x:Name="CancelButton" Content="{loc:L De='Abbrechen', En='Cancel'}" Style="{StaticResource OutlineButton}" IsCancel="True" Padding="14,7" Margin="0,0,8,0" />
                 <Button x:Name="ConfirmButton" Content="{loc:L De='Löschen', En='Delete'}" Style="{StaticResource PrimaryButton}" Background="{StaticResource ErrorBrush}"

@@ -38,6 +38,16 @@ internal sealed class FakeDialogs : MySmartWorkSpace.App.ViewModels.IDialogServi
 
     public List<string> Asked { get; } = [];
 
+    public List<IReadOnlyList<string>> OfferedWorkspacePaths { get; } = [];
+
+    public MySmartWorkSpace.Core.Persistence.WorkspaceDeleteChoice WorkspaceDeletion { get; set; }
+
+    public MySmartWorkSpace.Core.Persistence.WorkspaceDeleteChoice ConfirmChatDeletion(string title, string message, IReadOnlyList<string> paths)
+    {
+        OfferedWorkspacePaths.Add(paths);
+        return WorkspaceDeletion;
+    }
+
     public bool ConfirmDelete(string title, string message)
     {
         Asked.Add(message);

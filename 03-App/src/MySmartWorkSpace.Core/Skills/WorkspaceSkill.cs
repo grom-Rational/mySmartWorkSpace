@@ -32,7 +32,6 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
         new("workspace_write", "Write UTF-8 text to a relative path, creating parent directories if needed.", WriteAsync),
         new("workspace_delete", "Delete one file by relative path; does not delete directories.", DeleteAsync),
         new("workspace_python", "With user approval, run a .py script in the workspace. Arguments are a list of strings.", PythonAsync),
-        new("workspace_powershell", "With user approval, run a .ps1 script in the workspace. Arguments are a list of strings.", PowerShellAsync),
         new("workspace_switch", "Propose a user-requested existing workspace folder by absolute path. Applies on the next turn after approval.", context.ProposeFolder),
     ];
 
@@ -150,28 +149,20 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
         return Loc.T($"Datei gelöscht: {target}", $"File deleted: {target}");
     }
 
-    private Task<string> PythonAsync(string path, string[] arguments, CancellationToken ct) =>
-        RunAsync(path, arguments, python: true, ct);
-
-    private Task<string> PowerShellAsync(string path, string[] arguments, CancellationToken ct) =>
-        RunAsync(path, arguments, python: false, ct);
-
-    private async Task<string> RunAsync(string path, string[] arguments, bool python, CancellationToken ct)
+    private async Task<string> PythonAsync(string path, string[] arguments, CancellationToken ct)
     {
         var turn = context.GetTurn();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, turn.Cancellation);
         ct = cancellation.Token;
         using var lease = await turn.EnterToolAsync(ct);
         var script = turn.Resolve(path);
-        if (!Path.GetExtension(script).Equals(python ? ".py" : ".ps1", StringComparison.OrdinalIgnoreCase))
+        if (!Path.GetExtension(script).Equals(".py", StringComparison.OrdinalIgnoreCase))
         {
             throw new IOException(Loc.T("Unerwartete Skriptdateiendung.", "Unexpected script extension."));
         }
 
-        var runtime = python ? WorkspaceScriptRunner.FindPython(turn.Path) : WorkspaceScriptRunner.WindowsPowerShell();
-        var runtimeArguments = python
-            ? new[] { "-E", "-s", "-B", "-X", "utf8", script }.Concat(arguments).ToArray()
-            : new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-File", script }.Concat(arguments).ToArray();
+        var runtime = WorkspaceScriptRunner.FindPython(turn.Path);
+        var runtimeArguments = new[] { "-E", "-s", "-B", "-X", "utf8", script }.Concat(arguments).ToArray();
         using var folder = turn.HoldDirectory(Path.GetDirectoryName(script)!);
         using var scriptHandle = new FileStream(turn.Resolve(path), FileMode.Open, FileAccess.Read, FileShare.Read);
         ChatWorkspaceService.FolderIdentity.CheckRegularFile(scriptHandle.SafeFileHandle, script);

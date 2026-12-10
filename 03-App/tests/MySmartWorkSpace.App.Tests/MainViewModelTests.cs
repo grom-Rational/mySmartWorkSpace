@@ -66,6 +66,36 @@ public sealed class MainViewModelTests : IAsyncLifetime
         Assert.Empty(Directory.EnumerateFileSystemEntries(linked));
     }
 
+    [Theory]
+    [InlineData(WorkspaceDeleteChoice.Keep, true, false)]
+    [InlineData(WorkspaceDeleteChoice.Delete, false, false)]
+    [InlineData(WorkspaceDeleteChoice.Cancel, true, true)]
+    public async Task DeleteChatOffersNonEmptyWorkspaceInTheOnlyConfirmation(
+        WorkspaceDeleteChoice choice, bool keepWorkspace, bool keepChat)
+    {
+        var layout = new DataLayout(Path.Combine(_dir.Path, "data"));
+        var chats = new FileChatRepository(layout);
+        var service = new ChatWorkspaceService(layout, chats);
+        var dialogs = new FakeDialogs { WorkspaceDeletion = choice };
+        await using var vm = new MainViewModel(new FileProjectRepository(layout), chats, new FileKnowledgeBaseFactory(layout),
+            new FakeAgent(), new FakeBrowserSurface(), dialogs: dialogs, workspaces: service);
+        await vm.InitializeAsync();
+        vm.Input = "Create a chat";
+        await vm.SendAsync();
+        var thread = vm.SelectedThread!;
+        var workspace = service.GetPath(thread);
+        var file = Path.Combine(workspace, "keep.txt");
+        await File.WriteAllTextAsync(file, "data");
+
+        await vm.DeleteThreadAsync(thread);
+
+        Assert.Empty(dialogs.Asked);
+        Assert.Equal(workspace, Assert.Single(Assert.Single(dialogs.OfferedWorkspacePaths)));
+        Assert.Equal(keepWorkspace, Directory.Exists(workspace));
+        Assert.Equal(keepWorkspace, File.Exists(file));
+        Assert.Equal(keepChat, (await chats.ListThreadsAsync(thread.ProjectId)).Any(chat => chat.Id == thread.Id));
+    }
+
     [Fact]
     public async Task WorkspaceImageIsShownAndSurvivesCleanupAndChatReload()
     {
