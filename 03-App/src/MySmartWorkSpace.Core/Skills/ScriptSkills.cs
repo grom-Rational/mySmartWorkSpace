@@ -177,15 +177,16 @@ public sealed partial class ScriptSkillHost : ISkill
         _skills = ScriptSkillLoader.Load(_roots);
         List<AgentTool> tools =
         [
+            // skill_read hands out instructions the model is meant to follow; they are framed separately (see the knowledge and site skill handling), not as untrusted data.
             new("skill_read",
                 "Read the full instructions of a script skill and the list of its scripts. Do this before using a skill.",
-                ([Description("Skill name from the skill catalog")] string skill, CancellationToken ct) => Task.FromResult(Read(skill))),
+                ([Description("Skill name from the skill catalog")] string skill, CancellationToken ct) => Task.FromResult(Read(skill)), Trust: ResultTrust.Trusted),
             new("skill_run_script",
                 "Run a script of a script skill in the page currently shown in the shared browser and return its JSON result.",
                 ([Description("Skill name")] string skill,
                  [Description("Script name without .js, as listed by skill_read")] string script,
                  [Description("Arguments as a JSON object, e.g. {\"project\":\"Alpha\"}; empty for none")] string argsJson,
-                 CancellationToken ct) => RunAsync(skill, script, argsJson, ct)),
+                 CancellationToken ct) => RunAsync(skill, script, argsJson, ct), Trust: ResultTrust.Untrusted),
         ];
         if (learnRoot is not null)
         {
@@ -197,10 +198,10 @@ public sealed partial class ScriptSkillHost : ISkill
                  [Description("COMPLETE merged Markdown how-to for the site (replaces the previous text)")] string instructions,
                  [Description("JSON object {\"script-name\": \"JS body of async (args) => {...}\"} to add/replace scripts; \"\" deletes one; empty for none")] string scriptsJson,
                  [Description("Only with scripts: 1-2 plain sentences in the user's language – what the scripts do and what they do NOT do (no network, no cookies). The user reads this next to the code.")] string scriptSummary,
-                 CancellationToken ct) => UpdateSiteAsync(url, description, instructions, scriptsJson, scriptSummary, ct)));
+                 CancellationToken ct) => UpdateSiteAsync(url, description, instructions, scriptsJson, scriptSummary, ct), Trust: ResultTrust.Trusted));
             tools.Add(new("site_inspect_html",
                 "Read-only: return the cleaned HTML of the current page (or of the first element matching a CSS selector) to find stable selectors for a site skill script, e.g. for custom <div> widgets missing from browser_snapshot.",
-                ([Description("CSS selector; empty for the whole body")] string selector, CancellationToken ct) => InspectAsync(selector, ct)));
+                ([Description("CSS selector; empty for the whole body")] string selector, CancellationToken ct) => InspectAsync(selector, ct), Trust: ResultTrust.Untrusted));
         }
 
         Tools = tools;

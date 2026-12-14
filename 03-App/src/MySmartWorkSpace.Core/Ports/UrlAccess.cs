@@ -242,8 +242,8 @@ public sealed partial class UrlAccess
     private static UrlVerdict Block(string reason) => new(UrlVerdictKind.Block, reason);
 
     /// <summary>Message for the model when an address is blocked; it must not look for a detour.</summary>
-    public static string BlockedMessage(string? reason) =>
-        "BLOCKED: " + reason + " Do NOT try to reach it another way (other URL form, other tool, redirect). Tell the user that you stopped and what is needed instead.";
+    public static string BlockedMessage(string? reason) => Agent.ControlMessages.Mark(
+        "BLOCKED: " + reason + " Do NOT try to reach it another way (other URL form, other tool, redirect). Tell the user that you stopped and what is needed instead.");
 
     [GeneratedRegex(@"~\d")]
     private static partial Regex ShortName();

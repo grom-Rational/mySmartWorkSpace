@@ -31,6 +31,20 @@ public class PluginToolTests
     }
 
     [Fact]
+    public async Task Plugin_tool_results_are_passed_on_unchanged_by_decision()
+    {
+        var (manager, box) = await LoadSampleAsync();
+        using var _ = box;
+
+        var skill = manager.SkillFor("sample");
+        var host = new PluginsHostSkill(manager);
+
+        Assert.All(skill.Tools, t => Assert.Equal(ResultTrust.Trusted, t.Trust));
+        Assert.All(host.Tools, t => Assert.Equal(ResultTrust.Trusted, t.Trust));
+        Assert.Equal("echo: hallo", await Tool(skill, "sample_echo").CallAsync("hallo", CancellationToken.None)); // no frame around the text
+    }
+
+    [Fact]
     public async Task Display_only_results_go_to_the_user_and_never_to_the_model()
     {
         var (manager, box) = await LoadSampleAsync();

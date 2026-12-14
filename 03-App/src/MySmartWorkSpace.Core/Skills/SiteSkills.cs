@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MySmartWorkSpace.Core.Agent;
 
 namespace MySmartWorkSpace.Core.Skills;
 
@@ -222,8 +223,12 @@ public static partial class SiteSkills
 /// </summary>
 public sealed class SkillReviewPolicy(int every = 5)
 {
-    public const string ReviewPrompt = """
-        [mySmartWorkSpace – automatic skill review, not written by the user]
+    /// <summary>
+    /// Sent by the app as a message of the user. It starts with the app's secret header, so text from a web page cannot imitate it
+    /// (the system prompt says that only messages with the header come from the app).
+    /// </summary>
+    public static string ReviewPrompt { get; } = $$"""
+        {{AppMessageToken.Header}} Automatic skill review, not written by the user.
         Review the website work of the recent messages. For each website where something worked that is not yet fully described in its site skill (site-<host>):
         1. If the skill exists, call skill_read first and keep everything that is still valid.
         2. Call site_skill_update with the page URL, a one-line description and the COMPLETE merged instructions:

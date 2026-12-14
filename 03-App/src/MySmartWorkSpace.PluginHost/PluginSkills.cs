@@ -80,11 +80,13 @@ public sealed class PluginSkill : ISkill
         Description = $"Plugin \"{plugin.Name}\": " + (plugin.Description ?? plugin.Name);
         Instructions = plugin.Instructions;
         var prefix = plugin.Manifest!.ToolPrefix;
+        // By decision the results of plugin tools are passed on unchanged (the plugin author is trusted; what a plugin fetches from outside is its own concern).
         Tools = [.. plugin.Tools.Select(t => new AgentTool(
             prefix + t.Name,
             t.Description,
             t.Handler,
-            new PluginToolInterceptor(plugin, t, prefix + t.Name, context.Approval, context.Display, log)))];
+            new PluginToolInterceptor(plugin, t, prefix + t.Name, context.Approval, context.Display, log),
+            ResultTrust.Trusted))];
     }
 
     public string Name { get; }
@@ -107,11 +109,11 @@ public sealed class PluginsHostSkill : ISkill
         Tools =
         [
             new(ListTool, "List the installed plugins with id, name, description, whether they have a view and their tool prefix.",
-                () => Task.FromResult(Describe(manager))),
+                () => Task.FromResult(Describe(manager)), Trust: ResultTrust.Trusted),
             new(OpenViewTool, "Show a plugin's view to the user in the main area of the app, optionally focused on one item (e.g. a request id). The user then works in the view themselves.",
                 ([Description("Plugin id from plugins_list")] string pluginId,
                  [Description("Optional target inside the view, e.g. an item id; empty for the start page")] string target) =>
-                    Task.FromResult(manager.RequestOpenView(pluginId, string.IsNullOrWhiteSpace(target) ? null : target.Trim()))),
+                    Task.FromResult(manager.RequestOpenView(pluginId, string.IsNullOrWhiteSpace(target) ? null : target.Trim())), Trust: ResultTrust.Trusted),
         ];
     }
 

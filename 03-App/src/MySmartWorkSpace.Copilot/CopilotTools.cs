@@ -18,7 +18,8 @@ internal static class CopilotTools
                     t.Handler,
                     toolOptions: noPrompt,
                     factoryOptions: new AIFunctionFactoryOptions { Name = t.Name, Description = t.Description });
-                return t.Interceptor is null ? function : new InterceptedFunction(function, t.Interceptor);
+                var interceptor = ToolTrust.InterceptorFor(t); // frames untrusted results (web, files, Excel) as data
+                return interceptor is null ? function : new InterceptedFunction(function, interceptor);
             })
             .ToList();
     }

@@ -33,13 +33,13 @@ public sealed class ExcelSkill : ISkill
                 "Search an Excel workbook (all sheets) for a text, e.g. an ID like K_12345, and return every matching row with its column headers.",
                 ([Description("Link to the workbook (SharePoint/OneDrive/Excel for the web). Empty = the workbook currently open in the shared browser.")] string url,
                  [Description("Text to search for (case-insensitive, also matches inside longer cell values)")] string text,
-                 CancellationToken ct) => FindAsync(url, text, ct)),
+                 CancellationToken ct) => FindAsync(url, text, ct), Trust: ResultTrust.Untrusted),
             new("excel_read",
                 "Read an Excel workbook: without sheet it lists all sheets with size and headers; with sheet it returns the values (optionally only an A1 range) as a table.",
                 ([Description("Link to the workbook. Empty = the workbook currently open in the shared browser.")] string url,
                  [Description("Sheet name; empty = overview of all sheets")] string sheet,
                  [Description("Optional A1 range like A1:F40; empty = used range (truncated)")] string range,
-                 CancellationToken ct) => ReadAsync(url, sheet, range, ct)),
+                 CancellationToken ct) => ReadAsync(url, sheet, range, ct), Trust: ResultTrust.Untrusted),
         ];
     }
 

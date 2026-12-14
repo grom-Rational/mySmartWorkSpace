@@ -24,15 +24,15 @@ public sealed class WorkspaceSkill(WorkspaceToolContext context, IActionApproval
 
     public IReadOnlyList<AgentTool> Tools =>
     [
-        new("workspace_info", "Get the active workspace and relative temporary directory.", Info),
+        new("workspace_info", "Get the active workspace and relative temporary directory.", Info, Trust: ResultTrust.Trusted),
         new("workspace_list", "List a relative directory; use an empty path for the workspace root. Set showInChat to true to display Explorer links in the chat.",
-            new Func<string, bool, CancellationToken, Task<string>>(List)),
-        new("workspace_show", "Show a workspace file in the chat by relative path. Images (PNG, JPG, GIF, WebP) preview inline; PDF, TXT, CSV and MD appear as openable file cards. Maximum 10 MB per file.", ShowAsync),
-        new("workspace_read", "Read a UTF-8 text file by relative path.", ReadAsync),
-        new("workspace_write", "Write UTF-8 text to a relative path, creating parent directories if needed.", WriteAsync),
-        new("workspace_delete", "Delete one file by relative path; does not delete directories.", DeleteAsync),
-        new("workspace_python", "With user approval, run a .py script in the workspace. Arguments are a list of strings.", PythonAsync),
-        new("workspace_switch", "Propose a user-requested existing workspace folder by absolute path. Applies on the next turn after approval.", context.ProposeFolder),
+            new Func<string, bool, CancellationToken, Task<string>>(List), Trust: ResultTrust.Untrusted), // file names can carry text
+        new("workspace_show", "Show a workspace file in the chat by relative path. Images (PNG, JPG, GIF, WebP) preview inline; PDF, TXT, CSV and MD appear as openable file cards. Maximum 10 MB per file.", ShowAsync, Trust: ResultTrust.Trusted),
+        new("workspace_read", "Read a UTF-8 text file by relative path.", ReadAsync, Trust: ResultTrust.Untrusted),
+        new("workspace_write", "Write UTF-8 text to a relative path, creating parent directories if needed.", WriteAsync, Trust: ResultTrust.Trusted),
+        new("workspace_delete", "Delete one file by relative path; does not delete directories.", DeleteAsync, Trust: ResultTrust.Trusted),
+        new("workspace_python", "With user approval, run a .py script in the workspace. Arguments are a list of strings.", PythonAsync, Trust: ResultTrust.Untrusted), // the script's output
+        new("workspace_switch", "Propose a user-requested existing workspace folder by absolute path. Applies on the next turn after approval.", context.ProposeFolder, Trust: ResultTrust.Trusted),
     ];
 
     private Task<string> Info()

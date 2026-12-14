@@ -9,7 +9,38 @@ namespace MySmartWorkSpace.Core.Skills;
 /// It must return <c>Task&lt;string&gt;</c> and may take a trailing <see cref="CancellationToken"/>.
 /// An <see cref="Interceptor"/> wraps every call of the model (approval, error handling, result filtering).
 /// </summary>
-public sealed record AgentTool(string Name, string Description, Delegate Handler, IToolInterceptor? Interceptor = null);
+public sealed record AgentTool(string Name, string Description, Delegate Handler, IToolInterceptor? Interceptor = null, ResultTrust? Trust = null);
+
+/// <summary>
+/// Where the text a tool returns comes from. <see cref="Untrusted"/> results (web pages, files, Excel, script output) are cleaned and framed
+/// as data before the model sees them. <see cref="Trusted"/> results are written by the app itself. A tool without a value counts as untrusted;
+/// a test makes sure every tool of the app has one.
+/// </summary>
+public enum ResultTrust
+{
+    Trusted,
+    Untrusted,
+}
+
+/// <summary>Applies the result trust of a tool: untrusted results are framed, messages of the app ("DENIED", "BLOCKED") never are.</summary>
+public static class ToolTrust
+{
+    /// <summary>The interceptor the adapter has to use for <paramref name="tool"/> (its own, wrapped by the framing if the result is untrusted).</summary>
+    public static IToolInterceptor? InterceptorFor(AgentTool tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+        return (tool.Trust ?? ResultTrust.Untrusted) == ResultTrust.Untrusted ? new UntrustedResultInterceptor(tool.Name, tool.Interceptor) : tool.Interceptor;
+    }
+}
+
+internal sealed class UntrustedResultInterceptor(string toolName, IToolInterceptor? inner) : IToolInterceptor
+{
+    public async Task<string> InvokeAsync(Func<Task<string>> invoke, CancellationToken ct)
+    {
+        var result = inner is null ? await invoke().ConfigureAwait(false) : await inner.InvokeAsync(invoke, ct).ConfigureAwait(false);
+        return Agent.ControlMessages.IsControl(result) ? result : Agent.UntrustedContent.Wrap(result, toolName);
+    }
+}
 
 /// <summary>Surrounds a tool call made by the model. <paramref name="invoke"/> runs the tool and returns its result text.</summary>
 public interface IToolInterceptor
