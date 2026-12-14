@@ -36,6 +36,15 @@
                 <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,6,0,0"
                            Text="{loc:L De='Gilt für Sparky und für Plugins, die eine KI nutzen („Automatisch“ lässt die Anwendung wählen).', En='Applies to Sparky and to plugins that use an AI (“Automatic” lets the app choose).'}" />
             </StackPanel>
+
+            <StackPanel x:Name="TrustedPanel">
+                <TextBlock Style="{StaticResource SectionHeader}" Margin="0,18,0,6" Text="{loc:L De='WEBSITES, DIE SPARKY ÖFFNEN DARF', En='WEBSITES SPARKY MAY OPEN'}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                           Text="{loc:L De='Neue Websites öffnet Sparky erst nach deiner Freigabe. Websites mit „Immer erlauben“ gelten samt ihren Unterseiten und Subdomains.', En='Sparky opens new websites only after you allow them. Websites you chose “Always allow” for apply including their pages and subdomains.'}" />
+                <TextBlock x:Name="TrustedEmpty" Margin="0,8,0,0" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+                           Text="{loc:L De='Noch keine Website dauerhaft erlaubt.', En='No website is allowed permanently yet.'}" />
+                <ItemsControl x:Name="TrustedList" Margin="0,6,0,0" AutomationProperties.AutomationId="TrustedHostsList" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

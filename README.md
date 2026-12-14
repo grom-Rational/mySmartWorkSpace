@@ -20,6 +20,7 @@ Voraussetzungen: Windows 10/11 (x64) und ein GitHub-Konto mit Copilot-Berechtigu
 ### Arbeiten im Browser
 - **Gemeinsamer Browser** (rechts): Sparky navigiert, klickt, füllt Formulare aus und liest Seiten, auch in eingebetteten Fenstern und Dialogen. Du kannst jederzeit selbst eingreifen. Logins bleiben gespeichert, die Anmeldung mit dem Windows-Konto (SSO) läuft automatisch. Der Browser lässt sich abdocken, z. B. auf einen zweiten Monitor.
 - **Website-Skills**: Sparky lernt selbst, wie einzelne Websites bedient werden, und wird dadurch mit der Zeit schneller.
+- **Freigabe neuer Websites und Dateien**: Neue Websites öffnet Sparky erst nach deiner Freigabe („Einmal erlauben“, „Immer für … erlauben“, „Ablehnen“). Lokale Dateien liest er nur aus dem Arbeitsordner des Chats, nie von Netzwerkpfaden und nie aus den App-Ordnern (Browser-Profil, Chats, Wissen). Websites mit „Immer erlauben“ verwaltest du unter Einstellungen › Allgemein.
 - **Excel**: Sparky liest Excel-Dateien aus SharePoint/OneDrive, die im Browser geöffnet sind, und durchsucht sie.
 
 ### Dateien und Bilder

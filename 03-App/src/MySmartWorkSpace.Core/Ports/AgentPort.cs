@@ -46,7 +46,8 @@ public sealed record AgentConversationRequest(
     IUserDisplay? Display = null,
     Skills.WorkspaceToolContext? Workspace = null,
     string? ProjectDirectory = null,
-    bool RequireResume = false);
+    bool RequireResume = false,
+    UrlAccess? Urls = null);
 
 /// <summary>A language model the signed-in account can use.</summary>
 public sealed record AgentModel(string? Id, string Name);
@@ -71,6 +72,14 @@ public interface IUserSettings
     double PluginZoom { get => 1; set { } }
 
     double BrowserZoom { get => 1; set { } }
+
+    /// <summary>Hosts the user allowed for the agent with "Immer erlauben" (the host and all its subdomains), without "www.".</summary>
+    IReadOnlyList<string> TrustedHosts => [];
+
+    /// <summary>Adds a host to <see cref="TrustedHosts"/>; false if it cannot be stored.</summary>
+    bool TrustHost(string host) => false;
+
+    void UntrustHost(string host) { }
 }
 
 /// <summary>Ids of the collapsible sidebar sections.</summary>

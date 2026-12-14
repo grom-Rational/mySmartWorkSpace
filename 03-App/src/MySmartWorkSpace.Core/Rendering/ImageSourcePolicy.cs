@@ -31,7 +31,7 @@ public static partial class ImageSourcePolicy
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
 
     /// <summary>Folders of a project that hold the app's own data (browser login, chats, knowledge); never shown as pictures.</summary>
-    private static readonly HashSet<string> ProtectedFolders = new(StringComparer.OrdinalIgnoreCase) { "browser-profile", "chats", "memory" };
+    internal static readonly HashSet<string> ProtectedFolders = new(StringComparer.OrdinalIgnoreCase) { "browser-profile", "chats", "memory" };
 
     [GeneratedRegex(@"^data:image/(png|jpe?g|gif|bmp|webp);base64,(?<data>[A-Za-z0-9+/=\s]*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DataUrlPattern();
@@ -159,14 +159,14 @@ public static partial class ImageSourcePolicy
 
     private static bool IsDrivePath(string text) => text.Length >= 2 && char.IsAsciiLetter(text[0]) && text[1] == ':';
 
-    private static bool IsInside(string full, string root)
+    internal static bool IsInside(string full, string root)
     {
         var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A junction or symbolic link inside the folder could point anywhere, so no part of the path below the root may be one.</summary>
-    private static bool HasReparsePoint(string full, string root)
+    internal static bool HasReparsePoint(string full, string root)
     {
         var current = full;
         while (current.Length > root.Length && IsInside(current, root))

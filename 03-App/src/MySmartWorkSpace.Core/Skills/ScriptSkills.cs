@@ -433,6 +433,15 @@ public sealed partial class ScriptSkillHost : ISkill
         }
     }
 
+    /// <summary>
+    /// Url patterns of the skills whose hosts count as trusted for navigation: hand-written skills (the user wrote them) and
+    /// learned skills with at least one script the user approved. A learned skill without an approved script does not count,
+    /// otherwise the model could trust any host by saving instructions for it.
+    /// </summary>
+    public IEnumerable<string> TrustedUrlPatterns() =>
+        _skills.Where(s => !string.IsNullOrWhiteSpace(s.UrlPattern) && (!IsLearned(s) || ApprovedScripts.HasAny(s.Directory)))
+            .Select(s => s.UrlPattern!);
+
     private bool IsLearned(ScriptSkillDefinition skill) =>
         _learnRoot is not null
         && string.Equals(

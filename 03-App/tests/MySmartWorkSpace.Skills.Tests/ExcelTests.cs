@@ -292,6 +292,59 @@ public sealed class ExcelSkillTests
         Assert.False(string.IsNullOrWhiteSpace(skill.Instructions));
     }
 
+    [Fact]
+    public async Task Guarded_LocalFilesOutsideTheWorkspace_AndNetworkPaths_AreRefused_BeforeAnythingIsRead()
+    {
+        var work = Path.Combine(Path.GetTempPath(), "msw-excel-" + Guid.NewGuid().ToString("N"));
+        var browser = new FakeBrowser();
+        var approval = new CountingApproval();
+        var skill = new ExcelSkill(new GuardedBrowser(browser, approval, new UrlAccess(work, null)));
+
+        var outside = await skill.FindAsync(new Uri(Path.Combine(Path.GetTempPath(), "Gehaelter.xlsx")).AbsoluteUri, "x");
+        var unc = await skill.ReadAsync("file://angreifer/freigabe/zeit.xlsx", "", "");
+
+        Assert.StartsWith("Error: BLOCKED:", outside);
+        Assert.StartsWith("Error: BLOCKED:", unc);
+        Assert.Empty(browser.Navigations);
+        Assert.Empty(browser.Downloads);
+        Assert.Equal(0, approval.Asked);
+    }
+
+    [Fact]
+    public async Task Guarded_NewSharePointHost_AsksFirst_AndDeniedMeansNoNavigationAndNoDownload()
+    {
+        var browser = new FakeBrowser();
+        var approval = new CountingApproval();
+        var skill = new ExcelSkill(new GuardedBrowser(browser, approval, new UrlAccess(null, null)));
+
+        var denied = await skill.FindAsync(Page, "K_10002");
+
+        Assert.StartsWith("Error: DENIED", denied);
+        Assert.Equal(1, approval.Asked);
+        Assert.Empty(browser.Navigations);
+        Assert.Empty(browser.Downloads);
+
+        approval.Choice = ApprovalChoice.Once;
+        Assert.Contains("Beispiel AG", await skill.FindAsync(Page, "K_10002"));
+        Assert.Equal([Page], browser.Navigations);
+        Assert.Equal([Download], browser.Downloads); // the page host is trusted for the download after it was opened
+    }
+
+    private sealed class CountingApproval : IActionApproval
+    {
+        public ApprovalChoice Choice { get; set; } = ApprovalChoice.Deny;
+
+        public int Asked { get; private set; }
+
+        public Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<ApprovalChoice> ChooseAsync(ActionApprovalRequest request, CancellationToken ct = default)
+        {
+            Asked++;
+            return Task.FromResult(Choice);
+        }
+    }
+
     private sealed class ManualTime : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

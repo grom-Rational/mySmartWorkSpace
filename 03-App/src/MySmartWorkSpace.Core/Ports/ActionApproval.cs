@@ -8,7 +8,16 @@ namespace MySmartWorkSpace.Core.Ports;
 /// <param name="PageUrl">Page the action happens on.</param>
 /// <param name="ElementRef">Element to highlight in the browser; null for scripts.</param>
 /// <param name="Details">Code, summary and automatic checks shown in the card (script approvals); null for simple cards.</param>
-public sealed record ActionApprovalRequest(string Action, string? PageUrl, string? ElementRef = null, ApprovalDetails? Details = null);
+/// <param name="AllowText">Label of the "allow this once" button; null keeps "Erlauben".</param>
+/// <param name="AlwaysText">Label of an extra "always allow" button; null offers none.</param>
+public sealed record ActionApprovalRequest(string Action, string? PageUrl, string? ElementRef = null, ApprovalDetails? Details = null, string? AllowText = null, string? AlwaysText = null);
+
+public enum ApprovalChoice
+{
+    Deny,
+    Once,
+    Always,
+}
 
 public enum CheckLevel
 {
@@ -42,6 +51,10 @@ public sealed record ApprovalDetails(string? Summary, IReadOnlyList<ApprovalChec
 public interface IActionApproval
 {
     Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default);
+
+    /// <summary>Like <see cref="ApproveAsync"/> but the user may also choose "always" when the request offers it.</summary>
+    async Task<ApprovalChoice> ChooseAsync(ActionApprovalRequest request, CancellationToken ct = default) =>
+        await ApproveAsync(request, ct).ConfigureAwait(false) ? ApprovalChoice.Once : ApprovalChoice.Deny;
 }
 
 /// <summary>Detects critical actions by words in element or script names (spec 8.7).</summary>
@@ -74,16 +87,21 @@ public static partial class CriticalActions
 
 /// <summary>
 /// Browser decorator used for the agent: clicks and Enter on elements with a critical name need the user's approval.
-/// Element names come from the latest snapshot the agent saw.
+/// Element names come from the latest snapshot the agent saw. With <paramref name="urls"/> it also decides which addresses
+/// the agent may open or download (see <see cref="UrlAccess"/>).
 /// </summary>
-public sealed class GuardedBrowser(IBrowserPort inner, IActionApproval approval) : IBrowserPort
+public sealed class GuardedBrowser(IBrowserPort inner, IActionApproval approval, UrlAccess? urls = null) : IBrowserPort
 {
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
     private string? _url;
 
     public IBrowserPort Inner => inner;
 
-    public async Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default) => Remember(await inner.NavigateAsync(url, ct).ConfigureAwait(false));
+    public async Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default)
+    {
+        await CheckUrlAsync(url, ct).ConfigureAwait(false);
+        return Remember(await inner.NavigateAsync(url, ct).ConfigureAwait(false));
+    }
 
     public async Task<PageSnapshot> SnapshotAsync(CancellationToken ct = default) => Remember(await inner.SnapshotAsync(ct).ConfigureAwait(false));
 
@@ -109,9 +127,76 @@ public sealed class GuardedBrowser(IBrowserPort inner, IActionApproval approval)
 
     public Task<string> ReadTextAsync(CancellationToken ct = default) => inner.ReadTextAsync(ct);
 
-    public Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default) => inner.DownloadAsync(url, ct);
+    public async Task<DownloadedFile> DownloadAsync(string url, CancellationToken ct = default)
+    {
+        await CheckUrlAsync(url, ct).ConfigureAwait(false);
+        return await inner.DownloadAsync(url, ct).ConfigureAwait(false);
+    }
 
     public Task<string> RunScriptAsync(string functionBody, string argsJson, CancellationToken ct = default) => inner.RunScriptAsync(functionBody, argsJson, ct);
+
+    /// <summary>Lets an allowed address through, asks for an unknown website and throws (the tool reports it to the model) otherwise.</summary>
+    private async Task CheckUrlAsync(string url, CancellationToken ct)
+    {
+        if (urls is null)
+        {
+            return;
+        }
+
+        string normalized;
+        try
+        {
+            normalized = Agent.AgentToolbox.NormalizeUrl(url);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidOperationException(ex.Message); // an address that cannot be read is never passed on
+        }
+
+        string? current;
+        try
+        {
+            current = (await SnapshotAsync(ct).ConfigureAwait(false)).Url;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            current = _url;
+        }
+
+        var verdict = urls.Evaluate(normalized, current);
+        switch (verdict.Kind)
+        {
+            case UrlVerdictKind.Allow:
+                return;
+            case UrlVerdictKind.Block:
+                throw new InvalidOperationException(UrlAccess.BlockedMessage(verdict.Reason));
+        }
+
+        var leak = verdict.LooksLikeDataLeak;
+        var checks = new List<ApprovalCheck> { new(verdict.Reason!, CheckLevel.Notice) };
+        if (leak)
+        {
+            checks.Add(new ApprovalCheck(Loc.T(
+                $"Die Adresse enthält {verdict.DataLength} Zeichen Parameter. Das kann ein Datenabfluss sein.",
+                $"The address contains {verdict.DataLength} characters of parameters. This can be a data leak."), CheckLevel.Warning));
+        }
+
+        var shown = normalized.Length > 300 ? normalized[..300] + "…" : normalized;
+        var request = new ActionApprovalRequest(
+            Loc.T($"die neue Website „{verdict.Host}“ öffnen: {shown}", $"open the new website “{verdict.Host}”: {shown}"),
+            null,
+            Details: new ApprovalDetails(null, checks, [], leak),
+            AllowText: leak ? null : Loc.T("Einmal erlauben", "Allow once"),
+            AlwaysText: leak || !urls.CanTrustForever ? null : Loc.T($"Immer für {verdict.Host} erlauben", $"Always allow {verdict.Host}"));
+        switch (await approval.ChooseAsync(request, ct).ConfigureAwait(false))
+        {
+            case ApprovalChoice.Deny:
+                throw new InvalidOperationException(CriticalActions.DeniedMessage);
+            case ApprovalChoice.Always:
+                urls.TrustForever(verdict.Host!);
+                break;
+        }
+    }
 
     private async Task<bool> AllowAsync(string elementRef, string verb, CancellationToken ct)
     {

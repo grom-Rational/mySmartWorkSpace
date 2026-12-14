@@ -56,15 +56,18 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
         Activity?.RefreshLabels();
     }
 
-    private TaskCompletionSource<bool>? _decision;
+    private TaskCompletionSource<ApprovalChoice>? _decision;
     private string? _outcome;
+    private string? _allowText;
+    private string? _alwaysText;
 
-    /// <summary>Approval card waiting for Erlauben/Ablehnen.</summary>
-    public static MessageViewModel ForApproval(string text, DateTimeOffset timestamp, TaskCompletionSource<bool> decision, ApprovalDetails? details = null)
+    /// <summary>Approval card waiting for Erlauben/Ablehnen (and, if offered, "Immer erlauben").</summary>
+    public static MessageViewModel ForApproval(string text, DateTimeOffset timestamp, TaskCompletionSource<ApprovalChoice> decision, ApprovalDetails? details = null, string? allowText = null, string? alwaysText = null)
     {
-        var vm = new MessageViewModel(ChatRole.Approval, text, timestamp) { _decision = decision, Details = details };
-        vm.AllowCommand = new RelayCommand(() => decision.TrySetResult(true), () => vm.IsPending);
-        vm.DenyCommand = new RelayCommand(() => decision.TrySetResult(false), () => vm.IsPending);
+        var vm = new MessageViewModel(ChatRole.Approval, text, timestamp) { _decision = decision, Details = details, _allowText = allowText, _alwaysText = alwaysText };
+        vm.AllowCommand = new RelayCommand(() => decision.TrySetResult(ApprovalChoice.Once), () => vm.IsPending);
+        vm.DenyCommand = new RelayCommand(() => decision.TrySetResult(ApprovalChoice.Deny), () => vm.IsPending);
+        vm.AlwaysCommand = new RelayCommand(() => decision.TrySetResult(ApprovalChoice.Always), () => vm.IsPending);
         return vm;
     }
 
@@ -75,10 +78,16 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
 
     public bool HasSummary => !string.IsNullOrWhiteSpace(Details?.Summary);
 
+    public bool HasCode => Details?.Code.Count > 0;
+
     /// <summary>Warnings found: the card opens the code and makes "Ablehnen" the default.</summary>
     public bool IsRisky => Details?.IsRisky == true;
 
-    public string AllowLabel => IsRisky ? Loc.T("Trotzdem erlauben …", "Allow anyway …") : Loc.T("Erlauben", "Allow");
+    public string AllowLabel => _allowText ?? (IsRisky ? Loc.T("Trotzdem erlauben …", "Allow anyway …") : Loc.T("Erlauben", "Allow"));
+
+    public bool HasAlways => _alwaysText is not null;
+
+    public string? AlwaysLabel => _alwaysText;
 
     public string CodeHeader => Loc.T("Code ansehen", "View code");
 
@@ -90,9 +99,11 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
 
     public RelayCommand? DenyCommand { get; private set; }
 
+    public RelayCommand? AlwaysCommand { get; private set; }
+
     public bool IsPending => _decision is not null && _outcome is null;
 
-    /// <summary>"Erlaubt", "Abgelehnt" or "Abgebrochen" once decided; shown in the card.</summary>
+    /// <summary>"Erlaubt", "Immer erlaubt", "Abgelehnt" or "Abgebrochen" once decided; shown in the card.</summary>
     public string? Outcome
     {
         get => _outcome;
@@ -103,6 +114,7 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
                 OnPropertyChanged(nameof(IsPending));
                 AllowCommand?.NotifyCanExecuteChanged();
                 DenyCommand?.NotifyCanExecuteChanged();
+                AlwaysCommand?.NotifyCanExecuteChanged();
             }
         }
     }

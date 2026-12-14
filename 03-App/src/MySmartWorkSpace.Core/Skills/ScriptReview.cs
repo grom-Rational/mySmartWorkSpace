@@ -259,6 +259,8 @@ public static class ApprovedScripts
     public static bool IsApproved(string skillDirectory, string script, string body) =>
         Read(skillDirectory).TryGetValue(script, out var hash) && string.Equals(hash, Hash(body), StringComparison.OrdinalIgnoreCase);
 
+    public static bool HasAny(string skillDirectory) => Read(skillDirectory).Count > 0;
+
     public static void Record(string skillDirectory, string script, string body)
     {
         var all = Read(skillDirectory);

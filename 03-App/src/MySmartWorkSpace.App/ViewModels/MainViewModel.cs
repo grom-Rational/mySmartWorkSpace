@@ -1133,6 +1133,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             _ui = SynchronizationContext.Current;
             _turnTarget = (project, thread);
             var conversation = await EnsureConversationAsync(project, thread, resume, ct);
+            _urlAccess?.NoteUserText(prompt);
             var toolsUsed = new List<string>();
             var succeeded = true;
             Steerable = true;
@@ -1296,6 +1297,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
         if (delivered)
         {
+            _urlAccess?.NoteUserText(text);
             _breakLive = true;
             await AddMessageAsync(target.Project, target.Thread, ChatRole.User, text);
         }
@@ -1339,22 +1341,27 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     }
 
     private SynchronizationContext? _ui;
+    private UrlAccess? _urlAccess;
     private (Project Project, ChatThread Thread)? _turnTarget;
 
     /// <summary>
     /// Called by the agent's tools (any thread) before a critical action: shows a card with Erlauben/Ablehnen,
     /// highlights the element and waits without time limit. Stop cancels the turn and with it the wait.
     /// </summary>
-    public async Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default)
+    public async Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default) =>
+        await ChooseAsync(request, ct) != ApprovalChoice.Deny;
+
+    /// <summary>Like <see cref="ApproveAsync"/>; when the request offers it, the card also has an "always allow" button.</summary>
+    public async Task<ApprovalChoice> ChooseAsync(ActionApprovalRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var decision = new TaskCompletionSource<ApprovalChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
         var site = Uri.TryCreate(request.PageUrl, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host) ? Loc.T($" – auf {uri.Host}", $" – on {uri.Host}") : string.Empty;
         var text = Loc.T($"🔒 Sparky möchte {request.Action}{site}", $"🔒 Sparky wants to {request.Action}{site}");
         MessageViewModel? card = null;
         await OnUiAsync(async () =>
         {
-            card = MessageViewModel.ForApproval(text, _clock.GetUtcNow(), decision, request.Details);
+            card = MessageViewModel.ForApproval(text, _clock.GetUtcNow(), decision, request.Details, request.AllowText, request.AlwaysText);
             Messages.Add(card);
             Status = Loc.T("Wartet auf deine Freigabe …", "Waiting for your approval …");
             await HighlightAsync(request.ElementRef);
@@ -1363,12 +1370,12 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         // The tool's token may not follow Stop, so the turn's token cancels the wait as well.
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _turnCts?.Token ?? CancellationToken.None);
         var ctToken = linked.Token;
-        string outcome;
+        ApprovalChoice choice;
         try
         {
             using (ctToken.Register(() => decision.TrySetCanceled(ctToken)))
             {
-                outcome = await decision.Task ? "Erlaubt" : "Abgelehnt";
+                choice = await decision.Task;
             }
         }
         catch (OperationCanceledException)
@@ -1377,8 +1384,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             throw;
         }
 
-        await FinishApprovalAsync(card!, outcome);
-        return outcome == "Erlaubt";
+        await FinishApprovalAsync(card!, choice switch { ApprovalChoice.Always => "Immer erlaubt", ApprovalChoice.Once => "Erlaubt", _ => "Abgelehnt" });
+        return choice;
     }
 
     /// <summary>
@@ -1509,11 +1516,18 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             project,
             await _projects.GetInstructionsAsync(project.Id, ct),
             await knowledge.GetIndexMarkdownAsync(ct));
+        var urls = new UrlAccess(directory, _settings);
+        foreach (var earlier in Messages.Where(message => message.Role == ChatRole.User))
+        {
+            urls.NoteUserText(earlier.Text);
+        }
+
+        _urlAccess = urls;
         _conversation = await _agent.OpenAsync(
             new AgentConversationRequest(thread.Id, resume, prompt, directory, knowledge, _browser, this, model, this,
                 _workspaceTurn is null ? null : new WorkspaceToolContext(GetWorkspaceTurn, ProposeWorkspaceAsync, ShowWorkspaceFileAsync, ShowWorkspacePathsAsync),
                 projectDirectory, RequireResume: _workspaceTurn is not null && thread.Workspace is not null
-                    && Messages.Any(message => message.Role == ChatRole.Assistant)), ct);
+                    && Messages.Any(message => message.Role == ChatRole.Assistant), Urls: urls), ct);
         _conversationModel = model;
         _conversationLanguage = Loc.Language;
         _conversationDirectory = directory;
