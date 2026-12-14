@@ -84,7 +84,7 @@ zeiterfassung/
   scripts/book.js   JavaScript, läuft im aktuellen Browser-Tab; der Rückgabewert geht an Sparky
 ```
 
-Neue oder geänderte Skills gelten ab dem nächsten Chat. Skripte, deren Name ein kritisches Wort enthält oder die in `SKILL.md` unter `confirm:` stehen, laufen erst nach deiner Bestätigung. Details stehen in der [Spezifikation, Abschnitt 6](01-Specifications/specification.md).
+Neue oder geänderte Skills gelten ab dem nächsten Chat. Skripte, deren Name ein kritisches Wort enthält oder die in `SKILL.md` unter `confirm:` stehen, laufen erst nach deiner Bestätigung. Von Sparky gelernte Website-Skripte speichert und startet die App nur nach deiner Freigabe: Die Karte im Chat zeigt eine Zusammenfassung, die automatische Prüfung der App und den Code (bei Änderungen als Diff). Bei Auffälligkeiten ist „Ablehnen“ voreingestellt. Details stehen in der [Spezifikation, Abschnitt 6](01-Specifications/specification.md).
 
 ## Plugins
 

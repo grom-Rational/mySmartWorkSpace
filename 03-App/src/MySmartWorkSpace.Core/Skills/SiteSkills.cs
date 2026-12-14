@@ -51,12 +51,30 @@ public static partial class SiteSkills
         return uri.IsFile ? "/" + key : uri.IsDefaultPort ? key + "/" : $"{key}:{uri.Port}/";
     }
 
-    /// <summary>
-    /// Creates or extends the site skill for <paramref name="url"/> below <paramref name="root"/>.
-    /// Instructions replace the previous text (the caller merges); scripts are merged by name, an empty body deletes a script.
-    /// Previous versions are kept in <c>.history/</c>.
-    /// </summary>
-    public static string Save(string root, string url, string? description, string instructions, string? scriptsJson, DateTimeOffset now)
+    /// <summary>A script the model wants to write: <see cref="Body"/> null deletes it; <see cref="Previous"/> is the stored text, if any.</summary>
+    public sealed record ScriptChange(string Name, string? Body, string? Previous);
+
+    public const int MaxScriptChars = 20000;
+
+    public static string SkillDirectory(string root, string url) =>
+        Path.Combine(root, SkillName(SiteKey(url) ?? throw new ArgumentException($"'{url}' is not a website URL (http, https or file).")));
+
+    /// <summary>Validates the input like <see cref="Save"/> and lists the scripts it would write, without touching the disk.</summary>
+    public static IReadOnlyList<ScriptChange> Plan(string root, string url, string instructions, string? scriptsJson)
+    {
+        var key = Validate(url, instructions);
+        var scriptsDir = Path.Combine(root, SkillName(key), "scripts");
+        return [.. ParseScripts(scriptsJson).Select(p =>
+        {
+            var file = Path.Combine(scriptsDir, p.Key + ".js");
+            return new ScriptChange(
+                p.Key,
+                string.IsNullOrWhiteSpace(p.Value) ? null : ApprovedScripts.Normalize(p.Value),
+                File.Exists(file) ? ApprovedScripts.Normalize(File.ReadAllText(file)) : null);
+        })];
+    }
+
+    private static string Validate(string url, string instructions)
     {
         var key = SiteKey(url) ?? throw new ArgumentException($"'{url}' is not a website URL (http, https or file).");
         if (string.IsNullOrWhiteSpace(instructions))
@@ -69,6 +87,17 @@ public static partial class SiteSkills
             throw new ArgumentException($"instructions are too long ({instructions.Length} > {MaxInstructionChars} characters); condense them.");
         }
 
+        return key;
+    }
+
+    /// <summary>
+    /// Creates or extends the site skill for <paramref name="url"/> below <paramref name="root"/>.
+    /// Instructions replace the previous text (the caller merges); scripts are merged by name, an empty body deletes a script.
+    /// Previous versions are kept in <c>.history/</c>. Approving scripts is the caller's job (see <see cref="ScriptSkillHost.UpdateSiteAsync"/>).
+    /// </summary>
+    public static string Save(string root, string url, string? description, string instructions, string? scriptsJson, DateTimeOffset now)
+    {
+        var key = Validate(url, instructions);
         var scripts = ParseScripts(scriptsJson);
         var name = SkillName(key);
         var dir = Path.Combine(root, name);
@@ -154,6 +183,10 @@ public static partial class SiteSkills
                 result[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? string.Empty
                     : p.Value.ValueKind == JsonValueKind.Null ? string.Empty
                     : throw new ArgumentException($"Script '{p.Name}' must be a string.");
+                if (result[p.Name].Length > MaxScriptChars)
+                {
+                    throw new ArgumentException($"Script '{p.Name}' is too long ({result[p.Name].Length} > {MaxScriptChars} characters); the user has to review it, so split it into smaller scripts.");
+                }
             }
         }
 
@@ -198,7 +231,9 @@ public sealed class SkillReviewPolicy(int every = 5)
         3. Add scripts for actions that will be repeated (body of async (args) => {...}, using stable selectors, returning a small JSON result).
            Especially for anything that could NOT be done with click/type (e.g. custom <div> dropdowns): use site_inspect_html to find selectors, write a script for it.
            A script that triggers a consequential action (approve, release, reject, delete, send, submit, book, order, pay, sign, confirm, publish) MUST start its name with that verb, e.g. "approve-invoice" – then the user is asked before it runs.
-        4. After saving, test each new script once with skill_run_script on the current page; if it fails, fix it with site_skill_update.
+           The user has to approve every new or changed script and sees its code. Pass scriptSummary: 1-2 plain sentences in the user's language saying what the scripts do and what they do NOT do.
+           Scripts only read or operate the page the user is working on; they never contact other hosts, read cookies/storage or run dynamic code. If the user declines, do not try again.
+        4. After the user approved and saved, test each new script once with skill_run_script on the current page; if it fails, fix it with site_skill_update.
            Do NOT test scripts that trigger consequential actions.
         Never store passwords, personal data or one-off values. If nothing new was learned, change nothing.
         Answer only with "OK" or one short sentence about what was updated.

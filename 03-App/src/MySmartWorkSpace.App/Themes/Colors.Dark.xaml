@@ -23,4 +23,6 @@
     <SolidColorBrush x:Key="ToolTipBackBrush" Color="#3A4452" />
     <SolidColorBrush x:Key="ApprovalBackBrush" Color="#3A3220" />
     <SolidColorBrush x:Key="ApprovalBorderBrush" Color="#C9930F" />
+    <SolidColorBrush x:Key="CodeBackBrush" Color="#1B2128" />
+    <SolidColorBrush x:Key="DiffAddBackBrush" Color="#1F3326" />
 </ResourceDictionary>

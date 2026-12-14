@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Localization;
+using MySmartWorkSpace.Core.Ports;
 
 namespace MySmartWorkSpace.App.ViewModels;
 
@@ -59,13 +60,31 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
     private string? _outcome;
 
     /// <summary>Approval card waiting for Erlauben/Ablehnen.</summary>
-    public static MessageViewModel ForApproval(string text, DateTimeOffset timestamp, TaskCompletionSource<bool> decision)
+    public static MessageViewModel ForApproval(string text, DateTimeOffset timestamp, TaskCompletionSource<bool> decision, ApprovalDetails? details = null)
     {
-        var vm = new MessageViewModel(ChatRole.Approval, text, timestamp) { _decision = decision };
+        var vm = new MessageViewModel(ChatRole.Approval, text, timestamp) { _decision = decision, Details = details };
         vm.AllowCommand = new RelayCommand(() => decision.TrySetResult(true), () => vm.IsPending);
         vm.DenyCommand = new RelayCommand(() => decision.TrySetResult(false), () => vm.IsPending);
         return vm;
     }
+
+    /// <summary>Script approvals: summary, automatic checks and code shown in the card; null for plain cards.</summary>
+    public ApprovalDetails? Details { get; private init; }
+
+    public bool HasDetails => Details is not null;
+
+    public bool HasSummary => !string.IsNullOrWhiteSpace(Details?.Summary);
+
+    /// <summary>Warnings found: the card opens the code and makes "Ablehnen" the default.</summary>
+    public bool IsRisky => Details?.IsRisky == true;
+
+    public string AllowLabel => IsRisky ? Loc.T("Trotzdem erlauben …", "Allow anyway …") : Loc.T("Erlauben", "Allow");
+
+    public string CodeHeader => Loc.T("Code ansehen", "View code");
+
+    public string SummaryLabel => Loc.T("Zusammenfassung des Modells", "Model's summary");
+
+    public string ChecksLabel => Loc.T("Automatische Prüfung der App", "App's automatic check");
 
     public RelayCommand? AllowCommand { get; private set; }
 

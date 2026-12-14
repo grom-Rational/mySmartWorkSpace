@@ -7,7 +7,36 @@ namespace MySmartWorkSpace.Core.Ports;
 /// <param name="Action">Verb phrase for the card in the current language, e.g. "auf „Freigeben“ klicken" / "click “Approve”".</param>
 /// <param name="PageUrl">Page the action happens on.</param>
 /// <param name="ElementRef">Element to highlight in the browser; null for scripts.</param>
-public sealed record ActionApprovalRequest(string Action, string? PageUrl, string? ElementRef = null);
+/// <param name="Details">Code, summary and automatic checks shown in the card (script approvals); null for simple cards.</param>
+public sealed record ActionApprovalRequest(string Action, string? PageUrl, string? ElementRef = null, ApprovalDetails? Details = null);
+
+public enum CheckLevel
+{
+    Ok,
+    Notice,
+    Warning,
+}
+
+/// <param name="Text">One finding of the automatic check, e.g. "Kein Netzwerkzugriff".</param>
+public sealed record ApprovalCheck(string Text, CheckLevel Level);
+
+public enum CodeLineKind
+{
+    Normal,
+    Added,
+    Removed,
+    Gap,
+}
+
+/// <param name="Number">Line number in the new script; null for removed lines and gaps.</param>
+/// <param name="Flagged">The automatic check found something on this line.</param>
+public sealed record CodeLine(int? Number, string Text, CodeLineKind Kind, bool Flagged = false);
+
+/// <summary>What the user sees to decide on a script: the model's summary, the app's own checks and the code.</summary>
+/// <param name="Summary">Written by the model and therefore not trustworthy; shown only as a hint.</param>
+/// <param name="Checks">Result of the app's own analysis of the code (independent of the model).</param>
+/// <param name="IsRisky">True if a check is a warning: the card then offers "Ablehnen" as the default.</param>
+public sealed record ApprovalDetails(string? Summary, IReadOnlyList<ApprovalCheck> Checks, IReadOnlyList<CodeLine> Code, bool IsRisky);
 
 /// <summary>Asks the user to allow a critical action. Waits without time limit; cancellation (Stop) throws.</summary>
 public interface IActionApproval

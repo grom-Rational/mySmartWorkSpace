@@ -6,6 +6,7 @@
         xmlns:md="clr-namespace:MySmartWorkSpace.App.Markdown"
         xmlns:sparky="clr-namespace:MySmartWorkSpace.App.Sparky"
         xmlns:domain="clr-namespace:MySmartWorkSpace.Core.Domain;assembly=MySmartWorkSpace.Core"
+        xmlns:ports="clr-namespace:MySmartWorkSpace.Core.Ports;assembly=MySmartWorkSpace.Core"
         Title="mySmartWorkSpace" Icon="Sparky/Sparky.ico" Height="920" Width="1640" MinWidth="1120" MinHeight="640" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource TextBrush}"
         Background="{StaticResource AppBackgroundBrush}"
@@ -324,10 +325,108 @@
                         Background="{StaticResource ApprovalBackBrush}" BorderBrush="{StaticResource ApprovalBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14,10">
                     <StackPanel>
                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}">
-                            <Button Content="{loc:L De='Erlauben', En='Allow'}" Command="{Binding AllowCommand}" Padding="16,6" Margin="0,0,8,0" />
-                            <Button Content="{loc:L De='Ablehnen', En='Deny'}" Command="{Binding DenyCommand}" Padding="16,6" />
+
+                        <!-- Script approvals: the model's summary (untrusted), the app's own checks, the code -->
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding SummaryLabel}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding Details.Summary}" TextWrapping="Wrap" Margin="0,2,0,0" />
                         </StackPanel>
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding ChecksLabel}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <ItemsControl ItemsSource="{Binding Details.Checks}" Margin="0,2,0,0" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,1,0,0">
+                                            <TextBlock x:Name="Symbol" DockPanel.Dock="Left" Width="20" Text="&#x2713;" />
+                                            <TextBlock x:Name="Message" Text="{Binding Text}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Level}" Value="{x:Static ports:CheckLevel.Notice}">
+                                                <Setter TargetName="Symbol" Property="Text" Value="&#x2022;" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Level}" Value="{x:Static ports:CheckLevel.Warning}">
+                                                <Setter TargetName="Symbol" Property="Text" Value="&#x26A0;" />
+                                                <Setter TargetName="Symbol" Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                                                <Setter TargetName="Message" Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                                                <Setter TargetName="Message" Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <Expander Margin="-10,6,0,0" IsExpanded="{Binding IsRisky, Mode=OneTime}"
+                                  Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibility}}">
+                            <Expander.Header>
+                                <TextBlock Text="{Binding CodeHeader}" />
+                            </Expander.Header>
+                            <Border Margin="10,0,0,0" Background="{StaticResource CodeBackBrush}" CornerRadius="6" Padding="0,6">
+                                <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding Details.Code}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border x:Name="Row" BorderThickness="3,0,0,0" BorderBrush="Transparent" Padding="4,0,8,0">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Width="30" TextAlignment="Right" Text="{Binding Number}" FontFamily="{StaticResource MonoFont}"
+                                                                   FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0" />
+                                                        <TextBlock x:Name="Sign" DockPanel.Dock="Left" Width="14" Text=" " FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                                                        <TextBlock x:Name="Code" Text="{Binding Text}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="{x:Static ports:CodeLineKind.Added}">
+                                                        <Setter TargetName="Row" Property="Background" Value="{StaticResource DiffAddBackBrush}" />
+                                                        <Setter TargetName="Sign" Property="Text" Value="+" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="{x:Static ports:CodeLineKind.Removed}">
+                                                        <Setter TargetName="Row" Property="Background" Value="{StaticResource ErrorBackBrush}" />
+                                                        <Setter TargetName="Sign" Property="Text" Value="&#x2212;" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="{x:Static ports:CodeLineKind.Gap}">
+                                                        <Setter TargetName="Code" Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Flagged}" Value="True">
+                                                        <Setter TargetName="Row" Property="Background" Value="{StaticResource ErrorBackBrush}" />
+                                                        <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </Expander>
+
+                        <!-- With warnings "Ablehnen" is the emphasized default and "Erlauben" needs a deliberate click. -->
+                        <Grid Margin="0,10,0,0" Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRisky}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Button Content="{loc:L De='Erlauben', En='Allow'}" Command="{Binding AllowCommand}" Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,8,0" />
+                                <Button Content="{loc:L De='Ablehnen', En='Deny'}" Command="{Binding DenyCommand}" Style="{StaticResource OutlineButton}" Padding="16,6" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRisky}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Button Content="{loc:L De='Ablehnen', En='Deny'}" Command="{Binding DenyCommand}" Style="{StaticResource PrimaryButton}" IsDefault="True" Padding="16,6" Margin="0,0,8,0" />
+                                <Button Content="{Binding AllowLabel}" Command="{Binding AllowCommand}" Style="{StaticResource OutlineButton}" Padding="16,6" />
+                            </StackPanel>
+                        </Grid>
                         <TextBlock Text="{Binding Outcome}" Margin="0,6,0,0" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
                 </Border>

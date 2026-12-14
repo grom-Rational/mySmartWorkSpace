@@ -1354,7 +1354,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         MessageViewModel? card = null;
         await OnUiAsync(async () =>
         {
-            card = MessageViewModel.ForApproval(text, _clock.GetUtcNow(), decision);
+            card = MessageViewModel.ForApproval(text, _clock.GetUtcNow(), decision, request.Details);
             Messages.Add(card);
             Status = Loc.T("Wartet auf deine Freigabe …", "Waiting for your approval …");
             await HighlightAsync(request.ElementRef);

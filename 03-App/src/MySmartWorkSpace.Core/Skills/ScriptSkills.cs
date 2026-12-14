@@ -24,7 +24,11 @@ public sealed record ScriptSkillDefinition(
     public bool NeedsConfirmation(string script) =>
         CriticalActions.IsCritical(script) || (Confirm?.Contains(script, StringComparer.OrdinalIgnoreCase) ?? false);
 
-    /// <summary>True if the skill has no URL restriction or the URL contains the pattern (case-insensitive, '*' wildcards).</summary>
+    /// <summary>
+    /// True if the skill has no URL restriction or the URL matches the pattern (case-insensitive, '*' wildcards).
+    /// A pattern starting with a host name has to match at the start of the host (or after a dot) – "bank.com/" matches
+    /// www.bank.com but neither evilbank.com nor evil.com/?x=bank.com/. Patterns starting with '*' or '/' may match anywhere.
+    /// </summary>
     public bool Matches(string? url)
     {
         if (string.IsNullOrWhiteSpace(UrlPattern))
@@ -37,8 +41,20 @@ public sealed record ScriptSkillDefinition(
             return false;
         }
 
-        var regex = Regex.Escape(UrlPattern.Trim()).Replace("\\*", ".*", StringComparison.Ordinal);
-        return Regex.IsMatch(url, regex, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+        var pattern = UrlPattern.Trim();
+        var candidate = url;
+        var regex = Regex.Escape(pattern).Replace("\\*", ".*", StringComparison.Ordinal);
+        if (char.IsLetterOrDigit(pattern[0]))
+        {
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+            {
+                candidate = uri.Authority + uri.PathAndQuery;
+            }
+
+            regex = @"^(?:[^/]*\.)?" + regex;
+        }
+
+        return Regex.IsMatch(candidate, regex, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
     }
 }
 
@@ -174,12 +190,14 @@ public sealed partial class ScriptSkillHost : ISkill
         if (learnRoot is not null)
         {
             tools.Add(new("site_skill_update",
-                "Create or extend the site skill (how to operate a website, keyed by its host). Only when the user asks or the app requests a skill review.",
+                "Create or extend the site skill (how to operate a website, keyed by its host). Only when the user asks or the app requests a skill review. " +
+                "New or changed scripts are shown to the user (code, your summary, automatic checks) and are saved only if the user approves them.",
                 ([Description("Any URL of the website, e.g. the current page")] string url,
                  [Description("One line: what the skill helps with on this site; empty keeps the old description")] string description,
                  [Description("COMPLETE merged Markdown how-to for the site (replaces the previous text)")] string instructions,
                  [Description("JSON object {\"script-name\": \"JS body of async (args) => {...}\"} to add/replace scripts; \"\" deletes one; empty for none")] string scriptsJson,
-                 CancellationToken ct) => Task.FromResult(UpdateSite(url, description, instructions, scriptsJson))));
+                 [Description("Only with scripts: 1-2 plain sentences in the user's language – what the scripts do and what they do NOT do (no network, no cookies). The user reads this next to the code.")] string scriptSummary,
+                 CancellationToken ct) => UpdateSiteAsync(url, description, instructions, scriptsJson, scriptSummary, ct)));
             tools.Add(new("site_inspect_html",
                 "Read-only: return the cleaned HTML of the current page (or of the first element matching a CSS selector) to find stable selectors for a site skill script, e.g. for custom <div> widgets missing from browser_snapshot.",
                 ([Description("CSS selector; empty for the whole body")] string selector, CancellationToken ct) => InspectAsync(selector, ct)));
@@ -288,7 +306,19 @@ public sealed partial class ScriptSkillHost : ISkill
             }
 
             var body = await File.ReadAllTextAsync(Path.Combine(s.Directory, "scripts", name + ".js"), ct).ConfigureAwait(false);
-            if (_approval is not null && s.NeedsConfirmation(name)
+            if (_approval is not null && IsLearned(s) && !ApprovedScripts.IsApproved(s.Directory, name, body))
+            {
+                // Learned scripts run only in the exact version the user has seen (new, changed on disk or learned before approvals existed).
+                var action = Localization.Loc.T($"das noch nicht freigegebene Skript „{name}“ ({s.Name}) ausführen", $"run the script “{name}” ({s.Name}), which has not been approved yet");
+                var details = ScriptReview.Build(body, null, SiteSkills.SiteKey(page.Url), null);
+                if (!await _approval.ApproveAsync(new ActionApprovalRequest(action, page.Url, null, details), ct).ConfigureAwait(false))
+                {
+                    return CriticalActions.DeniedMessage;
+                }
+
+                ApprovedScripts.Record(s.Directory, name, body);
+            }
+            else if (_approval is not null && s.NeedsConfirmation(name)
                 && !await _approval.ApproveAsync(new ActionApprovalRequest(Localization.Loc.T($"das Skript „{name}“ ({s.Name}) ausführen", $"run the script “{name}” ({s.Name})"), page.Url), ct).ConfigureAwait(false))
             {
                 return CriticalActions.DeniedMessage;
@@ -346,7 +376,11 @@ public sealed partial class ScriptSkillHost : ISkill
         }
     }
 
-    public string UpdateSite(string url, string? description, string instructions, string? scriptsJson)
+    /// <summary>
+    /// Saves a site skill. New or changed scripts (and scripts never approved) are shown to the user first; if any is declined,
+    /// nothing is saved. Without an approval channel scripts cannot be saved at all.
+    /// </summary>
+    public async Task<string> UpdateSiteAsync(string url, string? description, string instructions, string? scriptsJson, string? scriptSummary = null, CancellationToken ct = default)
     {
         if (_learnRoot is null)
         {
@@ -355,7 +389,41 @@ public sealed partial class ScriptSkillHost : ISkill
 
         try
         {
+            var changes = SiteSkills.Plan(_learnRoot, url, instructions, scriptsJson);
+            var dir = SiteSkills.SkillDirectory(_learnRoot, url);
+            var host = SiteSkills.SiteKey(url);
+            var toApprove = changes.Where(c => c.Body is not null && !ApprovedScripts.IsApproved(dir, c.Name, c.Body)).ToList();
+            if (toApprove.Count > 0 && _approval is null)
+            {
+                return "Error: scripts can only be saved with the user's approval, which is not available here. Save the instructions without scripts.";
+            }
+
+            foreach (var change in toApprove)
+            {
+                var verb = change.Previous is null
+                    ? Localization.Loc.T("speichern", "save")
+                    : Localization.Loc.T("ändern", "change");
+                var action = Localization.Loc.T($"das Skript „{change.Name}“ für {host} {verb}", $"{verb} the script “{change.Name}” for {host}");
+                var details = ScriptReview.Build(change.Body!, change.Previous, host, scriptSummary);
+                if (!await _approval!.ApproveAsync(new ActionApprovalRequest(action, url, null, details), ct).ConfigureAwait(false))
+                {
+                    return CriticalActions.DeniedMessage + " Nothing was saved.";
+                }
+            }
+
             var result = SiteSkills.Save(_learnRoot, url, description, instructions, scriptsJson, _time.GetLocalNow());
+            foreach (var change in changes)
+            {
+                if (change.Body is null)
+                {
+                    ApprovedScripts.Forget(dir, change.Name);
+                }
+                else if (toApprove.Contains(change))
+                {
+                    ApprovedScripts.Record(dir, change.Name, change.Body);
+                }
+            }
+
             _skills = ScriptSkillLoader.Load(_roots);
             return result;
         }
@@ -364,6 +432,13 @@ public sealed partial class ScriptSkillHost : ISkill
             return "Error: " + ex.Message;
         }
     }
+
+    private bool IsLearned(ScriptSkillDefinition skill) =>
+        _learnRoot is not null
+        && string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(skill.Directory))) ?? string.Empty)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(_learnRoot)),
+            StringComparison.OrdinalIgnoreCase);
 
     private ScriptSkillDefinition? Find(string? name) =>
         _skills.FirstOrDefault(s => string.Equals(s.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
