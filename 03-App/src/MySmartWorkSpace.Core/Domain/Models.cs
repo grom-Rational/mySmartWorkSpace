@@ -24,6 +24,9 @@ public enum ChatRole
 
     /// <summary>Approval card for a critical browser action (text holds the outcome once decided).</summary>
     Approval,
+
+    /// <summary>One line "knowledge saved" with Show/Undo (the details are in <see cref="ChatMessage.Notice"/>).</summary>
+    Knowledge,
 }
 
 /// <summary>
@@ -59,7 +62,23 @@ public sealed record ChatMessage(ChatRole Role, string Text, DateTimeOffset Time
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<WorkspacePathLink>? WorkspacePaths { get; init; }
+
+    /// <summary>Set for <see cref="ChatRole.Knowledge"/> lines; a copy with <see cref="KnowledgeNotice.Undone"/> marks the earlier line (same id) as undone.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public KnowledgeNotice? Notice { get; init; }
 }
+
+public enum KnowledgeSource
+{
+    Knowledge,
+    SiteSkill,
+}
+
+/// <summary>
+/// What the chat line "knowledge saved" needs. <see cref="PreviousVersion"/> is the id of the version that was replaced (null: it was new).
+/// <see cref="Origin"/> is "requested" (the user asked), "approved" (the user approved a card) or "learned" (site skill instructions).
+/// </summary>
+public sealed record KnowledgeNotice(string Id, KnowledgeSource Source, string Slug, string Title, string? PreviousVersion, string Origin, bool Undone = false);
 
 public sealed record WorkspacePathLink(string Label, string Directory);
 
@@ -87,5 +106,24 @@ public static class ActivityLimits
         text is null || text.Length <= max ? text : string.Concat(text.AsSpan(0, max), TruncatedSuffix);
 }
 
-/// <summary>A persisted piece of knowledge (workflow, fact, preference).</summary>
-public sealed record KnowledgeEntry(string Slug, string Title, IReadOnlyList<string> Keywords, string Content, DateTimeOffset UpdatedAt);
+/// <summary>Where a knowledge entry comes from: asked for by the user, approved on a card, saved before provenance existed, or changed outside the app.</summary>
+public enum KnowledgeOrigin
+{
+    Legacy,
+    Requested,
+    Approved,
+    Modified,
+}
+
+/// <summary>A persisted piece of knowledge (workflow, fact, preference). <see cref="Origin"/> is checked against the app's own record when it is read.</summary>
+public sealed record KnowledgeEntry(string Slug, string Title, IReadOnlyList<string> Keywords, string Content, DateTimeOffset UpdatedAt)
+{
+    public KnowledgeOrigin Origin { get; init; } = KnowledgeOrigin.Legacy;
+
+    public DateTimeOffset? SavedAt { get; init; }
+
+    public string? ChatId { get; init; }
+}
+
+/// <summary>Result of a save: the stored entry and the id of the version it replaced (null if the entry was new).</summary>
+public sealed record KnowledgeSaveResult(KnowledgeEntry Entry, string? PreviousVersion);

@@ -35,7 +35,7 @@ public sealed class CopilotAgent : IAgentPort, IAsyncDisposable
         var client = await GetClientAsync(ct).ConfigureAwait(false);
         var access = request.Urls ?? new UrlAccess(request.WorkingDirectory, null);
         var browser = request.Approval is null ? request.Browser : new GuardedBrowser(request.Browser, request.Approval, access);
-        var skills = _skills.Create(new SkillContext(request.Knowledge, browser, request.ProjectDirectory ?? request.WorkingDirectory, request.Approval, request.Display)).ToList();
+        var skills = _skills.Create(new SkillContext(request.Knowledge, browser, request.ProjectDirectory ?? request.WorkingDirectory, request.Approval, request.Display, request.Intent, request.ThreadId)).ToList();
         if (skills.OfType<ScriptSkillHost>().FirstOrDefault() is { } scriptSkills)
         {
             access.SkillPatterns = scriptSkills.TrustedUrlPatterns;

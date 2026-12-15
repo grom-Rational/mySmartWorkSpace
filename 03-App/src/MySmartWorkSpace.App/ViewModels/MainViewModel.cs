@@ -58,9 +58,11 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         IDialogService? dialogs = null,
         string? userFirstName = null,
         IUserSettings? settings = null,
-        ChatWorkspaceService? workspaces = null)
+        ChatWorkspaceService? workspaces = null,
+        ISiteSkillStore? siteSkills = null)
     {
         _settings = settings;
+        _siteSkills = siteSkills;
         _firstName = userFirstName;
         _projects = projects;
         _chats = chats;
@@ -105,6 +107,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
 
     private readonly string? _firstName;
     private readonly IUserSettings? _settings;
+    private readonly ISiteSkillStore? _siteSkills;
+    private UserIntent? _intent;
     private AgentModel? _selectedModel;
     private string? _conversationModel;
     private AgentConnection? _connection;
@@ -1062,6 +1066,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
                      await _chats.GetMessagesAsync(projectId, thread.Id, ct),
                      a => _chats.GetAttachmentPath(projectId, thread.Id, a)))
         {
+            BindNotice(m);
             Messages.Add(m);
         }
     }
@@ -1134,6 +1139,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
             _turnTarget = (project, thread);
             var conversation = await EnsureConversationAsync(project, thread, resume, ct);
             _urlAccess?.NoteUserText(prompt);
+            _intent?.BeginTurn(prompt);
             var toolsUsed = new List<string>();
             var succeeded = true;
             Steerable = true;
@@ -1298,6 +1304,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         if (delivered)
         {
             _urlAccess?.NoteUserText(text);
+            _intent?.Add(text);
             _breakLive = true;
             await AddMessageAsync(target.Project, target.Thread, ChatRole.User, text);
         }
@@ -1398,6 +1405,88 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         return Task.CompletedTask;
     });
 
+    /// <summary>A knowledge entry or site skill the user can look at (raised when the user clicks "Anzeigen" on the chat line).</summary>
+    public event EventHandler<KnowledgeEntry>? KnowledgeViewRequested;
+
+    /// <summary>The chat line "knowledge saved" with Show/Undo. It is kept in the chat history.</summary>
+    public async Task ShowKnowledgeAsync(KnowledgeNotice notice, CancellationToken ct = default)
+    {
+        MessageViewModel? line = null;
+        await OnUiAsync(() =>
+        {
+            line = MessageViewModel.ForKnowledge(notice, _clock.GetUtcNow());
+            BindNotice(line);
+            Messages.Add(line);
+            return Task.CompletedTask;
+        });
+        if (_turnTarget is { } target)
+        {
+            await _chats.AppendMessageAsync(target.Project.Id, target.Thread.Id, new ChatMessage(ChatRole.Knowledge, notice.Title, line!.Timestamp) { Notice = notice }, CancellationToken.None);
+        }
+    }
+
+    private void BindNotice(MessageViewModel line)
+    {
+        if (line.Notice is not null)
+        {
+            line.BindNotice(() => RunSafeAsync(() => ShowNoticeAsync(line)), () => RunSafeAsync(() => UndoNoticeAsync(line)));
+        }
+    }
+
+    private async Task ShowNoticeAsync(MessageViewModel line)
+    {
+        var notice = line.Notice!;
+        KnowledgeEntry? entry = null;
+        if (notice.Source == KnowledgeSource.Knowledge)
+        {
+            entry = await _knowledgeFactory.For(WorkProject.Id).ReadAsync(notice.Slug);
+        }
+        else if (_siteSkills?.Read(notice.Slug) is { } skill)
+        {
+            entry = new KnowledgeEntry(notice.Slug, notice.Title, [], skill.Description + "\n\n" + skill.Instructions, _clock.GetUtcNow());
+        }
+
+        if (entry is null)
+        {
+            Status = Loc.T("Der Eintrag existiert nicht mehr.", "The entry no longer exists.");
+            return;
+        }
+
+        KnowledgeViewRequested?.Invoke(this, entry);
+    }
+
+    /// <summary>Puts back the version before the save and remembers that in the chat (a marker line, so it is also "undone" after a restart).</summary>
+    private async Task UndoNoticeAsync(MessageViewModel line)
+    {
+        var notice = line.Notice!;
+        if (line.IsUndone)
+        {
+            return;
+        }
+
+        var done = notice.Source == KnowledgeSource.Knowledge
+            ? await _knowledgeFactory.For(WorkProject.Id).RevertAsync(notice.Slug, notice.PreviousVersion)
+            : _siteSkills?.Revert(notice.Slug, notice.PreviousVersion) == true;
+        if (!done)
+        {
+            Status = Loc.T("Rückgängig machen ist nicht möglich (die frühere Fassung fehlt oder der Eintrag enthält Skripte).", "Undo is not possible (the earlier version is missing or the entry contains scripts).");
+            return;
+        }
+
+        line.IsUndone = true;
+        if (notice.Source == KnowledgeSource.Knowledge)
+        {
+            await ReloadKnowledgeAsync(CancellationToken.None);
+        }
+
+        if (SelectedProject is { } project && SelectedThread is { } thread)
+        {
+            await _chats.AppendMessageAsync(project.Id, thread.Id, new ChatMessage(ChatRole.Knowledge, notice.Title, _clock.GetUtcNow()) { Notice = notice with { Undone = true } }, CancellationToken.None);
+        }
+
+        Status = Loc.T($"Rückgängig gemacht: „{notice.Title}“", $"Undone: “{notice.Title}”");
+    }
+
     private async Task FinishApprovalAsync(MessageViewModel card, string outcome)
     {
         await OnUiAsync(async () =>
@@ -1455,6 +1544,7 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
     private async Task ReviewSkillsAsync(Project project, ChatThread thread, IAgentConversation conversation, CancellationToken ct)
     {
         Status = Loc.T("Sparky ergänzt den Website-Skill …", "Sparky is extending the website skill …");
+        _intent?.BeginTurn(null); // started by the app: no "remember" request of the user counts
         ActivityBlockViewModel? chips = null;
         try
         {
@@ -1523,11 +1613,13 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable, IActionA
         }
 
         _urlAccess = urls;
+        var intent = new UserIntent();
+        _intent = intent;
         _conversation = await _agent.OpenAsync(
             new AgentConversationRequest(thread.Id, resume, prompt, directory, knowledge, _browser, this, model, this,
                 _workspaceTurn is null ? null : new WorkspaceToolContext(GetWorkspaceTurn, ProposeWorkspaceAsync, ShowWorkspaceFileAsync, ShowWorkspacePathsAsync),
                 projectDirectory, RequireResume: _workspaceTurn is not null && thread.Workspace is not null
-                    && Messages.Any(message => message.Role == ChatRole.Assistant), Urls: urls), ct);
+                    && Messages.Any(message => message.Role == ChatRole.Assistant), Urls: urls, Intent: intent), ct);
         _conversationModel = model;
         _conversationLanguage = Loc.Language;
         _conversationDirectory = directory;

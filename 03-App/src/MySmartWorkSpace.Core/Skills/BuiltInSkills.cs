@@ -4,23 +4,24 @@ using MySmartWorkSpace.Core.Ports;
 
 namespace MySmartWorkSpace.Core.Skills;
 
-/// <summary>Persistent project memory (search, read, save).</summary>
+/// <summary>Persistent project memory (search, read, save). Saving goes through <see cref="KnowledgeSaveGate"/>.</summary>
 public sealed class KnowledgeSkill : ISkill
 {
-    public KnowledgeSkill(IKnowledgeBase knowledge)
+    public KnowledgeSkill(IKnowledgeBase knowledge, IActionApproval? approval = null, IUserDisplay? display = null, UserIntent? intent = null, string? chatId = null)
     {
         var box = new AgentToolbox(knowledge, NullBrowser.Instance);
+        var gate = new KnowledgeSaveGate(knowledge, approval, display, intent, chatId);
         Tools =
         [
             new("knowledge_search", "Search the project knowledge base (learned workflows, facts, preferences). Returns titles and slugs.",
                 ([Description("Search terms")] string query, CancellationToken ct) => box.KnowledgeSearchAsync(query, ct), Trust: ResultTrust.Trusted),
             new("knowledge_read", "Read the full content of a knowledge base entry by slug or title.",
                 ([Description("Slug or exact title of the entry")] string slug, CancellationToken ct) => box.KnowledgeReadAsync(slug, ct), Trust: ResultTrust.Trusted),
-            new("knowledge_save", "Save or update a knowledge base entry. ONLY call this when the user explicitly asked to remember or save something.",
+            new("knowledge_save", "Save or update a knowledge base entry. ONLY call this when the user explicitly asked to remember or save something. If the user did not ask in this message, the app shows the user a card to approve.",
                 ([Description("Short descriptive title; an existing entry with the same title is updated")] string title,
                  [Description("Comma separated keywords")] string keywords,
                  [Description("Markdown content, ideally step-by-step instructions that work without further explanation")] string content,
-                 CancellationToken ct) => box.KnowledgeSaveAsync(title, keywords, content, ct), Trust: ResultTrust.Trusted),
+                 CancellationToken ct) => gate.SaveAsync(title, keywords, content, ct), Trust: ResultTrust.Trusted),
         ];
     }
 

@@ -47,7 +47,8 @@ public sealed record AgentConversationRequest(
     Skills.WorkspaceToolContext? Workspace = null,
     string? ProjectDirectory = null,
     bool RequireResume = false,
-    UrlAccess? Urls = null);
+    UrlAccess? Urls = null,
+    UserIntent? Intent = null);
 
 /// <summary>A language model the signed-in account can use.</summary>
 public sealed record AgentModel(string? Id, string Name);

@@ -295,7 +295,9 @@ public sealed class LiveAgentTests : IDisposable
         IAgentPort agent, IKnowledgeBase kb, IBrowserPort browser, string threadId, bool resume, string prompt, IActionApproval? approval = null, string? model = null)
     {
         var system = SystemPromptBuilder.Build(TestProject, string.Empty, await kb.GetIndexMarkdownAsync());
-        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(threadId, resume, system, Path.GetTempPath(), kb, browser, approval, model));
+        var intent = new UserIntent();
+        intent.BeginTurn(prompt); // like the app: "/remember …" lets the model save at once, otherwise the user would have to approve
+        await using var conversation = await agent.OpenAsync(new AgentConversationRequest(threadId, resume, system, Path.GetTempPath(), kb, browser, approval, model, Intent: intent));
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var answer = new StringBuilder();
         var tools = new List<string>();

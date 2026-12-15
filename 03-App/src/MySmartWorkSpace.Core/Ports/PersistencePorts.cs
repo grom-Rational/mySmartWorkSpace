@@ -51,9 +51,29 @@ public interface IKnowledgeBase
 
     /// <summary>Markdown index (MEMORY.md) listing titles and keywords; injected into the system prompt.</summary>
     Task<string> GetIndexMarkdownAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Saves an entry and records where it comes from (requested or approved, chat, time and a hash of the file, so a change made
+    /// outside the app is noticed). Returns the version that was replaced, for "undo".
+    /// </summary>
+    async Task<KnowledgeSaveResult> SaveAsync(string title, IEnumerable<string> keywords, string content, KnowledgeOrigin origin, string? chatId, CancellationToken ct = default) =>
+        new(await SaveAsync(title, keywords, content, ct).ConfigureAwait(false), null);
+
+    /// <summary>Puts back the version with id <paramref name="previousVersion"/> (null: the entry was new, so it is removed). False if that is not possible.</summary>
+    Task<bool> RevertAsync(string slug, string? previousVersion, CancellationToken ct = default) => Task.FromResult(false);
 }
 
 public interface IKnowledgeBaseFactory
 {
     IKnowledgeBase For(string projectId);
+}
+
+/// <summary>Access to the learned site skills for the chat lines "site skill extended": show and undo.</summary>
+public interface ISiteSkillStore
+{
+    /// <summary>Description and instructions of a stored skill; null if it does not exist.</summary>
+    (string Description, string Instructions)? Read(string skillName);
+
+    /// <summary>Puts back the instructions of <paramref name="version"/> (null: the skill was new and is removed). False if not possible.</summary>
+    bool Revert(string skillName, string? version);
 }

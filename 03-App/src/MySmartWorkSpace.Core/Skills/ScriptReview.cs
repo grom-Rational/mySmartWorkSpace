@@ -110,9 +110,7 @@ public static class ScriptReview
     {
         var findings = ScriptAnalyzer.Analyze(body, siteHost);
         var warned = findings.Where(f => f.Level == CheckLevel.Warning).Select(f => f.Line).ToHashSet();
-        var code = previous is null || ApprovedScripts.Normalize(previous) == ApprovedScripts.Normalize(body)
-            ? ScriptAnalyzer.SplitLines(body).Select((text, i) => new CodeLine(i + 1, text, CodeLineKind.Normal, warned.Contains(i + 1))).ToList()
-            : Diff(ScriptAnalyzer.SplitLines(previous), ScriptAnalyzer.SplitLines(body), warned);
+        var code = Code(body, previous, warned);
         var text = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim();
         if (text is { Length: > MaxSummaryChars })
         {
@@ -120,6 +118,15 @@ public static class ScriptReview
         }
 
         return new ApprovalDetails(text, Checks(findings), code, warned.Count > 0);
+    }
+
+    /// <summary>The whole text with numbered lines, or only the changes against <paramref name="previous"/> (with context).</summary>
+    public static List<CodeLine> Code(string body, string? previous, HashSet<int>? warned = null)
+    {
+        warned ??= [];
+        return previous is null || ApprovedScripts.Normalize(previous) == ApprovedScripts.Normalize(body)
+            ? ScriptAnalyzer.SplitLines(body).Select((text, i) => new CodeLine(i + 1, text, CodeLineKind.Normal, warned.Contains(i + 1))).ToList()
+            : Diff(ScriptAnalyzer.SplitLines(previous), ScriptAnalyzer.SplitLines(body), warned);
     }
 
     private static List<ApprovalCheck> Checks(IReadOnlyList<ScriptFinding> findings)

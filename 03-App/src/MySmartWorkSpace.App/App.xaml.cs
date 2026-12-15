@@ -107,7 +107,7 @@ public partial class App : Application
                 .Add(ctx => new MySmartWorkSpace.Core.Skills.ScriptSkillHost(ctx.Browser, [
                     layout.SkillsDirectory,
                     ctx.ProjectDirectory is null ? null : Path.Combine(ctx.ProjectDirectory, "skills"),
-                ], learnRoot: layout.SkillsDirectory, approval: ctx.Approval))
+                ], learnRoot: layout.SkillsDirectory, approval: ctx.Approval, display: ctx.Display))
                 .AddPlugins(_plugins);
             _agent = new CopilotAgent(layout.CopilotDirectory, skills: skills);
             var chats = new FileChatRepository(layout);
@@ -121,6 +121,7 @@ public partial class App : Application
                 dialogs: new WpfDialogService(window),
                 settings: settings,
                 workspaces: new ChatWorkspaceService(layout, chats),
+                siteSkills: new MySmartWorkSpace.Core.Skills.FileSiteSkillStore(layout.SkillsDirectory),
                 userFirstName: ViewModels.StartScreen.FirstName(ViewModels.StartScreen.WindowsDisplayName(), Environment.UserName));
             _viewModel.PropertyChanged += (_, args) =>
             {

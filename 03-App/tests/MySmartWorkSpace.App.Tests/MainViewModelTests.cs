@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.CompilerServices;
 using MySmartWorkSpace.App.ViewModels;
+using MySmartWorkSpace.Core.Agent;
 using MySmartWorkSpace.Core.Domain;
 using MySmartWorkSpace.Core.Persistence;
 using MySmartWorkSpace.Core.Ports;
@@ -514,6 +515,103 @@ public sealed class MainViewModelTests : IAsyncLifetime
         yield return new AgentTurnCompleted();
     }
 
+    [Fact]
+    public async Task Intent_FollowsTheUsersOwnMessage_OnlyForThatTurn()
+    {
+        var seen = new List<bool>();
+        _agent.Scripts.Enqueue((req, _, ct) => PeekIntent(req, seen, ct));
+        _agent.Scripts.Enqueue((req, _, ct) => PeekIntent(req, seen, ct));
+
+        _vm.Input = "Merk dir: Rechnungen gehen an die Buchhaltung";
+        await _vm.SendAsync();
+        _vm.Input = "Danke, und jetzt zu etwas anderem";
+        await _vm.SendAsync();
+
+        Assert.Equal([true, false], seen);
+    }
+
+    private static async IAsyncEnumerable<AgentEvent> PeekIntent(AgentConversationRequest req, List<bool> seen, [EnumeratorCancellation] CancellationToken ct)
+    {
+        seen.Add(req.Intent!.RememberRequested);
+        await Task.CompletedTask;
+        yield return new AgentTurnCompleted();
+    }
+
+    [Fact]
+    public async Task KnowledgeLine_IsShownAndKept_UndoPutsTheEntryBack_AndSurvivesAReload()
+    {
+        KnowledgeNotice? notice = null;
+        _agent.Scripts.Enqueue((req, _, ct) => SaveKnowledge(req, n => notice = n, ct));
+        _vm.Input = "Merk dir, wie das geht";
+
+        await _vm.SendAsync();
+
+        var line = Assert.Single(_vm.Messages, m => m.Role == ChatRole.Knowledge);
+        Assert.Equal("✓ Wissen gespeichert: „Zeit buchen“", line.NoticeText);
+        Assert.True(line.CanUndo);
+        var kb = new FileKnowledgeBase(_layout.Memory("allgemein"));
+        Assert.Single(await kb.ListAsync());
+        Assert.Contains(await new FileChatRepository(_layout).GetMessagesAsync("allgemein", _vm.SelectedThread!.Id), m => m.Role == ChatRole.Knowledge && m.Notice!.Id == notice!.Id);
+
+        await ((CommunityToolkit.Mvvm.Input.AsyncRelayCommand)line.UndoCommand!).ExecuteAsync(null);
+
+        Assert.True(line.IsUndone);
+        Assert.Equal("↩ Rückgängig gemacht: „Zeit buchen“", line.NoticeText);
+        Assert.Empty(await kb.ListAsync());
+        Assert.Empty(_vm.Knowledge);
+
+        var thread = _vm.SelectedThread!;
+        await _vm.SelectThreadAsync(null);
+        await _vm.SelectThreadAsync(thread);
+        var reloaded = Assert.Single(_vm.Messages, m => m.Role == ChatRole.Knowledge); // the marker line itself is not shown
+        Assert.True(reloaded.IsUndone);
+        Assert.False(reloaded.CanUndo);
+    }
+
+    [Fact]
+    public async Task KnowledgeLine_ShowOpensTheEntry_AndAMissingEntryIsSaidSo()
+    {
+        KnowledgeNotice? notice = null;
+        _agent.Scripts.Enqueue((req, _, ct) => SaveKnowledge(req, n => notice = n, ct));
+        _vm.Input = "Merk dir das";
+        await _vm.SendAsync();
+        var line = _vm.Messages.Single(m => m.Role == ChatRole.Knowledge);
+        KnowledgeEntry? shown = null;
+        _vm.KnowledgeViewRequested += (_, entry) => shown = entry;
+
+        await ((CommunityToolkit.Mvvm.Input.AsyncRelayCommand)line.ShowCommand!).ExecuteAsync(null);
+
+        Assert.Equal("Zeit buchen", shown!.Title);
+        Assert.Equal(KnowledgeOrigin.Requested, shown.Origin);
+
+        await new FileKnowledgeBase(_layout.Memory("allgemein")).DeleteAsync(notice!.Slug);
+        shown = null;
+        await ((CommunityToolkit.Mvvm.Input.AsyncRelayCommand)line.ShowCommand!).ExecuteAsync(null);
+        Assert.Null(shown);
+        Assert.Equal("Der Eintrag existiert nicht mehr.", _vm.Status);
+    }
+
+    private static async IAsyncEnumerable<AgentEvent> SaveKnowledge(AgentConversationRequest req, Action<KnowledgeNotice> notice, [EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return new AgentToolStarted("knowledge_save", "{}", "k1");
+        var gate = new KnowledgeSaveGate(req.Knowledge, req.Approval, new RecordingDisplay(req.Display!, notice), req.Intent, req.ThreadId);
+        var saved = await gate.SaveAsync("Zeit buchen", "zeit", "1. Portal öffnen", ct);
+        Assert.Contains("Saved knowledge entry", saved);
+        yield return new AgentToolCompleted("knowledge_save", true, "k1", saved);
+        yield return new AgentTurnCompleted();
+    }
+
+    /// <summary>Passes everything on to the real display of the view model and remembers the knowledge line.</summary>
+    private sealed class RecordingDisplay(IUserDisplay inner, Action<KnowledgeNotice> onNotice) : IUserDisplay
+    {
+        public Task ShowAsync(string source, string text, CancellationToken ct = default) => inner.ShowAsync(source, text, ct);
+
+        public Task ShowKnowledgeAsync(KnowledgeNotice notice, CancellationToken ct = default)
+        {
+            onNotice(notice);
+            return inner.ShowKnowledgeAsync(notice, ct);
+        }
+    }
     private static async IAsyncEnumerable<AgentEvent> Approve(AgentConversationRequest req, [EnumeratorCancellation] CancellationToken ct, Action<bool> result, ApprovalDetails? details = null)
     {
         yield return new AgentToolStarted("browser_click", "{\"elementRef\":\"e2\"}");
@@ -1226,6 +1324,32 @@ public sealed class MainViewModelTests : IAsyncLifetime
         Assert.Equal([ChatRole.User, ChatRole.Tool, ChatRole.Assistant, ChatRole.Tool], vm.Messages.Select(m => m.Role));
         Assert.Equal(2, vm.Messages[^1].Activity!.Steps.Count);
         Assert.Equal(2, (await new FileChatRepository(_layout).GetMessagesAsync("allgemein", vm.SelectedThread!.Id)).Count(m => m.Text == "Website-Skill aktualisiert"));
+    }
+
+    [Fact]
+    public async Task SkillReview_TurnStartedByTheApp_HasNoRememberRequest()
+    {
+        await using var vm = new MainViewModel(
+            new FileProjectRepository(_layout), new FileChatRepository(_layout), new FileKnowledgeBaseFactory(_layout),
+            _agent, _browser, skillReview: new Core.Skills.SkillReviewPolicy());
+        await vm.InitializeAsync();
+        var seen = new List<bool>();
+        _agent.Scripts.Enqueue((req, _, ct) => PlayAndPeek(req, seen, ct, new AgentToolStarted("browser_click", "{}"), new AgentToolCompleted("browser_click", true), new AgentMessage("Erledigt.")));
+        _agent.Scripts.Enqueue((req, _, ct) => PlayAndPeek(req, seen, ct, new AgentMessage("OK")));
+
+        vm.Input = "Merk dir das und klick auf Senden";
+        await vm.SendAsync();
+
+        Assert.Equal([true, false], seen); // the review that follows is no request of the user
+    }
+
+    private static async IAsyncEnumerable<AgentEvent> PlayAndPeek(AgentConversationRequest req, List<bool> seen, [EnumeratorCancellation] CancellationToken ct, params AgentEvent[] events)
+    {
+        seen.Add(req.Intent!.RememberRequested);
+        await foreach (var e in Play(ct, events))
+        {
+            yield return e;
+        }
     }
 
     [Fact]

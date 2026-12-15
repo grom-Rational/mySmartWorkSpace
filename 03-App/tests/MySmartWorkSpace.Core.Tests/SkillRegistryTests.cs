@@ -34,12 +34,26 @@ public sealed class SkillRegistryTests : IDisposable
     [Fact]
     public async Task ToolHandlers_AreInvocable()
     {
-        var skills = SkillRegistry.CreateDefault().Create(Context());
+        var intent = new MySmartWorkSpace.Core.Ports.UserIntent();
+        intent.BeginTurn("Merk dir das bitte");
+        var skills = SkillRegistry.CreateDefault().Create(new SkillContext(new FileKnowledgeBase(_dir.Path), new AgentToolboxTests.FakeBrowser(), Intent: intent));
         var save = skills.SelectMany(s => s.Tools).Single(t => t.Name == "knowledge_save");
 
         var result = await (Task<string>)save.Handler.DynamicInvoke("Zeit buchen", "zeit", "1. Schritt", CancellationToken.None)!;
 
         Assert.Contains("Saved knowledge entry", result);
+    }
+
+    [Fact]
+    public async Task KnowledgeSave_WithoutRequestOrApproval_SavesNothing()
+    {
+        var skills = SkillRegistry.CreateDefault().Create(Context());
+        var save = skills.SelectMany(s => s.Tools).Single(t => t.Name == "knowledge_save");
+
+        var result = await (Task<string>)save.Handler.DynamicInvoke("Zeit buchen", "zeit", "1. Schritt", CancellationToken.None)!;
+
+        Assert.StartsWith("Error: knowledge can only be saved", result);
+        Assert.Empty(await new FileKnowledgeBase(_dir.Path).ListAsync());
     }
 
     [Fact]

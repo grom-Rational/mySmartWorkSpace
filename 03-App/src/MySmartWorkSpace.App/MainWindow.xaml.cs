@@ -44,6 +44,7 @@ public partial class MainWindow : Window
             }
         };
         browser.UrlChanged += (_, url) => AddressBar.Text = url;
+        viewModel.KnowledgeViewRequested += (_, entry) => new KnowledgeWindow(entry) { Owner = this }.Show();
 
         // Local images in the chat may only come from the open project.
         void UpdateImageRoots() => Markdown.MarkdownRenderer.ImageRoots = viewModel.ProjectDirectory is { } directory ? [directory] : [];

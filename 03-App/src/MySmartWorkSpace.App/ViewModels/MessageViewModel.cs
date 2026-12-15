@@ -53,7 +53,58 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
     public void RefreshLabel()
     {
         OnPropertyChanged(nameof(RoleLabel));
+        OnPropertyChanged(nameof(NoticeText));
+        OnPropertyChanged(nameof(ShowLabel));
+        OnPropertyChanged(nameof(UndoLabel));
         Activity?.RefreshLabels();
+    }
+
+    /// <summary>Set for <see cref="ChatRole.Knowledge"/> lines.</summary>
+    public KnowledgeNotice? Notice { get; private init; }
+
+    private bool _undone;
+
+    /// <summary>The entry was put back to the earlier version; the line only tells so.</summary>
+    public bool IsUndone
+    {
+        get => _undone;
+        set
+        {
+            if (SetProperty(ref _undone, value))
+            {
+                OnPropertyChanged(nameof(NoticeText));
+                OnPropertyChanged(nameof(CanUndo));
+                (UndoCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool CanUndo => !IsUndone;
+
+    public string NoticeText => Notice is null ? Text : IsUndone
+        ? Loc.T($"↩ Rückgängig gemacht: „{Notice.Title}“", $"↩ Undone: “{Notice.Title}”")
+        : Notice.Source == KnowledgeSource.SiteSkill
+            ? Loc.T($"✓ Website-Skill ergänzt: „{Notice.Title}“", $"✓ Website skill extended: “{Notice.Title}”")
+            : Loc.T($"✓ Wissen gespeichert: „{Notice.Title}“", $"✓ Knowledge saved: “{Notice.Title}”");
+
+    public string ShowLabel => Loc.T("Anzeigen", "Show");
+
+    public string UndoLabel => Loc.T("Rückgängig", "Undo");
+
+    public System.Windows.Input.ICommand? ShowCommand { get; private set; }
+
+    public System.Windows.Input.ICommand? UndoCommand { get; private set; }
+
+    /// <summary>"Knowledge saved" line with Show and Undo.</summary>
+    public static MessageViewModel ForKnowledge(KnowledgeNotice notice, DateTimeOffset timestamp) =>
+        new(ChatRole.Knowledge, notice.Title, timestamp) { Notice = notice, _undone = notice.Undone };
+
+    public void BindNotice(Func<Task> show, Func<Task> undo)
+    {
+        ShowCommand = new AsyncRelayCommand(show);
+        UndoCommand = new AsyncRelayCommand(undo, () => !IsUndone);
+        OnPropertyChanged(nameof(ShowCommand));
+        OnPropertyChanged(nameof(UndoCommand));
     }
 
     private TaskCompletionSource<ApprovalChoice>? _decision;
@@ -133,6 +184,13 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
             return ForActivity(ActivityBlockViewModel.FromMessages([message]), message.Timestamp);
         }
 
+        if (message.Role == ChatRole.Knowledge)
+        {
+            return message.Notice is { } notice
+                ? ForKnowledge(notice, message.Timestamp)
+                : new MessageViewModel(ChatRole.Assistant, message.Text, message.Timestamp);
+        }
+
         return new(message.Role, message.Text, message.Timestamp)
         {
             WorkspacePaths = message.WorkspacePaths ?? [],
@@ -142,11 +200,13 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
         };
     }
 
-    /// <summary>Messages of a stored chat; consecutive tool steps become one folded activity block.</summary>
+    /// <summary>Messages of a stored chat; consecutive tool steps become one folded activity block, an "undo" marker turns its line into "undone".</summary>
     public static IEnumerable<MessageViewModel> FromMessages(IEnumerable<ChatMessage> messages, Func<ChatAttachment, string>? resolveAttachment = null)
     {
+        var all = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
+        var undone = all.Where(m => m.Role == ChatRole.Knowledge && m.Notice is { Undone: true }).Select(m => m.Notice!.Id).ToHashSet(StringComparer.Ordinal);
         List<ChatMessage>? run = null;
-        foreach (var message in messages)
+        foreach (var message in all)
         {
             if (message.Role == ChatRole.Tool)
             {
@@ -160,7 +220,18 @@ public sealed class MessageViewModel(ChatRole role, string text, DateTimeOffset 
                 run = null;
             }
 
-            yield return From(message, resolveAttachment);
+            if (message.Role == ChatRole.Knowledge && message.Notice is { Undone: true })
+            {
+                continue; // the marker itself is not shown
+            }
+
+            var vm = From(message, resolveAttachment);
+            if (vm.Notice is { } notice && undone.Contains(notice.Id))
+            {
+                vm.IsUndone = true;
+            }
+
+            yield return vm;
         }
 
         if (run is not null)

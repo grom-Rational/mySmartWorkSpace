@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MySmartWorkSpace.Core.Agent;
+using MySmartWorkSpace.Core.Ports;
 
 namespace MySmartWorkSpace.Core.Skills;
 
@@ -115,7 +116,7 @@ public static partial class SiteSkills
             Backup(skillFile, history);
         }
 
-        var finalDescription = !string.IsNullOrWhiteSpace(description) ? OneLine(description)
+        var finalDescription = !string.IsNullOrWhiteSpace(description) ? KnowledgeText.OneLine(description, 200)
             : previousDescription ?? $"How to operate {key}";
         var md = new StringBuilder()
             .Append("---\n")
@@ -124,7 +125,7 @@ public static partial class SiteSkills
             .Append("url: ").Append(UrlPattern(url)).Append('\n')
             .Append("updated: ").Append(now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append('\n')
             .Append("---\n")
-            .Append(instructions.Trim().Replace("\r\n", "\n", StringComparison.Ordinal)).Append('\n');
+            .Append(KnowledgeText.Content(instructions).Replace("\r\n", "\n", StringComparison.Ordinal)).Append('\n');
         WriteAtomic(skillFile, md.ToString());
 
         foreach (var (scriptName, body) in scripts)
@@ -148,6 +149,68 @@ public static partial class SiteSkills
         var all = string.Join(", ", Directory.EnumerateFiles(scriptsDir, "*.js").Select(Path.GetFileNameWithoutExtension).Order(StringComparer.OrdinalIgnoreCase));
         return $"Saved site skill '{name}' for {key} (scripts: {(all.Length > 0 ? all : "none")}). It is used from now on.";
     }
+
+    /// <summary>Id of the version that <see cref="Save"/> keeps in <c>.history/</c> when it replaces a skill at <paramref name="now"/>.</summary>
+    public static string VersionOf(DateTimeOffset now) => now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Puts back the instructions of the version <paramref name="version"/> (null: the skill was new, so it is removed if it has no scripts).
+    /// Scripts are not touched: they have their own approval. False if that is not possible.
+    /// </summary>
+    public static bool Revert(string root, string skillName, string? version)
+    {
+        if (!SkillFolder().IsMatch(skillName) || (version is not null && !VersionFolder().IsMatch(version)))
+        {
+            return false;
+        }
+
+        var dir = Path.Combine(root, skillName);
+        if (version is null)
+        {
+            var scripts = Path.Combine(dir, "scripts");
+            if (!Directory.Exists(dir) || (Directory.Exists(scripts) && Directory.EnumerateFiles(scripts, "*.js").Any()))
+            {
+                return false;
+            }
+
+            Directory.Delete(dir, recursive: true);
+            return true;
+        }
+
+        var saved = Path.Combine(dir, ".history", version, ScriptSkillLoader.SkillFileName);
+        if (!File.Exists(saved))
+        {
+            return false;
+        }
+
+        WriteAtomic(Path.Combine(dir, ScriptSkillLoader.SkillFileName), File.ReadAllText(saved));
+        return true;
+    }
+
+    /// <summary>Description and instructions of a stored skill, for showing it to the user; null if it does not exist.</summary>
+    public static (string Description, string Instructions)? Read(string root, string skillName)
+    {
+        if (!SkillFolder().IsMatch(skillName))
+        {
+            return null;
+        }
+
+        var dir = Path.Combine(root, skillName);
+        var file = Path.Combine(dir, ScriptSkillLoader.SkillFileName);
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        var skill = ScriptSkillLoader.Parse(File.ReadAllText(file), dir);
+        return (skill.Description, skill.Instructions);
+    }
+
+    [GeneratedRegex(@"^site-[a-z0-9-]{1,64}$")]
+    private static partial Regex SkillFolder();
+
+    [GeneratedRegex(@"^\d{8}-\d{6}$")]
+    private static partial Regex VersionFolder();
 
     private static Dictionary<string, string> ParseScripts(string? json)
     {
@@ -181,7 +244,7 @@ public static partial class SiteSkills
                     throw new ArgumentException($"Invalid script name '{p.Name}' (letters, digits, '-' and '_', max 40).");
                 }
 
-                result[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? string.Empty
+                result[p.Name] = p.Value.ValueKind == JsonValueKind.String ? UntrustedContent.Clean(p.Value.GetString() ?? string.Empty, out _) // what the user reads is what runs: no hidden characters
                     : p.Value.ValueKind == JsonValueKind.Null ? string.Empty
                     : throw new ArgumentException($"Script '{p.Name}' must be a string.");
                 if (result[p.Name].Length > MaxScriptChars)
@@ -207,13 +270,22 @@ public static partial class SiteSkills
         File.Move(tmp, path, overwrite: true);
     }
 
-    private static string OneLine(string s) => string.Join(' ', s.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-
     [GeneratedRegex("[^a-z0-9]+")]
     private static partial Regex NonAlnum();
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")]
     private static partial Regex ScriptName();
+}
+
+/// <summary>
+/// Website-specific skills ("site skills"): one skill per site, keyed by host (google.com → site-google-com),
+/// written and continuously extended by the agent itself. Format is a normal script skill folder.
+/// </summary>
+public sealed class FileSiteSkillStore(string root) : ISiteSkillStore
+{
+    public (string Description, string Instructions)? Read(string skillName) => SiteSkills.Read(root, skillName);
+
+    public bool Revert(string skillName, string? version) => SiteSkills.Revert(root, skillName, version);
 }
 
 /// <summary>

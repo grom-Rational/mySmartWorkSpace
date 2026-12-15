@@ -64,7 +64,7 @@ public interface ISkill
 }
 
 /// <summary>Everything a skill may depend on for one conversation. <paramref name="ProjectDirectory"/> is null outside a project.</summary>
-public sealed record SkillContext(IKnowledgeBase Knowledge, IBrowserPort Browser, string? ProjectDirectory = null, IActionApproval? Approval = null, IUserDisplay? Display = null);
+public sealed record SkillContext(IKnowledgeBase Knowledge, IBrowserPort Browser, string? ProjectDirectory = null, IActionApproval? Approval = null, IUserDisplay? Display = null, UserIntent? Intent = null, string? ThreadId = null);
 
 /// <summary>Creates the skills for a conversation. Skills are registered once at startup and instantiated per conversation.</summary>
 public sealed class SkillRegistry
@@ -73,7 +73,7 @@ public sealed class SkillRegistry
 
     /// <summary>Registry with the built-in skills (knowledge, browser).</summary>
     public static SkillRegistry CreateDefault() => new SkillRegistry()
-        .Add(ctx => new KnowledgeSkill(ctx.Knowledge))
+        .Add(ctx => new KnowledgeSkill(ctx.Knowledge, ctx.Approval, ctx.Display, ctx.Intent, ctx.ThreadId))
         .Add(ctx => new BrowserSkill(ctx.Browser));
 
     public SkillRegistry Add(Func<SkillContext, ISkill> factory)

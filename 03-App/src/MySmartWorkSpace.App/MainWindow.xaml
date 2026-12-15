@@ -320,6 +320,18 @@
                 <ContentControl x:Name="ToolLayout" Visibility="Collapsed" HorizontalAlignment="Stretch" Margin="42,-8,0,0"
                                 Content="{Binding Activity}" ContentTemplate="{StaticResource ActivityBlockTemplate}" />
 
+                <!-- Knowledge saved / site skill extended: one quiet line with Show and Undo -->
+                <Border x:Name="KnowledgeLayout" Visibility="Collapsed" Margin="42,0,0,0" HorizontalAlignment="Left" MaxWidth="620"
+                        Background="{StaticResource ToolChipBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,4"
+                        AutomationProperties.AutomationId="KnowledgeNotice">
+                    <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Content="{Binding ShowLabel}" Command="{Binding ShowCommand}" Style="{StaticResource GhostButton}" Foreground="{StaticResource AccentHoverBrush}" Padding="8,2" Margin="0,0,4,0" />
+                        <Button Content="{Binding UndoLabel}" Command="{Binding UndoCommand}" Style="{StaticResource GhostButton}" Foreground="{StaticResource AccentHoverBrush}" Padding="8,2"
+                                Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}" />
+                    </WrapPanel>
+                </Border>
+
                 <!-- Approval card -->
                 <Border x:Name="ApprovalLayout" Visibility="Collapsed" Margin="42,0,0,0" HorizontalAlignment="Left" MaxWidth="620"
                         Background="{StaticResource ApprovalBackBrush}" BorderBrush="{StaticResource ApprovalBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14,10">
@@ -455,6 +467,10 @@
                 <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Error}">
                     <Setter TargetName="AssistantLayout" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="ErrorLayout" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Knowledge}">
+                    <Setter TargetName="AssistantLayout" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="KnowledgeLayout" Property="Visibility" Value="Visible" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Role}" Value="{x:Static domain:ChatRole.Approval}">
                     <Setter TargetName="AssistantLayout" Property="Visibility" Value="Collapsed" />
