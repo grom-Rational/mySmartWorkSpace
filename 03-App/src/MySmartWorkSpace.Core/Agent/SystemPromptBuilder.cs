@@ -112,6 +112,7 @@ public static class SystemPromptBuilder
         }
 
         sb.Append("\n</workspace_context>\n");
-        return sb.ToString();
+        // Raw string literals take the line endings of the source file; keep the prompt identical on every checkout.
+        return sb.Replace("\r\n", "\n").ToString();
     }
 }
